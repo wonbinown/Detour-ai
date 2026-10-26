@@ -409,13 +409,15 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
             ]
         }
         messy = sfa.compute_navigation_effort(messy_path)
-        # click_count=3 -> (3-1)*3=6, no_effect=1 -> 8, backtracking: url 'a' repeats twice more -> 2*12=24,
-        # repeated_count=1 -> 8. penalty = 6+8+24+8 = 46 -> score = 54
+        # v0.2 정의: a -> b -> a(되돌아감 1회) -> a(같은 URL 체류, 되돌아감 아님).
+        # click_count=3 -> (3-1)*3=6, no_effect=1 -> 8, backtracking 1 -> 12, repeated_count=1 -> 8.
+        # penalty = 6+8+12+8 = 34 -> score = 66  (v0.1은 같은 URL 체류까지 세어 backtracking=2, score=54)
         self.assertEqual(messy["click_count"], 3)
         self.assertEqual(messy["no_effect_count"], 1)
-        self.assertEqual(messy["backtracking_count"], 2)
+        self.assertEqual(messy["backtracking_count"], 1)
+        self.assertEqual(messy["same_url_step_count"], 1)
         self.assertEqual(messy["repeated_count"], 1)
-        self.assertEqual(messy["score"], 54)
+        self.assertEqual(messy["score"], 66)
         self.assertLess(messy["score"], clean["score"])
 
     # ---- 9. friction_result.json 저장 ----
@@ -437,7 +439,7 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
             multimodal_llm_call=fake_multimodal_good(),
         )
 
-        self.assertEqual(result["scoring_version"], "heuristic_v0.1")
+        self.assertEqual(result["scoring_version"], "heuristic_v0.2")
         self.assertFalse(result["validated_human_metric"])
         self.assertEqual(result["steps_analyzed"], 2)
 
@@ -480,7 +482,7 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
                 "visual_clarity": {"score": 70, "reason": "r"},
             },
         }
-        overall = sfa.compute_overall([step_analysis], navigation_effort={"score": 100})
+        overall = sfa.compute_overall([step_analysis], navigation_effort={"score": 100}, task_completed=True)
 
         self.assertEqual(overall["choice_clarity"], 70)  # 100 - 30
         self.assertTrue(overall["analysis_complete"])
@@ -501,7 +503,7 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
                 "visual_clarity": {"score": None, "reason": "LLM 실패"},
             },
         }
-        overall = sfa.compute_overall([step_analysis], navigation_effort={"score": 100})
+        overall = sfa.compute_overall([step_analysis], navigation_effort={"score": 100}, task_completed=True)
 
         self.assertFalse(overall["analysis_complete"])
         self.assertIsNone(overall["estimated_ux_ease"])

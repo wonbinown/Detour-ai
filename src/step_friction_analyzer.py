@@ -48,7 +48,7 @@ from .step_friction_analyzer_prompts import (
 # 상수
 # ---------------------------------------------------------------------------
 
-SCORING_VERSION = "heuristic_v0.1"
+SCORING_VERSION = "heuristic_v0.2"
 
 # Path Executor(v0.1.1 시점)가 고정으로 쓰는 viewport 크기를 그대로 가정한다.
 # path_result.json/step evidence에는 viewport 크기가 저장되지 않으므로, 실행마다
@@ -450,13 +450,27 @@ def compute_navigation_effort(path_result: dict) -> dict:
         if s.get("outcome") and s["outcome"].get("action_effect") == "no_observable_change"
     )
     failed_decision_count = sum(1 for s in steps if s.get("action") is None)
+    # 안전 정책이 막은 클릭은 사이트 UX 마찰이 아니라 DETOUR 정책의 결과다 — 감점하지 않고 따로 센다.
+    blocked_by_policy_count = sum(
+        1 for s in steps if s.get("outcome") and s["outcome"].get("action_effect") == "blocked_by_policy"
+    )
 
+    # v0.2: backtracking = "다른 페이지를 거친 뒤 이전에 방문한 URL로 돌아온 경우"만 센다.
+    # v0.1은 직전 Step과 같은 URL에 머문 경우(SPA에서 DOM만 바뀐 클릭, 같은 화면에서 finish)까지
+    # 되돌아감으로 세어 12점씩 감점했다(감사 2026-10-26에서 확인한 결함). 같은 URL 체류는
+    # same_url_step_count로 따로 기록하고 감점하지 않는다.
     seen_urls: list[str] = []
     backtracking_count = 0
+    same_url_step_count = 0
+    prev_url = None
     for s in steps:
-        if s["url"] in seen_urls:
+        url = s["url"]
+        if url == prev_url:
+            same_url_step_count += 1
+        elif url in seen_urls:
             backtracking_count += 1
-        seen_urls.append(s["url"])
+        seen_urls.append(url)
+        prev_url = url
 
     penalty = (
         max(0, click_count - 1) * 3
@@ -471,6 +485,7 @@ def compute_navigation_effort(path_result: dict) -> dict:
         f"click {click_count}회, 총 {step_count} Step, 반복 행동 {repeated_count}회, "
         f"효과 없는 행동 {no_effect_count}회, 이전에 방문한 URL로 되돌아간 경우 "
         f"{backtracking_count}회, 결정 실패 {failed_decision_count}회."
+        + (f" 안전 정책 차단 {blocked_by_policy_count}회(감점하지 않음)." if blocked_by_policy_count else "")
     )
     return {
         "score": score,
@@ -480,7 +495,9 @@ def compute_navigation_effort(path_result: dict) -> dict:
         "repeated_count": repeated_count,
         "no_effect_count": no_effect_count,
         "backtracking_count": backtracking_count,
+        "same_url_step_count": same_url_step_count,
         "failed_decision_count": failed_decision_count,
+        "blocked_by_policy_count": blocked_by_policy_count,
     }
 
 
@@ -575,7 +592,7 @@ def analyze_step(
     }
 
 
-def compute_overall(step_analyses: list, navigation_effort: dict) -> dict:
+def compute_overall(step_analyses: list, navigation_effort: dict, *, task_completed: bool) -> dict:
     """overall의 5개 component는 전부 "높을수록 좋다"는 방향으로 통일한다.
 
     choice_competition(높을수록 나쁨)은 여기서만 choice_clarity = 100 -
@@ -614,7 +631,17 @@ def compute_overall(step_analyses: list, navigation_effort: dict) -> dict:
     missing_metrics = [k for k, v in components.items() if v is None]
     analysis_complete = not missing_metrics
 
-    if analysis_complete:
+    # v0.2: 과업이 완료되지 않은 실행에는 종합 점수를 내지 않는다. Step 지표는 "에이전트가 실제로
+    # 클릭한 요소"만 평가하므로, 목표에 못 간 실행에서 오히려 낮은 friction이 나오는 문제가
+    # 실제 데이터에서 확인됐다(kmooc 실패 F=20 < 성공 실행 다수). 개별 지표는 그대로 보존한다.
+    if not task_completed:
+        composite_status = "withheld_task_not_completed"
+    elif not analysis_complete:
+        composite_status = "withheld_missing_metrics"
+    else:
+        composite_status = "computed_heuristic_unvalidated"
+
+    if composite_status == "computed_heuristic_unvalidated":
         estimated_ux_ease = round(sum(components.values()) / len(components))
         estimated_ux_friction = 100 - estimated_ux_ease
     else:
@@ -627,32 +654,65 @@ def compute_overall(step_analyses: list, navigation_effort: dict) -> dict:
         "estimated_ux_ease": estimated_ux_ease,
         "estimated_ux_friction": estimated_ux_friction,
         "missing_metrics": missing_metrics,
+        "composite_status": composite_status,
     }
 
 
-def build_summary(task: str, step_analyses: list, overall: dict, navigation_effort: dict) -> str:
+OUTCOME_SENTENCE = {
+    "success": "에이전트가 스스로 완료를 선언했다(자기 판정).",
+    "finished_failure": "에이전트가 목표에 도달하지 못하고 실패를 선언했다.",
+    "repeated_action_detected": "에이전트가 같은 행동을 반복해 실행이 중단됐다(목표 미도달).",
+    "max_steps_exceeded": "최대 Step 수에 도달할 때까지 목표에 도달하지 못했다.",
+    "time_budget_exceeded": "실행 시간 예산을 넘어 중단됐다(목표 미도달).",
+    "blocked_by_policy": "안전 정책에 의해 실행이 중단됐다(목표 미도달).",
+    "error": "실행 중 오류로 중단됐다(목표 미도달).",
+}
+
+
+def build_summary(
+    task: str,
+    step_analyses: list,
+    overall: dict,
+    navigation_effort: dict,
+    executor_status: str | None = None,
+    judge_verdict: str | None = None,
+) -> str:
+    """사실 순서: (1) 실행 결과 -> (2) 관찰된 행동 -> (3) 휴리스틱 지표.
+
+    v0.2: 실행 결과(status)와 무관하게 "Task 완료 지점에 도달했다"고 쓰던 결함을 고쳤다.
+    완료는 독립 판정(judge_verdict)이 SUCCESS일 때만 "확인됐다"고 쓴다.
+    """
+    parts = []
+    if judge_verdict:
+        parts.append(f"독립 판정: {judge_verdict}.")
+    parts.append(OUTCOME_SENTENCE.get(executor_status or "", f"실행 상태: {executor_status}."))
+
     analyzed = [s for s in step_analyses if s.get("target")]
     if not analyzed:
-        return f"'{task}' Task에 대해 분석 가능한 Step이 없습니다."
+        parts.append(f"'{task}' Task에 대해 지표를 계산할 수 있는 Step이 없습니다.")
+        return " ".join(parts)
 
-    parts = []
     first = analyzed[0]
     parts.append(
-        f"목표 행동은 '{first['target']['text']}'로 식별됐다"
-        f"(findability {first['metrics']['target_findability']['score']}점)."
+        f"첫 번째로 평가한 행동 대상은 '{first['target']['text']}'다"
+        f"(findability {first['metrics']['target_findability']['score']}점, 휴리스틱)."
     )
-    if len(analyzed) > 1:
+    if len(analyzed) > 1 and executor_status == "success":
         last = analyzed[-1]
-        parts.append(f"최종적으로 '{last['target']['text']}'에서 Task 완료 지점에 도달했다.")
+        claim = "확인됐다" if judge_verdict == "SUCCESS" else "선언했다(독립 확인 전)"
+        parts.append(f"에이전트는 '{last['target']['text']}' 화면에서 완료를 {claim}.")
 
-    if overall["analysis_complete"]:
+    if overall.get("composite_status") == "withheld_task_not_completed":
+        parts.append("과업이 완료되지 않은 실행이라 종합 점수는 산출하지 않았다. 행동 기록과 개별 지표만 참고하라.")
+    elif overall["analysis_complete"]:
         parts.append(
             f"Label Clarity {overall['label_clarity']}점, Choice Clarity {overall['choice_clarity']}점, "
             f"Visual Clarity {overall['visual_clarity']}점, Navigation Effort {overall['navigation_effort']}점"
             f"(click {navigation_effort['click_count']}회, 총 {navigation_effort['step_count']} Step)."
         )
         parts.append(
-            f"종합 Estimated UX Friction: {overall['estimated_ux_friction']}점(0에 가까울수록 마찰이 적음)."
+            f"참고용 종합 Estimated UX Friction: {overall['estimated_ux_friction']}점"
+            "(검증되지 않은 휴리스틱 평균, 0에 가까울수록 마찰이 적음)."
         )
     else:
         parts.append(
@@ -677,12 +737,30 @@ def _default_multimodal_llm_call(
     return call_llm_multimodal_json(system_prompt, user_prompt, image_bytes, schema)
 
 
+METRIC_DEFINITIONS = {
+    "target_findability": {"kind": "rule_heuristic", "inputs": "viewport 위치·크기·경쟁 요소 수(DOM geometry)",
+                           "weights_basis": "임의 가중치(40/20/20, 경쟁 0.7점) — 근거 문헌·사람 데이터 없음"},
+    "label_clarity": {"kind": "llm_judgement", "inputs": "Task 문장 + 요소 라벨", "weights_basis": "LLM 0~100 판단"},
+    "choice_competition": {"kind": "rule_heuristic", "inputs": "viewport 안 클릭 가능 요소 수·수직 근접 요소 수",
+                           "weights_basis": "임의 가중치(1점/2점)"},
+    "visual_clarity": {"kind": "llm_judgement", "inputs": "스크린샷 + 라벨", "weights_basis": "멀티모달 LLM 0~100 판단"},
+    "navigation_effort": {"kind": "measured_counts_with_heuristic_penalty",
+                          "inputs": "path_result의 click·반복·무효과·되돌아감·결정 실패 횟수(직접 측정)",
+                          "weights_basis": "임의 감점(3/8/8/12/10)"},
+    "composite": {"kind": "unweighted_mean_of_heuristics", "weights_basis": "단순 평균, 사람 데이터로 검증되지 않음"},
+}
+
+
 def analyze_path_run(
     project_root: Path,
     path_run_id: str,
     llm_call: Callable[[str, str, dict], dict] = _default_llm_call,
     multimodal_llm_call: Callable[[str, str, bytes, dict], dict] = _default_multimodal_llm_call,
+    judge_verdict: str | None = None,
 ) -> dict:
+    """judge_verdict: 독립 Outcome Judge의 판정(SUCCESS/FAILURE/BLOCKED/INDETERMINATE).
+    주어지면 '과업 완료' 여부를 그 판정으로 정하고, 없으면 Executor 자기 판정(success)을 쓰되
+    결과에 그 근거(completion_basis)를 남긴다."""
     path_result = load_path_result(project_root, path_run_id)
     task = path_result["task"]
 
@@ -696,14 +774,27 @@ def analyze_path_run(
         )
 
     navigation_effort = compute_navigation_effort(path_result)
-    overall = compute_overall(step_analyses, navigation_effort)
-    summary = build_summary(task, step_analyses, overall, navigation_effort)
+    executor_status = path_result.get("status")
+    if judge_verdict is not None:
+        task_completed, basis = judge_verdict == "SUCCESS", "independent_judge"
+    else:
+        task_completed, basis = bool(path_result.get("success")), "executor_self_report"
+    overall = compute_overall(step_analyses, navigation_effort, task_completed=task_completed)
+    summary = build_summary(task, step_analyses, overall, navigation_effort, executor_status, judge_verdict)
 
     return {
         "path_run_id": path_run_id,
         "task": task,
         "scoring_version": SCORING_VERSION,
         "validated_human_metric": False,
+        "task_outcome": {
+            "executor_status": executor_status,
+            "executor_declared_success": bool(path_result.get("success")),
+            "judge_verdict": judge_verdict,
+            "task_completed": task_completed,
+            "completion_basis": basis,
+        },
+        "metric_definitions": METRIC_DEFINITIONS,
         "steps_analyzed": sum(1 for s in step_analyses if s.get("metrics")),
         "overall": overall,
         "navigation_effort_detail": navigation_effort,
