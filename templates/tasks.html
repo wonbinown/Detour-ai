@@ -13,10 +13,18 @@
   <input type="hidden" name="run_id" value="{{ run_id }}">
   <fieldset class="task-list">
     <legend>대표 Task 후보 중 하나를 선택하세요</legend>
+    {% set ns = namespace(checked=false) %}
     {% for t in tasks %}
-    <label class="task-option">
-      <input type="radio" name="task_id" value="{{ t.task_id }}" {% if loop.first %}checked{% endif %} required>
+    {% set v = t.validation or {} %}
+    {% set selectable = t.selectable if t.selectable is defined else true %}
+    <label class="task-option{% if not selectable %} disabled{% endif %}" data-status="{{ v.status or 'unvalidated' }}">
+      <input type="radio" name="task_id" value="{{ t.task_id }}"
+        {% if selectable and not ns.checked %}checked{% set ns.checked = true %}{% endif %}
+        {% if not selectable %}disabled{% endif %} required>
       <span>{{ t.task }}</span>
+      {% if v.status %}<span class="tag status-{{ v.status }}">{{ v.status }}</span>{% endif %}
+      {% if v.issues %}<small class="note">실행 불가: {{ v.issues|join(", ") }}</small>{% endif %}
+      {% if v.warnings %}<small class="note">검토 필요: {{ v.warnings|join(", ") }}</small>{% endif %}
     </label>
     {% endfor %}
   </fieldset>

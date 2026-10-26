@@ -86,6 +86,17 @@ app.logger.setLevel(logging.INFO)
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
 
 
+@app.context_processor
+def _inject_llm_mode():
+    """모든 화면에 현재 LLM provider를 알린다. fake면 결과 내용이 규칙으로 만든 Mock임을 배너로 표시."""
+    from .llm_client import current_provider
+
+    try:
+        return {"llm_provider": current_provider()}
+    except LLMClientError:
+        return {"llm_provider": "invalid"}
+
+
 @app.template_filter("score_or_dash")
 def score_or_dash(value):
     return value if value is not None else "—"

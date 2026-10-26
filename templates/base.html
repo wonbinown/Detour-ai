@@ -3,19 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}UX Friction Analyzer{% endblock %}</title>
+  <title>{% block title %}DETOUR AI{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <div class="page">
     <header class="site-header">
-      <a class="brand" href="{{ url_for('index') }}">UX Friction Analyzer</a>
+      <a class="brand" href="{{ url_for('index') }}">DETOUR AI</a>
     </header>
+    {% if llm_provider == 'fake' %}
+    <div class="mock-banner" data-testid="mock-banner">
+      MOCK 모드(DETOUR_LLM_PROVIDER=fake): Task·판정·점수는 규칙으로 만든 가짜 결과입니다. 화면·흐름 검증용이며 분석 결과로 쓰면 안 됩니다.
+    </div>
+    {% endif %}
     <main class="content">
       {% block content %}{% endblock %}
     </main>
     <footer class="site-footer">
-      <p>heuristic_v0.1 · 검증된 인간 UX 조사 결과가 아니라 예측(estimated) 값입니다.</p>
+      <p>성공 여부는 독립 판정, 점수는 검증되지 않은 휴리스틱입니다. 에이전트의 실패는 사람 데이터로 확인되기 전까지 UX 문제 '후보'입니다.</p>
     </footer>
   </div>
   <script src="{{ url_for('static', filename='app.js') }}"></script>

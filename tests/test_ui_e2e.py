@@ -1,0 +1,122 @@
+"""UI E2E(Playwright): 사람이 화면을 조작하는 흐름을 자동으로 재현한다. 수동 QA를 대신한다.
+
+구성: 로컬 fixture 사이트 + Flask 앱(별도 스레드, 임시 데이터 폴더, DETOUR_LLM_PROVIDER=fake)
+      + 테스트용 Chromium이 첫 화면 -> URL 입력 -> Task 선택 -> 결과 화면을 클릭으로 진행.
+화면 스크린샷은 DETOUR_UI_SHOTS 디렉터리(기본: 임시 폴더)에 저장된다.
+fake LLM 결과이므로 화면의 판정·점수 '내용'은 의미가 없고, 화면 구성·정합성·정보 노출만 검증한다.
+"""
+
+import functools
+import http.server
+import os
+import shutil
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from playwright.sync_api import sync_playwright
+from werkzeug.serving import make_server
+
+from src import web_app
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures_e2e"
+
+
+class UiE2ETest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(FIXTURES))
+        handler.log_message = lambda *a: None
+        cls.site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.site_url = f"http://127.0.0.1:{cls.site.server_address[1]}/index.html"
+        threading.Thread(target=cls.site.serve_forever, daemon=True).start()
+
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ui_e2e_"))
+        cls.shots = Path(os.environ.get("DETOUR_UI_SHOTS") or (cls.tmp / "shots"))
+        cls.shots.mkdir(parents=True, exist_ok=True)
+        cls._patches = [patch.dict(os.environ, {"DETOUR_LLM_PROVIDER": "fake"}), patch("src.web_app.PROJECT_ROOT", cls.tmp)]
+        for p in cls._patches:
+            p.start()
+        cls.app_server = make_server("127.0.0.1", 0, web_app.app, threaded=True)
+        cls.app_url = f"http://127.0.0.1:{cls.app_server.server_port}"
+        threading.Thread(target=cls.app_server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.app_server.shutdown()
+        cls.site.shutdown()
+        for p in cls._patches:
+            p.stop()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def _analyze(self, page):
+        page.goto(self.app_url + "/")
+        page.screenshot(path=str(self.shots / "01_index.png"), full_page=True)
+        self.assertIn("목적지에 도달할 수 있을까요", page.inner_text("h1"))
+        self.assertIn("MOCK 모드", page.inner_text("[data-testid=mock-banner]"))
+        page.fill("#url", self.site_url)
+        page.click("button[type=submit]")
+        page.wait_for_selector("#run-task-form", timeout=60000)
+        page.screenshot(path=str(self.shots / "02_tasks.png"), full_page=True)
+
+    def test_user_flow_failure_and_success_paths(self):
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+
+            # --- 실패 경로: 'Pricing' Task 선택 ---
+            self._analyze(page)
+            options = page.locator(".task-option")
+            self.assertEqual(options.count(), 2)
+            self.assertIn("needs_review", page.inner_text("#run-task-form"))
+            page.check("input[value='T-002']")
+            page.click("#run-task-form button[type=submit]")
+            page.wait_for_selector("[data-testid=verdict]", timeout=120000)
+            page.screenshot(path=str(self.shots / "03_result_failure.png"), full_page=True)
+
+            self.assertEqual(page.locator("[data-testid=mock-banner]").count(), 1, "결과 화면에도 Mock 표시")
+            verdict = page.inner_text("[data-testid=verdict]")
+            self.assertIn("FAILURE", verdict)
+            self.assertIn("finished_failure", verdict)
+            cause = page.inner_text("[data-testid=failure-cause]")
+            self.assertIn("potential_ux_friction", cause)
+            self.assertIn("다른 가능한 설명", cause)
+            self.assertIn("후보", cause)
+            # 휴리스틱 영역은 접혀 있고, 실패 실행에는 종합 점수가 없다.
+            self.assertFalse(page.locator("[data-testid=heuristics]").evaluate("e => e.open"))
+            self.assertEqual(page.locator(".big-score").count(), 0)
+            self.assertNotIn("도달했다", page.inner_text("main"))
+            # Step 스크린샷이 실제로 로드된다.
+            widths = page.eval_on_selector_all("img.screenshot-thumb", "els => els.map(e => e.naturalWidth)")
+            self.assertTrue(widths and all(w > 0 for w in widths), widths)
+            # 성공 기준(Judge 전용)은 Task 선택 화면에 노출되지 않았다(결과 화면의 판정 근거로만 표시).
+
+            # --- 성공 경로: 'Docs' Task 선택 ---
+            self._analyze(page)
+            page.check("input[value='T-001']")
+            page.click("#run-task-form button[type=submit]")
+            page.wait_for_selector("[data-testid=verdict]", timeout=120000)
+            self.assertIn("SUCCESS", page.inner_text("[data-testid=verdict]"))
+            self.assertEqual(page.locator("[data-testid=failure-cause]").count(), 0)
+            page.click("[data-testid=heuristics] summary")
+            page.screenshot(path=str(self.shots / "04_result_success_heuristics_open.png"), full_page=True)
+            self.assertIn("검증되지 않은", page.inner_text("[data-testid=heuristics]"))
+
+            # 금지 주소는 화면에서 거절된다(브라우저를 띄우지 않음).
+            page.goto(self.app_url + "/")
+            page.fill("#url", "http://169.254.169.254/latest/meta-data/")
+            page.click("button[type=submit]")
+            page.wait_for_load_state("load")
+            self.assertIn("공개 인터넷 주소만", page.inner_text("main"))
+            page.screenshot(path=str(self.shots / "05_unsafe_url_rejected.png"), full_page=True)
+
+            self.assertEqual(errors, [])
+            browser.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

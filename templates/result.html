@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}UX 분석 결과 — {{ site_label }}{% endblock %}
 {% block content %}
+{% set j = judgement.judgement if judgement else None %}
+{% set fc = judgement.failure_classification if judgement else None %}
+{% set ne = friction.navigation_effort_detail %}
 <h1>{{ site_label }}</h1>
 
 <div class="task-line">
@@ -8,57 +11,63 @@
   <p>{{ friction.task }}</p>
 </div>
 
-{% if friction.overall.analysis_complete %}
-<div class="ease-friction">
-  <div class="score-card ease">
-    <span class="eyebrow">Estimated UX Ease ({{ friction.scoring_version }})</span>
-    <span class="big-score">{{ friction.overall.estimated_ux_ease }} <small>/ 100</small></span>
-  </div>
-  <div class="score-card friction">
-    <span class="eyebrow">Estimated UX Friction ({{ friction.scoring_version }})</span>
-    <span class="big-score">{{ friction.overall.estimated_ux_friction }} <small>/ 100</small></span>
-  </div>
-</div>
-{% else %}
-<div class="incomplete-banner">
-  <strong>Analysis incomplete</strong>
-  <p>일부 분석 항목을 계산하지 못했습니다.</p>
-  <p>Missing:</p>
-  <ul>
-    {% for m in friction.overall.missing_metrics %}
-    <li>{{ metric_labels.get(m, m) }}</li>
+{# 1. 결과: 독립 판정이 먼저. Executor 자기 판정은 참고 정보로만 둔다. #}
+<section class="verdict-card verdict-{{ (j.verdict if j else 'NONE')|lower }}" data-testid="verdict">
+  <span class="eyebrow">독립 판정 (Outcome Judge)</span>
+  {% if j %}
+  <p class="verdict-label">{{ j.verdict }}</p>
+  <p class="verdict-sub">
+    에이전트 자기 판정: <strong>{{ judgement.executor_status }}</strong> ·
+    판정 방식: {{ j.verification_level }}
+  </p>
+  {% if j.criteria_results %}
+  <ul class="criteria">
+    {% for c in j.criteria_results %}
+    <li class="criterion met-{{ c.met }}">
+      <span class="tag">{{ c.met }}</span> {{ c.criterion }}
+      {% if c.evidence_quote %}<q>{{ c.evidence_quote }}</q>{% endif %}
+      {% if c.downgraded_unverified_quote %}<em>(인용문이 화면에 없어 unclear로 처리)</em>{% endif %}
+    </li>
     {% endfor %}
   </ul>
-</div>
+  {% endif %}
+  {% for n in j.notes %}<p class="note">{{ n }}</p>{% endfor %}
+  {% else %}
+  <p class="verdict-label">판정 없음</p>
+  <p class="verdict-sub">독립 판정을 하지 못했습니다. 아래 결과는 에이전트 자기 판정({{ friction.task_outcome.executor_status if friction.task_outcome else '' }}) 기준입니다.</p>
+  {% endif %}
+</section>
+
+{# 2. 실패 원인: UX 문제로 단정하지 않는다. #}
+{% if fc and fc.category %}
+<section class="cause-card" data-testid="failure-cause">
+  <span class="eyebrow">실패 원인 분류 (규칙 기반, 확신도 {{ fc.confidence }})</span>
+  <p><strong>{{ fc.category }}</strong> — {{ fc.rationale }}</p>
+  {% if fc.alternative_explanations %}
+  <p class="eyebrow">다른 가능한 설명</p>
+  <ul>{% for a in fc.alternative_explanations %}<li>{{ a }}</li>{% endfor %}</ul>
+  {% endif %}
+  <p class="disclaimer">에이전트의 실패는 곧 사이트의 UX 문제라는 뜻이 아닙니다. 사람 데이터로 확인되기 전까지 '후보'입니다.</p>
+</section>
 {% endif %}
 
-<p class="disclaimer">
-  이 점수는 사람을 대상으로 검증된 UX 조사 결과가 아니라, {{ friction.scoring_version }} 기준의
-  예측(Predicted/Estimated) 값입니다.
-</p>
-
-<h2>Core Metrics (Predicted, {{ friction.scoring_version }})</h2>
-<div class="metric-grid">
-  {% set core = [
-    ("Target Findability", friction.overall.predicted_findability),
-    ("Label Clarity", friction.overall.label_clarity),
-    ("Choice Clarity", friction.overall.choice_clarity),
-    ("Visual Clarity", friction.overall.visual_clarity),
-    ("Navigation Effort", friction.overall.navigation_effort),
-  ] %}
-  {% for label, value in core %}
-  <div class="metric">
-    <span class="metric-label">{{ label }}</span>
-    <div class="bar"><div class="bar-fill" style="width: {{ value or 0 }}%;"></div></div>
-    <span class="metric-value">{{ value|score_or_dash }}</span>
-  </div>
-  {% endfor %}
+{# 3. 측정된 행동 기록(직접 센 값). #}
+<h2>행동 기록 (측정값)</h2>
+<div class="behavior-grid" data-testid="behavior">
+  <div class="metric"><span class="metric-label">Step</span><strong>{{ ne.step_count }}</strong></div>
+  <div class="metric"><span class="metric-label">클릭</span><strong>{{ ne.click_count }}</strong></div>
+  <div class="metric"><span class="metric-label">효과 없는 클릭</span><strong>{{ ne.no_effect_count }}</strong></div>
+  <div class="metric"><span class="metric-label">이전 페이지로 되돌아감</span><strong>{{ ne.backtracking_count }}</strong></div>
+  <div class="metric"><span class="metric-label">같은 행동 반복</span><strong>{{ ne.repeated_count }}</strong></div>
+  <div class="metric"><span class="metric-label">안전 정책 차단</span><strong>{{ ne.blocked_by_policy_count|default(0) }}</strong></div>
 </div>
+{% if path_result and path_result.stop_reason %}<p class="note">종료 사유: {{ path_result.stop_reason }}</p>{% endif %}
 
 {% if friction.summary %}
 <p class="summary">{{ friction.summary }}</p>
 {% endif %}
 
+{# 4. 실제 탐색 경로 #}
 <h2>User Path</h2>
 <div class="path-list">
   {% for step in steps_view %}
@@ -90,35 +99,16 @@
     {% endif %}
 
     {% if step.metrics %}
-    <div class="metric-grid small">
-      <div class="metric">
-        <span class="metric-label">Findability</span>
-        <strong>{{ step.metrics.target_findability.score|score_or_dash }}</strong>
-      </div>
-      <div class="metric">
-        <span class="metric-label">Label Clarity</span>
-        <strong>{{ step.metrics.label_clarity.score|score_or_dash }}</strong>
-      </div>
-      <div class="metric">
-        <span class="metric-label">Choice Clarity</span>
-        <strong>{{ step.choice_clarity|score_or_dash }}</strong>
-      </div>
-      <div class="metric">
-        <span class="metric-label">Visual Clarity</span>
-        <strong>{{ step.metrics.visual_clarity.score|score_or_dash }}</strong>
-      </div>
-    </div>
-
     <details class="why">
-      <summary>왜?</summary>
+      <summary>휴리스틱 지표 (검증되지 않음)</summary>
       <dl>
-        <dt>Findability</dt>
+        <dt>Findability {{ step.metrics.target_findability.score|score_or_dash }}</dt>
         <dd>{{ step.metrics.target_findability.reason }}</dd>
-        <dt>Label Clarity</dt>
+        <dt>Label Clarity {{ step.metrics.label_clarity.score|score_or_dash }}</dt>
         <dd>{{ step.metrics.label_clarity.reason }}</dd>
-        <dt>Choice Clarity</dt>
+        <dt>Choice Clarity {{ step.choice_clarity|score_or_dash }}</dt>
         <dd>{{ step.metrics.choice_competition.reason }}</dd>
-        <dt>Visual Clarity</dt>
+        <dt>Visual Clarity {{ step.metrics.visual_clarity.score|score_or_dash }}</dt>
         <dd>{{ step.metrics.visual_clarity.reason }}</dd>
       </dl>
     </details>
@@ -130,6 +120,56 @@
   {% if not loop.last %}<div class="path-arrow">↓</div>{% endif %}
   {% endfor %}
 </div>
+
+{# 5. 휴리스틱 점수: 접힌 영역, 검증 상태와 산출 방식을 함께 표시 #}
+<details class="heuristics" data-testid="heuristics">
+  <summary>참고: 검증되지 않은 휴리스틱 지표 ({{ friction.scoring_version }})</summary>
+  <p class="disclaimer">
+    이 점수는 사람을 대상으로 검증된 UX 조사 결과가 아니라, {{ friction.scoring_version }} 기준의
+    예측(Predicted/Estimated) 값입니다. 가중치는 임의로 정했으며 근거 문헌이나 사람 데이터로 보정되지 않았습니다.
+  </p>
+  {% if friction.overall.composite_status == 'withheld_task_not_completed' %}
+  <p class="incomplete-banner">과업이 완료되지 않은 실행이라 종합 점수를 산출하지 않았습니다.</p>
+  {% elif friction.overall.analysis_complete %}
+  <div class="ease-friction">
+    <div class="score-card ease">
+      <span class="eyebrow">Estimated UX Ease ({{ friction.scoring_version }})</span>
+      <span class="big-score">{{ friction.overall.estimated_ux_ease }} <small>/ 100</small></span>
+    </div>
+    <div class="score-card friction">
+      <span class="eyebrow">Estimated UX Friction ({{ friction.scoring_version }})</span>
+      <span class="big-score">{{ friction.overall.estimated_ux_friction }} <small>/ 100</small></span>
+    </div>
+  </div>
+  {% else %}
+  <div class="incomplete-banner">
+    <strong>Analysis incomplete</strong>
+    <p>일부 분석 항목을 계산하지 못했습니다.</p>
+    <p>Missing:</p>
+    <ul>
+      {% for m in friction.overall.missing_metrics %}
+      <li>{{ metric_labels.get(m, m) }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  <div class="metric-grid">
+    {% set core = [
+      ("Target Findability", friction.overall.predicted_findability),
+      ("Label Clarity", friction.overall.label_clarity),
+      ("Choice Clarity", friction.overall.choice_clarity),
+      ("Visual Clarity", friction.overall.visual_clarity),
+      ("Navigation Effort", friction.overall.navigation_effort),
+    ] %}
+    {% for label, value in core %}
+    <div class="metric">
+      <span class="metric-label">{{ label }}</span>
+      <div class="bar"><div class="bar-fill" style="width: {{ value or 0 }}%;"></div></div>
+      <span class="metric-value">{{ value|score_or_dash }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</details>
 
 <a class="button-link" href="{{ url_for('index') }}">새 분석 시작</a>
 {% endblock %}
