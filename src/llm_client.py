@@ -48,15 +48,40 @@ class LLMClientError(RuntimeError):
     """LLM 호출 실패를 나타내는 예외."""
 
 
-# gpt-6-luna: 2026-09-30 시점 openai 공식 pricing 문서(developers.openai.com/
-# api/docs/pricing)에서 "flagship" 계열로 분류되면서 동시에 short-context
-# 기준 입력 $0.10/1M·출력 $0.50/1M로 gpt-5-nano($0.05/$0.40)보다는 살짝
-# 비싸지만 gpt-5-mini($0.25/$2.00)보다 훨씬 저렴한 모델로 확인했다. 공식
-# 모델 문서에서 "최신 OpenAI 모델은 전부 text+image 입력/text 출력/vision을
-# 지원한다"고 명시해, Step Friction Analyzer의 멀티모달(Visual Clarity) 호출도
-# 같은 모델로 커버된다. 한도에 걸리거나 더 강한 모델이 필요하면 OPENAI_MODEL
-# 환경변수로 바꿀 수 있다(예: gpt-5.4-mini).
-DEFAULT_MODEL = "gpt-6-luna"
+# v0.2 (2026-10-26): 기본 모델명을 코드에 두지 않는다. 이전 기본값 "gpt-6-luna"는 실제 API
+# 호출로 확인된 적이 없었다(감사 결과). 실제 호출에는 OPENAI_MODEL을 반드시 설정해야 하며,
+# 없으면 호출 전에 명확한 LLMClientError를 낸다. 어떤 모델을 쓸지는 사용자가 자신의 계정에서
+# 사용 가능한 모델로 정한다(.env.example 참고).
+DEFAULT_MODEL = None
+
+# DETOUR_LLM_PROVIDER: "openai"(기본) | "fake"(결정적 Mock, API 키 불필요 — src/llm_fake.py)
+PROVIDERS = ("openai", "fake")
+
+
+def current_provider() -> str:
+    provider = (os.environ.get("DETOUR_LLM_PROVIDER") or "openai").strip().lower()
+    if provider not in PROVIDERS:
+        raise LLMClientError(f"지원하지 않는 DETOUR_LLM_PROVIDER입니다: {provider!r} (openai 또는 fake)")
+    return provider
+
+
+def current_model_name() -> str:
+    """결과 JSON의 model 필드에 기록할 이름. fake면 항상 fake-deterministic."""
+    if current_provider() == "fake":
+        from .llm_fake import FAKE_MODEL_NAME
+
+        return FAKE_MODEL_NAME
+    return os.environ.get("OPENAI_MODEL") or "unset"
+
+
+def _require_model(model: str | None) -> str:
+    name = model or os.environ.get("OPENAI_MODEL")
+    if not name:
+        raise LLMClientError(
+            "OPENAI_MODEL 환경변수가 없습니다. 사용할 OpenAI 모델 ID를 .env에 설정하세요. "
+            "(API 키 없이 파이프라인을 시험하려면 DETOUR_LLM_PROVIDER=fake)"
+        )
+    return name
 
 # task_candidates 결과의 필드 구성을 그대로 옮긴 것이다 — Representative Task
 # 정의나 결과 JSON schema를 새로 만든 것이 아니라, task_discovery_prompts.py /
@@ -128,7 +153,13 @@ def call_llm_structured_json(
     openai 패키지는 실제로 이 함수가 호출될 때만 import한다 — 테스트에서
     이 함수 대신 fake를 주입해 쓰는 경로는 이 패키지가 없어도 동작해야 하기 때문이다.
     """
+    if current_provider() == "fake":
+        from .llm_fake import respond
+
+        return respond(system_prompt, user_prompt, schema)
+
     api_key = _require_api_key()
+    model_name = _require_model(model)
 
     try:
         from openai import OpenAI
@@ -136,7 +167,6 @@ def call_llm_structured_json(
         raise LLMClientError("openai 패키지가 설치되어 있지 않습니다. requirements.txt를 설치하세요.") from e
 
     client = OpenAI(api_key=api_key)
-    model_name = model or os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
 
     response = client.responses.create(
         model=model_name,
@@ -185,7 +215,13 @@ def call_llm_multimodal_json(
     response_input_text_param.py, response_input_image_param.py)에서 이 필드
     이름을 그대로 확인했다.
     """
+    if current_provider() == "fake":
+        from .llm_fake import respond
+
+        return respond(system_prompt, user_prompt, schema)
+
     api_key = _require_api_key()
+    model_name = _require_model(model)
 
     try:
         from openai import OpenAI
@@ -193,7 +229,6 @@ def call_llm_multimodal_json(
         raise LLMClientError("openai 패키지가 설치되어 있지 않습니다. requirements.txt를 설치하세요.") from e
 
     client = OpenAI(api_key=api_key)
-    model_name = model or os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
     image_b64 = base64.b64encode(image_bytes).decode("ascii")
 
     response = client.responses.create(

@@ -43,7 +43,15 @@ from urllib.parse import urlparse
 
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory, url_for
 
-from . import browser_safety, observer, path_executor, step_friction_analyzer, task_discovery
+from . import (
+    browser_safety,
+    observer,
+    outcome_judge,
+    path_executor,
+    step_friction_analyzer,
+    task_discovery,
+    task_validator,
+)
 from .llm_client import LLMClientError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -93,6 +101,52 @@ def _unsafe_url_reason(url: str) -> str | None:
     """브라우저를 띄우기 전에 SSRF 정책을 검사한다. 허용되면 None."""
     decision = browser_safety.default_policy().check_url(url)
     return None if decision.allowed else decision.reason
+
+
+def _run_task_validation(run_id: str, td_result: dict) -> dict:
+    """Task Validator 실행 -> data/task_specs/<run_id>/task_specs.json 저장.
+    성공 기준은 이 파일에만 있고, Executor로 가는 task_info에는 들어가지 않는다."""
+    evidence = task_discovery.load_evidence(PROJECT_ROOT / "data" / "runs" / run_id / "evidence.json")
+    specs = task_validator.validate_tasks(td_result, task_discovery.trim_evidence(evidence))
+    task_validator.save_task_specs(PROJECT_ROOT, run_id, specs)
+    return specs
+
+
+def _run_judgement(path_run_id: str, run_id: str, task_id: str) -> dict:
+    """Outcome Judge + 실패 원인 분류 -> data/judgements/<path_run_id>/judgement.json."""
+    spec = task_validator.load_task_spec(PROJECT_ROOT, run_id, task_id)
+    return outcome_judge.judge_and_classify(PROJECT_ROOT, path_run_id, spec)
+
+
+def _merge_validation(tasks: list, specs: dict | None) -> list:
+    """화면에 보여줄 검증 상태만 붙인다. success_criteria는 응답에 넣지 않는다(서버 파일에만 존재)."""
+    by_id = {s["task_id"]: s for s in (specs or {}).get("task_specs", [])}
+    merged = []
+    for t in tasks:
+        spec = by_id.get(t.get("task_id"))
+        validation = {
+            "status": spec["status"] if spec else "unvalidated",
+            "issues": spec["validation"]["issues"] if spec else [],
+            "warnings": spec["validation"]["warnings"] if spec else ["validator_not_run"],
+            "has_success_criteria": bool(spec and spec["success_criteria"]),
+        }
+        merged.append({**t, "validation": validation, "selectable": validation["status"] != "rejected"})
+    return merged
+
+
+def _task_rejected(run_id: str, task_id: str) -> bool:
+    spec = task_validator.load_task_spec(PROJECT_ROOT, run_id, task_id)
+    return bool(spec and spec.get("status") == "rejected")
+
+
+def _judge_safely(path_run_id: str, run_id: str, task_id: str) -> dict | None:
+    """판정 실패가 결과 화면 전체를 막지 않게 한다. 실패하면 None(=판정 없음)으로 두고,
+    Friction은 Executor 자기 판정 기준(completion_basis=executor_self_report)으로 표시된다."""
+    try:
+        return _run_judgement(path_run_id, run_id, task_id)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Outcome Judge 실패: path_run_id=%s", path_run_id)
+        return None
 
 
 def _site_label(url: str) -> str:
@@ -271,11 +325,16 @@ def analyze():
         )
 
     result = td_outcome["result"]
+    try:
+        specs = _run_task_validation(run_id, result)
+    except Exception:  # noqa: BLE001 - 검증 실패 시 Task는 unvalidated로 표시(성공 기준 없음 -> 판정 INDETERMINATE)
+        app.logger.exception("Task Validator 실패: run_id=%s", run_id)
+        specs = None
     return render_template(
         "tasks.html",
         run_id=run_id,
         site_label=(result.get("page") or {}).get("title") or _site_label(url),
-        tasks=result.get("task_candidates") or [],
+        tasks=_merge_validation(result.get("task_candidates") or [], specs),
     )
 
 
@@ -301,6 +360,12 @@ def run_task():
             message="선택한 Task를 찾을 수 없습니다. 처음부터 다시 시작해주세요.",
         )
 
+    if _task_rejected(run_id, task_id):
+        return render_template(
+            "error.html", stage="입력 확인",
+            message="이 Task는 검증(Task Validator)을 통과하지 못해 실행할 수 없습니다.",
+        )
+
     path_run_id = path_executor.make_path_run_id()
 
     try:
@@ -323,8 +388,11 @@ def run_task():
             message="경로를 실행하는 중 예상하지 못한 오류가 발생했습니다.",
         )
 
+    judgement = _judge_safely(path_run_id, run_id, task_id)
+    verdict = (judgement or {}).get("judgement", {}).get("verdict")
+
     try:
-        friction_result = step_friction_analyzer.analyze_path_run(PROJECT_ROOT, path_run_id)
+        friction_result = step_friction_analyzer.analyze_path_run(PROJECT_ROOT, path_run_id, judge_verdict=verdict)
         step_friction_analyzer.save_friction_result(PROJECT_ROOT, path_run_id, friction_result)
     except (step_friction_analyzer.StepFrictionAnalyzerError, LLMClientError):
         app.logger.exception("Friction Analysis 실패: path_run_id=%s", path_run_id)
@@ -351,6 +419,8 @@ def run_task():
         friction=friction_result,
         steps_view=steps_view,
         metric_labels=METRIC_LABELS,
+        judgement=judgement,
+        path_result=path_result,
     )
 
 
@@ -442,10 +512,20 @@ def api_analyze():
     task_candidates = result.get("task_candidates") or []
     if not task_candidates:
         app.logger.warning("Task Discovery가 성공했지만 task_candidates가 0개입니다: run_id=%s", run_id)
+    validator_error = None
+    try:
+        specs = _run_task_validation(run_id, result)
+    except LLMClientError:
+        app.logger.exception("Task Validator 실패(LLM): run_id=%s", run_id)
+        specs, validator_error = None, "llm_client_error"
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Task Validator 단계에서 예상하지 못한 오류: run_id=%s", run_id)
+        specs, validator_error = None, "unexpected_error"
     return jsonify(
         run_id=run_id,
         page=result.get("page") or {},
-        task_candidates=task_candidates,
+        task_candidates=_merge_validation(task_candidates, specs),
+        validator_error=validator_error,
     )
 
 
@@ -464,6 +544,10 @@ def api_run_task():
         app.logger.exception("Task 정보 로드 실패: run_id=%s task_id=%s", run_id, task_id)
         return jsonify(stage="입력 확인", message="선택한 Task를 찾을 수 없습니다. 처음부터 다시 시작해주세요."), 400
 
+    if _task_rejected(run_id, task_id):
+        return jsonify(stage="입력 확인", message="이 Task는 검증(Task Validator)을 통과하지 못해 실행할 수 없습니다.",
+                       error_type="task_rejected"), 400
+
     path_run_id = path_executor.make_path_run_id()
 
     try:
@@ -481,8 +565,11 @@ def api_run_task():
         app.logger.exception("Path Executor 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
         return jsonify(stage="경로 실행(Path Executor)", message="경로를 실행하는 중 예상하지 못한 오류가 발생했습니다."), 500
 
+    judgement = _judge_safely(path_run_id, run_id, task_id)
+    verdict = (judgement or {}).get("judgement", {}).get("verdict")
+
     try:
-        friction_result = step_friction_analyzer.analyze_path_run(PROJECT_ROOT, path_run_id)
+        friction_result = step_friction_analyzer.analyze_path_run(PROJECT_ROOT, path_run_id, judge_verdict=verdict)
         step_friction_analyzer.save_friction_result(PROJECT_ROOT, path_run_id, friction_result)
     except (step_friction_analyzer.StepFrictionAnalyzerError, LLMClientError):
         app.logger.exception("Friction Analysis 실패: path_run_id=%s", path_run_id)
@@ -507,6 +594,14 @@ def api_run_task():
         start_url=task_info["start_url"],
         friction=friction_result,
         steps_view=steps_view,
+        judgement=judgement,
+        executor={
+            "status": path_result.get("status"),
+            "success": path_result.get("success"),
+            "stop_reason": path_result.get("stop_reason"),
+            "total_steps": path_result.get("total_steps"),
+            "safety": path_result.get("safety"),
+        },
     )
 
 

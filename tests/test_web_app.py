@@ -214,6 +214,13 @@ class WebAppTestCase(unittest.TestCase):
     def setUp(self):
         self.client = web_app.app.test_client()
         self.tmp_dir = Path(tempfile.mkdtemp(prefix="web_app_test_"))
+        # v0.2: /analyze 뒤 Task Validator, /run-task 뒤 Outcome Judge가 추가됐다. 이 테스트 파일은
+        # 라우팅·렌더링을 검증하므로 두 단계를 실제 LLM 없이 통과시키는 가짜로 둔다.
+        # (두 단계의 실제 연결은 tests/test_task_validator_judge.py에서 검증한다.)
+        for target in ("src.web_app._run_task_validation", "src.web_app._run_judgement"):
+            p_ = patch(target, return_value=None)
+            p_.start()
+            self.addCleanup(p_.stop)
 
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
@@ -557,11 +564,16 @@ class WebAppTestCase(unittest.TestCase):
         body = resp.get_json()
         self.assertEqual(body["run_id"], "RUN1")
         self.assertEqual(body["page"], {"url": "https://www.python.org/", "title": "Welcome to Python.org"})
-        self.assertEqual(body["task_candidates"], DEFAULT_TASK_CANDIDATES)
-        # 프론트가 만들어내면 안 되는 필드(why/ready)가 응답에도 없어야 한다 —
-        # Backend가 실제로 주는 필드(task_id/task/confidence/evidence_ids/rationale)만.
+        # v0.2: Discovery 필드는 그대로 두고, Task Validator 결과(validation/selectable)만 추가된다.
+        # 이 테스트는 Validator를 가짜(None)로 두므로 status는 unvalidated다.
+        discovery_fields = {"task_id", "task", "confidence", "evidence_ids", "rationale"}
+        self.assertEqual([{k: c[k] for k in discovery_fields} for c in body["task_candidates"]], DEFAULT_TASK_CANDIDATES)
         for candidate in body["task_candidates"]:
-            self.assertEqual(set(candidate.keys()), {"task_id", "task", "confidence", "evidence_ids", "rationale"})
+            # 프론트가 만들어내면 안 되는 필드(why/ready)와, Executor 전용이 아닌 Judge 전용
+            # 정보(success_criteria)는 응답에 없어야 한다.
+            self.assertEqual(set(candidate.keys()), discovery_fields | {"validation", "selectable"})
+            self.assertNotIn("success_criteria", candidate["validation"])
+            self.assertEqual(candidate["validation"]["status"], "unvalidated")
 
     def test_api_analyze_observer_failure_returns_500_json(self):
         with patch("src.observer.run_observer", side_effect=observer.ObserverError("x")):

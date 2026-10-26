@@ -195,7 +195,9 @@ def generate_task_candidates(
 def _current_model_name() -> str:
     import os
 
-    return os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
+    from .llm_client import current_model_name
+
+    return current_model_name()
 
 
 # ---------------------------------------------------------------------------

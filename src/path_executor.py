@@ -257,6 +257,45 @@ _STEP_OBSERVE_JS = r"""
 """
 
 
+# 실행 종료 시점의 화면 상태. Outcome Judge의 입력이다(Executor의 추론은 담지 않는다).
+FINAL_TEXT_MAX_CHARS = 8000
+
+_FINAL_STATE_JS = r"""
+() => {
+  const text = (document.body ? document.body.innerText : '') || '';
+  const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
+    .map((h) => (h.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 20);
+  return {
+    text: text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(),
+    headings: headings,
+    has_password_input: !!document.querySelector('input[type="password"]'),
+  };
+}
+"""
+
+
+def capture_final_state(page, run_dir: Path, project_root: Path) -> dict:
+    """Judge용 최종 상태(URL·제목·보이는 본문 텍스트 일부·스크린샷). 실패해도 실행 결과를
+    망치지 않도록 예외를 삼키고 captured=False로 남긴다(Judge는 이 경우 INDETERMINATE)."""
+    try:
+        data = page.evaluate(_FINAL_STATE_JS)
+        shot = run_dir / "final.png"
+        shot.write_bytes(page.screenshot(full_page=False))
+        text = data.get("text") or ""
+        return {
+            "captured": True,
+            "url": browser_safety.redact_url(page.url),
+            "title": page.title(),
+            "headings": data.get("headings") or [],
+            "visible_text_excerpt": text[:FINAL_TEXT_MAX_CHARS],
+            "visible_text_truncated": len(text) > FINAL_TEXT_MAX_CHARS,
+            "has_password_input": bool(data.get("has_password_input")),
+            "screenshot_path": _relative(project_root, shot),
+        }
+    except Exception as e:  # noqa: BLE001
+        return {"captured": False, "error": f"{type(e).__name__}: {str(e)[:200]}"}
+
+
 def observe_step(page) -> dict:
     js = _STEP_OBSERVE_JS.replace("__PE_ID_ATTR__", PE_ID_ATTR)
     return page.evaluate(js)
@@ -489,7 +528,9 @@ def _default_llm_call(system_prompt: str, user_prompt: str, schema: dict) -> dic
 
 
 def _current_model_name() -> str:
-    return os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
+    from .llm_client import current_model_name
+
+    return current_model_name()
 
 
 def _model_name_for(llm_call: Callable) -> str:
@@ -538,6 +579,7 @@ def execute_path(
         raise PathExecutorError(str(e)) from e
     guard_log = browser_safety.GuardLog()
     gateway_blocks: list = []
+    final_state = {"captured": False, "error": "browser_not_started"}
 
     with sync_playwright() as p:
         try:
@@ -773,6 +815,7 @@ def execute_path(
             else:
                 status, success = "max_steps_exceeded", False
                 stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다."
+            final_state = capture_final_state(page, run_dir, project_root)
         finally:
             browser.close()
 
@@ -808,6 +851,7 @@ def execute_path(
         "total_duration_ms": total_duration_ms,
         "total_llm_ms": total_llm_ms,
         "total_browser_ms": total_browser_ms,
+        "final_state": final_state,
         "safety": {
             "network_guard": guard_log.summary(),
             "action_gateway_blocks": gateway_blocks,

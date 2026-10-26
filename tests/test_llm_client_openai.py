@@ -88,10 +88,41 @@ class LLMClientOpenAITestCase(unittest.TestCase):
         import os
 
         os.environ.pop("OPENAI_API_KEY", None)
-        os.environ.pop("OPENAI_MODEL", None)
+        os.environ.pop("DETOUR_LLM_PROVIDER", None)
+        # v0.2: 코드 기본 모델명이 없어졌다(실제 호출로 확인되지 않은 "gpt-6-luna" 제거).
+        # 이 테스트들은 SDK 호출 형태를 검증하므로 테스트용 모델명을 명시한다.
+        os.environ["OPENAI_MODEL"] = "test-model"
 
     def tearDown(self):
         self._env_patch.stop()
+
+    def test_missing_model_raises_clear_error_before_any_api_call(self):
+        import os
+
+        os.environ["OPENAI_API_KEY"] = "test-only-fake-key"
+        os.environ.pop("OPENAI_MODEL", None)
+        with fake_openai_sdk(_good_openai_output()) as captured:
+            with self.assertRaises(llm_client.LLMClientError) as ctx:
+                llm_client.call_llm_json("system", "user")
+        self.assertIn("OPENAI_MODEL", str(ctx.exception))
+        self.assertNotIn("create_kwargs", captured)
+
+    def test_fake_provider_needs_no_key_and_is_labeled(self):
+        import os
+
+        os.environ["DETOUR_LLM_PROVIDER"] = "fake"
+        os.environ.pop("OPENAI_MODEL", None)
+        out = llm_client.call_llm_structured_json("s", "목표 Task: 'Docs' 관련 정보를 찾아 확인한다", {
+            "type": "object", "properties": {"score": {}, "reason": {}}})
+        self.assertEqual(out["score"], 60)
+        self.assertEqual(llm_client.current_model_name(), "fake-deterministic")
+
+    def test_unknown_provider_rejected(self):
+        import os
+
+        os.environ["DETOUR_LLM_PROVIDER"] = "something"
+        with self.assertRaises(llm_client.LLMClientError):
+            llm_client.call_llm_json("s", "u")
 
     # ---- 1. OPENAI_API_KEY가 없으면 명확히 실패 ----
 
@@ -149,7 +180,7 @@ class LLMClientOpenAITestCase(unittest.TestCase):
         create_kwargs = captured["create_kwargs"]
         self.assertEqual(create_kwargs["instructions"], "system prompt here")
         self.assertEqual(create_kwargs["input"], "user prompt here")
-        self.assertEqual(create_kwargs["model"], llm_client.DEFAULT_MODEL)
+        self.assertEqual(create_kwargs["model"], "test-model")
         self.assertEqual(create_kwargs["text"]["format"]["type"], "json_schema")
         self.assertEqual(create_kwargs["text"]["format"]["schema"], llm_client._TASK_CANDIDATES_JSON_SCHEMA)
 

@@ -1,0 +1,153 @@
+"""결정적(deterministic) 가짜 LLM provider — DETOUR_LLM_PROVIDER=fake.
+
+목적: API 키 없이 전체 파이프라인(관찰 -> Task -> 검증 -> 실행 -> 판정 -> 마찰 분석 -> 화면)을
+끝까지 자동 실행·테스트하기 위한 Mock이다. 출력은 규칙으로 만들어지며, 모든 결과의 model 필드에
+"fake-deterministic"이 기록돼 실제 LLM 결과와 구분된다. **이 provider의 결과를 Task 품질,
+에이전트 성능, UX 판단의 근거로 쓰면 안 된다.**
+
+규칙 요약:
+- Task Discovery: 첫 화면의 일반 링크 라벨 L(최대 2개)로 "'L' 관련 정보를 찾아 확인한다"를 만든다.
+- Success criteria: "'L' 관련 페이지가 열려 있다"(단서 L).
+- Step 결정: 현재 제목·주요 제목에 L이 있으면 finish_success, 아니면 라벨이 L인 요소를 click
+  (이미 누른 요소면 finish_failure).
+- Judge: 단서 L이 최종 화면 텍스트에 있으면 yes(인용 = 화면의 실제 문자열), 없으면 no(인용 = 화면 제목).
+- Friction: goal 후보 = 라벨 L 요소(없으면 첫 요소), 점수 = 60.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+FAKE_MODEL_NAME = "fake-deterministic"
+
+_GENERIC_LABELS = {"home", "홈", "skip to content", "본문 바로가기", "menu", "메뉴", "search", "검색", "more", "더보기"}
+_QUOTED_RE = re.compile(r"'([^']{1,60})'")
+
+
+def _json_blocks(text: str) -> list:
+    """프롬프트 안의 JSON 값(객체/배열)을 모두 찾는다."""
+    dec = json.JSONDecoder()
+    out = []
+    i = 0
+    while i < len(text):
+        if text[i] in "[{":
+            try:
+                value, end = dec.raw_decode(text, i)
+                out.append(value)
+                i = end
+                continue
+            except ValueError:
+                pass
+        i += 1
+    return out
+
+
+def _goal(text: str) -> str:
+    m = re.search(r"(?:목표 Task|사용자 목표\(Task\)|사용자 목표):\s*(.+)", text)
+    return m.group(1).strip() if m else ""
+
+
+def _label(goal: str) -> str:
+    m = _QUOTED_RE.search(goal)
+    return m.group(1) if m else goal[:12]
+
+
+def _elements(text: str) -> list:
+    for block in reversed(_json_blocks(text)):
+        if isinstance(block, list) and block and isinstance(block[0], dict) and "element_id" in block[0]:
+            return block
+        if isinstance(block, dict) and isinstance(block.get("elements"), list):
+            return block["elements"]
+    return []
+
+
+def _discover_tasks(user: str) -> dict:
+    from .browser_safety import check_action
+
+    evidence = next((b for b in _json_blocks(user) if isinstance(b, dict) and "elements" in b), {"elements": []})
+    tasks = []
+    for e in evidence.get("elements", []):
+        text = (e.get("text") or "").strip()
+        if e.get("tag") != "a" or not e.get("in_viewport") or not (2 <= len(text) <= 30):
+            continue
+        if text.lower() in _GENERIC_LABELS or not check_action("click", e).allowed:
+            continue
+        tasks.append({
+            "task_id": f"T-{len(tasks) + 1:03d}",
+            "task": f"'{text}' 관련 정보를 찾아 확인한다",
+            "confidence": "medium",
+            "evidence_ids": [e["element_id"]],
+            "rationale": "[FAKE] 첫 화면 링크 라벨에서 규칙으로 만든 Task",
+        })
+        if len(tasks) == 2:
+            break
+    return {"task_candidates": tasks}
+
+
+def _decide_step(user: str) -> dict:
+    label = _label(_goal(user)).lower()
+    page_lines = []
+    for line in user.splitlines():
+        if line.startswith("현재 페이지 제목:") or line.startswith("현재 페이지의 주요 제목"):
+            page_lines.append(line.lower())
+    if label and any(label in line for line in page_lines):
+        return {"action": "finish_success", "element_id": None, "reason": "[FAKE] 제목에 목표 라벨이 보인다"}
+    clicked = set(re.findall(r"action=click element_text='([^']*)'", user))
+    for e in _elements(user):
+        text = (e.get("text") or e.get("aria_label") or "").strip()
+        if text and text.lower() == label and text not in clicked:
+            return {"action": "click", "element_id": e["element_id"], "reason": "[FAKE] 목표 라벨과 같은 요소"}
+    return {"action": "finish_failure", "element_id": None, "reason": "[FAKE] 목표 라벨 요소를 찾지 못함"}
+
+
+def _success_criteria(user: str) -> dict:
+    label = _label(_goal(user))
+    return {"success_criteria": [{
+        "criterion": f"'{label}' 관련 페이지가 열려 있다",
+        "observable_signal": label,
+        "evidence_ids": [],
+    }]}
+
+
+def _judge(user: str) -> dict:
+    page = user.split("<<<PAGE_DATA", 1)[-1]
+    title_m = re.search(r"제목:\s*(.+)", page)
+    title = title_m.group(1).strip() if title_m else ""
+    results = []
+    for cid, signal in re.findall(r"- (SC-\d+): .*?\(단서: (.*?)\)", user):
+        idx = page.lower().find(signal.lower()) if signal and signal != "없음" else -1
+        if idx >= 0:
+            results.append({"criterion_id": cid, "met": "yes", "evidence_quote": page[idx: idx + len(signal)],
+                            "reason": "[FAKE] 단서가 최종 화면에 있다"})
+        else:
+            results.append({"criterion_id": cid, "met": "no", "evidence_quote": title,
+                            "reason": "[FAKE] 단서가 최종 화면에 없다"})
+    return {"criteria": results}
+
+
+def _goal_target(user: str) -> dict:
+    label = _label(_goal(user)).lower()
+    elements = _elements(user)
+    pick = next((e for e in elements if (e.get("text") or "").strip().lower() == label), elements[0] if elements else None)
+    if pick is None:
+        return {"goal_candidates": [], "primary_target_element_id": "", "primary_target_reason": ""}
+    return {"goal_candidates": [{"element_id": pick["element_id"], "reason": "[FAKE] 규칙 선택"}],
+            "primary_target_element_id": pick["element_id"], "primary_target_reason": "[FAKE] 규칙 선택"}
+
+
+def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
+    props = set((schema or {}).get("properties", {}).keys())
+    if "task_candidates" in props:
+        return _discover_tasks(user_prompt)
+    if "action" in props:
+        return _decide_step(user_prompt)
+    if "success_criteria" in props:
+        return _success_criteria(user_prompt)
+    if "criteria" in props:
+        return _judge(user_prompt)
+    if "goal_candidates" in props:
+        return _goal_target(user_prompt)
+    if props == {"score", "reason"}:
+        return {"score": 60, "reason": "[FAKE] 고정 점수 — 의미 없음"}
+    raise ValueError(f"fake provider가 모르는 schema입니다: {sorted(props)}")
