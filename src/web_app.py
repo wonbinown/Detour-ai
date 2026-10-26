@@ -43,7 +43,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory, url_for
 
-from . import observer, path_executor, step_friction_analyzer, task_discovery
+from . import browser_safety, observer, path_executor, step_friction_analyzer, task_discovery
 from .llm_client import LLMClientError
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +81,18 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 @app.template_filter("score_or_dash")
 def score_or_dash(value):
     return value if value is not None else "—"
+
+
+UNSAFE_URL_MESSAGE = (
+    "공개 인터넷 주소만 분석할 수 있습니다. 내부망·localhost·사설 IP·허용되지 않은 포트는 "
+    "보안 정책상 열지 않습니다."
+)
+
+
+def _unsafe_url_reason(url: str) -> str | None:
+    """브라우저를 띄우기 전에 SSRF 정책을 검사한다. 허용되면 None."""
+    decision = browser_safety.default_policy().check_url(url)
+    return None if decision.allowed else decision.reason
 
 
 def _site_label(url: str) -> str:
@@ -218,6 +230,9 @@ def analyze():
             stage="입력 확인",
             message="올바른 URL이 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요.",
         )
+
+    if _unsafe_url_reason(url):
+        return render_template("error.html", stage="입력 확인", message=UNSAFE_URL_MESSAGE)
 
     try:
         observation = observer.run_observer(url, headless=True, project_root=PROJECT_ROOT)
@@ -362,6 +377,10 @@ def api_analyze():
             jsonify(stage="입력 확인", message="올바른 URL이 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요."),
             400,
         )
+
+    unsafe_reason = _unsafe_url_reason(url)
+    if unsafe_reason:
+        return jsonify(stage="입력 확인", message=UNSAFE_URL_MESSAGE, error_type="unsafe_url", reason=unsafe_reason), 400
 
     try:
         observation = observer.run_observer(url, headless=True, project_root=PROJECT_ROOT)

@@ -42,6 +42,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
+from . import browser_safety
 from .llm_client import DEFAULT_MODEL, LLMClientError, call_llm_structured_json
 from .path_executor_prompts import SYSTEM_PROMPT, build_step_user_prompt
 
@@ -57,6 +58,9 @@ RENDER_SETTLE_MS = 1_000
 CLICK_TIMEOUT_MS = 10_000
 
 MAX_STEPS = 8
+# 실행 하나의 전체 시간 예산(초). 각 Step 시작 시 검사한다 — 사이트가 느리거나
+# LLM 응답이 늦어도 실행이 무한정 늘어지지 않게 한다.
+MAX_RUN_SECONDS = 240
 MAX_DECISION_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 2
 
@@ -208,6 +212,16 @@ _STEP_OBSERVE_JS = r"""
       href = el.href || null;
     }
 
+    // Action Gateway용 사실: 이 요소를 누르면 폼이 제출되는가, 그 폼의 method는 무엇인가.
+    const form = el.form || el.closest('form');
+    let isSubmit = false;
+    if (tag === 'button') {
+      isSubmit = !!form && (el.getAttribute('type') || 'submit').toLowerCase() === 'submit';
+    } else if (tag === 'input') {
+      isSubmit = !!form && ['submit', 'image'].includes(inputType);
+    }
+    const formMethod = form ? (form.getAttribute('method') || 'get').toLowerCase() : null;
+
     counter += 1;
     const elementId = 'E-' + String(counter).padStart(4, '0');
     el.setAttribute(ATTR, elementId);
@@ -222,6 +236,8 @@ _STEP_OBSERVE_JS = r"""
       visible: true,
       in_viewport: inViewport(rect),
       bounding_box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      is_submit: isSubmit,
+      form_method: formMethod,
     });
   }
 
@@ -302,7 +318,10 @@ def _determine_action_effect(
     dom_changed: bool,
     popup_occurred: bool,
     click_error: bool,
+    blocked_by_policy: bool = False,
 ) -> str:
+    if blocked_by_policy:
+        return "blocked_by_policy"
     if click_error:
         return "error"
     if popup_occurred:
@@ -346,6 +365,7 @@ def _build_action_outcome(
     after_fingerprint: str,
     popup_occurred: bool,
     click_error: bool,
+    blocked_by_policy: bool = False,
 ) -> dict:
     url_changed = before_url != after_url
     title_changed = before_title != after_title
@@ -360,7 +380,7 @@ def _build_action_outcome(
         "title_changed": title_changed,
         "dom_changed": dom_changed,
         "action_effect": _determine_action_effect(
-            url_changed, title_changed, dom_changed, popup_occurred, click_error
+            url_changed, title_changed, dom_changed, popup_occurred, click_error, blocked_by_policy
         ),
     }
 
@@ -490,6 +510,8 @@ def execute_path(
     llm_call: Callable[[str, str, dict], dict] = _default_llm_call,
     headless: bool = True,
     max_steps: int = MAX_STEPS,
+    policy=None,
+    max_run_seconds: float = MAX_RUN_SECONDS,
 ) -> dict:
     """브라우저를 열어 Step을 반복하며 Path를 실행하고, 매 Step 결과를 즉시
     디스크에 저장한다(중간에 중단돼도 이미 진행된 Step은 남아있게 하기 위함).
@@ -509,6 +531,14 @@ def execute_path(
     success = None
     stop_reason = None
 
+    policy = policy or browser_safety.default_policy()
+    try:
+        policy.require(task_info["start_url"])
+    except browser_safety.UnsafeUrlError as e:
+        raise PathExecutorError(str(e)) from e
+    guard_log = browser_safety.GuardLog()
+    gateway_blocks: list = []
+
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(headless=headless)
@@ -516,9 +546,12 @@ def execute_path(
             raise PathExecutorError(_browser_launch_error_message(e)) from e
 
         try:
+            # 실행마다 새 컨텍스트(쿠키·저장소 격리), 다운로드 금지, 모든 요청에 네트워크 가드.
             context = browser.new_context(
-                viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT}
+                viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
+                accept_downloads=False,
             )
+            browser_safety.install_network_guard(context, policy, guard_log)
             page = context.new_page()
             context.on("page", _make_popup_closer(page, popup_state))
 
@@ -542,12 +575,26 @@ def execute_path(
             for step_no in range(1, max_steps + 1):
                 step_start = time.perf_counter()
 
+                if step_start - run_start > max_run_seconds:
+                    status, success = "time_budget_exceeded", False
+                    stop_reason = f"실행 시간 예산({max_run_seconds:.0f}초)을 넘어 step {step_no} 전에 중단했습니다."
+                    break
+
+                url_decision = browser_safety.check_final_url(page, policy)
+                if not url_decision.allowed:
+                    status, success = "blocked_by_policy", False
+                    stop_reason = (
+                        f"step {step_no}: 현재 주소가 네트워크 정책상 허용되지 않아 중단했습니다"
+                        f"({url_decision.reason}): {browser_safety.redact_url(page.url)}"
+                    )
+                    break
+
                 t0 = time.perf_counter()
                 observation = observe_step(page)
                 observe_ms = (time.perf_counter() - t0) * 1000
                 elements = observation["elements"]
                 headings = observation["headings"]
-                url = page.url
+                url = browser_safety.redact_url(page.url)
                 title = page.title()
                 valid_ids = {e["element_id"] for e in elements}
 
@@ -623,7 +670,18 @@ def execute_path(
                 outcome = None
                 click_error = None
 
-                if action == "click" and not repeated:
+                gate = browser_safety.check_action(
+                    action, next((e for e in elements if e["element_id"] == element_id), None)
+                ) if action == "click" else None
+                if gate is not None and not gate.allowed:
+                    gateway_blocks.append({"step_no": step_no, "element_id": element_id, "reason": gate.reason})
+                    outcome = _build_action_outcome(
+                        url, url, title, title, "", "", popup_occurred=False, click_error=False,
+                        blocked_by_policy=True,
+                    )
+                    outcome["policy_reason"] = gate.reason
+
+                if action == "click" and not repeated and (gate is None or gate.allowed):
                     popup_before = popup_state["count"]
                     before_url, before_title = url, title
                     before_fp = _dom_fingerprint(elements)
@@ -642,7 +700,7 @@ def execute_path(
 
                         t0 = time.perf_counter()
                         after_observation = observe_step(page)
-                        after_url = page.url
+                        after_url = browser_safety.redact_url(page.url)
                         after_title = page.title()
                         after_fp = _dom_fingerprint(after_observation["elements"])
                         outcome_check_ms = (time.perf_counter() - t0) * 1000
@@ -750,6 +808,11 @@ def execute_path(
         "total_duration_ms": total_duration_ms,
         "total_llm_ms": total_llm_ms,
         "total_browser_ms": total_browser_ms,
+        "safety": {
+            "network_guard": guard_log.summary(),
+            "action_gateway_blocks": gateway_blocks,
+            "max_run_seconds": max_run_seconds,
+        },
         "steps": steps_record,
     }
 

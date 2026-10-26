@@ -19,6 +19,8 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
+from . import browser_safety
+
 # ---------------------------------------------------------------------------
 # 상수
 # ---------------------------------------------------------------------------
@@ -113,6 +115,8 @@ def parse_args(argv=None):
 
 
 def validate_url(raw_url: str) -> str:
+    """형식 검사(스킴·호스트)만 한다. 실제로 열어도 되는 주소인지(SSRF)는
+    browser_safety.NetworkPolicy가 run_observer 안에서 따로 검사한다."""
     parsed = urlparse(raw_url)
     if parsed.scheme not in ("http", "https"):
         raise ObserverError(
@@ -333,10 +337,14 @@ _CONTENT_EXTRACTION_JS = r"""
 """
 
 
-def _observe_page(browser, url: str, headless: bool) -> dict:
+def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None) -> dict:
+    # 실행마다 새 컨텍스트(쿠키·저장소 격리), 다운로드 금지, 모든 요청에 네트워크 가드.
     context = browser.new_context(
-        viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT}
+        viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
+        accept_downloads=False,
     )
+    if policy is not None:
+        browser_safety.install_network_guard(context, policy, guard_log)
     page = context.new_page()
 
     try:
@@ -365,6 +373,14 @@ def _observe_page(browser, url: str, headless: bool) -> dict:
 
     # 짧고 제한된 렌더링 대기. 모든 동적 콘텐츠 로딩 완료를 보장하지 않는다.
     page.wait_for_timeout(RENDER_SETTLE_MS)
+
+    if policy is not None:
+        final_decision = browser_safety.check_final_url(page, policy)
+        if not final_decision.allowed:
+            raise ObserverError(
+                f"리다이렉트 후 최종 주소가 정책상 허용되지 않습니다({final_decision.reason}): "
+                f"{browser_safety.redact_url(page.url)}"
+            )
 
     raw_elements = page.evaluate(_EXTRACTION_JS)
     raw_content_candidates = page.evaluate(_CONTENT_EXTRACTION_JS)
@@ -653,8 +669,14 @@ def save_run_result(
 # ---------------------------------------------------------------------------
 
 
-def run_observer(raw_url: str, headless: bool, project_root: Path) -> dict:
+def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) -> dict:
     url = validate_url(raw_url)
+    policy = policy or browser_safety.default_policy()
+    try:
+        policy.require(url)
+    except browser_safety.UnsafeUrlError as e:
+        raise ObserverError(str(e)) from e
+    guard_log = browser_safety.GuardLog()
 
     with sync_playwright() as p:
         try:
@@ -663,7 +685,7 @@ def run_observer(raw_url: str, headless: bool, project_root: Path) -> dict:
             raise ObserverError(_browser_launch_error_message(e)) from e
 
         try:
-            page_data = _observe_page(browser, url, headless)
+            page_data = _observe_page(browser, url, headless, policy, guard_log)
         finally:
             # 관찰 도중 오류가 나도 브라우저는 항상 정리한다.
             browser.close()
@@ -683,6 +705,7 @@ def run_observer(raw_url: str, headless: bool, project_root: Path) -> dict:
             "content_scope": "rendered_document_text",
             "screenshot_path": f"data/runs/{run_id}/screenshot.png",
         },
+        "network_guard": guard_log.summary(),
         "elements": elements,
         "excluded_elements": excluded,
         "content_blocks": content_blocks,
