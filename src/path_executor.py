@@ -60,7 +60,7 @@ CLICK_TIMEOUT_MS = 10_000
 MAX_STEPS = 8
 # 실행 하나의 전체 시간 예산(초). 각 Step 시작 시 검사한다 — 사이트가 느리거나
 # LLM 응답이 늦어도 실행이 무한정 늘어지지 않게 한다.
-MAX_RUN_SECONDS = 240
+MAX_RUN_SECONDS = int(os.environ.get("DETOUR_MAX_RUN_SECONDS") or 300)
 MAX_DECISION_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 2
 

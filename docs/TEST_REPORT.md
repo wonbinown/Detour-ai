@@ -1,14 +1,14 @@
 # TEST_REPORT — 2026-10-26 (P0 완료 시점)
 
 환경: Windows 11, Python 3.11.9, `prjprd/.venv`, Playwright 1.63.0(Chromium 1243), Flask 3.1.3, openai 3.22.1, pytest 9.1.1.
-명령: `.venv\Scripts\python -m pytest -q` → **206 passed, 15 subtests passed (약 2분 40초)**. live 테스트 0개(기본 skip, 해당 테스트 없음).
+명령: `.venv\Scripts\python -m pytest -q` → **220 passed, 1 skipped(live), 19 subtests passed (약 2분 50초)**. live 테스트 1개는 DETOUR_LIVE=1 + 키·모델이 있을 때만 실행.
 
 ## 분류별
 | 분류 | 개수 | 내용 |
 |---|---|---|
 | unit (`-m unit`) | 134 | 순수 로직, fake LLM 주입, 임시 디렉터리 |
 | browser (`-m browser`) | 72 | 로컬 fixture를 실제 Chromium으로 연다(외부 네트워크 없음). Mock E2E·UI E2E 포함 |
-| live (`-m live`) | 0 | `DETOUR_LIVE=1`일 때만. 아직 작성하지 않음(실제 키 없음) |
+| live (`-m live`) | 1 | test_live_e2e.py — 실제 OpenAI + python.org. 키 입력 후 실행 예정 |
 
 ## 파일별
 | 파일 | 개수 | 검증 대상 | 상태 |
@@ -56,3 +56,10 @@
 - 실제 사이트 Executor 실행(LLM 필요) — Observer만 python.org·naver.com에서 Read-only로 확인.
 - React `frontend_preview`(node 빌드 미실행, v0.2 필드 미반영).
 - Judge 판정의 정확도(사람 판정과의 일치율) — 사람 검수 데이터 없음.
+
+## 추가(키 연결 준비)
+| 파일 | 개수 | 내용 |
+|---|---|---|
+| test_llm_client_live_ready.py | 10 | 가짜 SDK: 401/404/429 오류 안내, 호출 상한, 사용량 기록(키·프롬프트 미기록), --check 경로, 멀티모달 |
+| test_run_pipeline.py | 4 | run_pipeline CLI를 fake+fixture로 끝까지, Task 지정·거절, preflight, 금지 URL |
+| test_live_e2e.py | 1 | Live(기본 skip) |

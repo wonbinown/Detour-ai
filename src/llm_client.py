@@ -32,6 +32,9 @@ from __future__ import annotations
 import base64
 import json
 import os
+import threading
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -123,6 +126,123 @@ def _require_api_key() -> str:
     return api_key
 
 
+# ---------------------------------------------------------------------------
+# 실제 API 호출 공통 처리: 타임아웃·재시도·호출 상한·오류 메시지·사용량 기록
+# ---------------------------------------------------------------------------
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_TIMEOUT_SECONDS = 120.0  # 추론형 모델은 응답이 느릴 수 있다. DETOUR_LLM_TIMEOUT으로 조정
+DEFAULT_SDK_MAX_RETRIES = 2
+# 프로세스 하나에서 허용하는 실제 API 호출 수. 실행 1회(Discovery+Validator+Executor 8 Step+Judge+Friction)는
+# 대략 15~35회다. 버그로 인한 폭주 과금을 막는 안전장치이며 DETOUR_MAX_LLM_CALLS로 조정한다.
+DEFAULT_MAX_CALLS_PER_PROCESS = 300
+
+_call_lock = threading.Lock()
+_call_count = 0
+
+
+def _usage_log_path() -> Path:
+    return Path(os.environ.get("DETOUR_LLM_USAGE_LOG") or (PROJECT_ROOT / "data" / "llm_usage.jsonl"))
+
+
+def _purpose_of(schema: dict) -> str:
+    keys = sorted((schema or {}).get("properties", {}).keys())
+    return ",".join(keys)[:80] or "unknown"
+
+
+def _reserve_call() -> int:
+    global _call_count
+    limit = int(os.environ.get("DETOUR_MAX_LLM_CALLS") or DEFAULT_MAX_CALLS_PER_PROCESS)
+    with _call_lock:
+        if _call_count >= limit:
+            raise LLMClientError(
+                f"이 프로세스의 LLM 호출 상한({limit}회)에 도달했습니다. 과금 폭주 방지 장치입니다. "
+                "필요하면 DETOUR_MAX_LLM_CALLS를 늘리세요."
+            )
+        _call_count += 1
+        return _call_count
+
+
+def _record_usage(model: str, purpose: str, response, elapsed_ms: float, ok: bool, error: str | None = None) -> None:
+    """토큰 사용량을 data/llm_usage.jsonl에 한 줄씩 남긴다(프롬프트·응답 내용은 남기지 않는다)."""
+    usage = getattr(response, "usage", None) if response is not None else None
+    entry = {
+        "at": datetime.now(timezone.utc).isoformat(),
+        "model": model,
+        "purpose": purpose,
+        "ok": ok,
+        "elapsed_ms": round(elapsed_ms, 1),
+        "input_tokens": getattr(usage, "input_tokens", None),
+        "output_tokens": getattr(usage, "output_tokens", None),
+        "total_tokens": getattr(usage, "total_tokens", None),
+        "error": error,
+    }
+    try:
+        path = _usage_log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass  # 사용량 기록 실패가 분석을 막지 않게 한다
+
+
+def _explain_openai_error(e: Exception, model: str) -> str:
+    name = type(e).__name__
+    status = getattr(e, "status_code", None)
+    body = str(e)
+    if name == "AuthenticationError" or status == 401:
+        return "OpenAI 인증 실패(401): OPENAI_API_KEY가 올바른지 확인하세요."
+    if name == "PermissionDeniedError" or status == 403:
+        return f"OpenAI 권한 없음(403): 이 키로 모델 {model!r}을 쓸 수 없습니다."
+    if name == "NotFoundError" or status == 404:
+        return (f"모델을 찾을 수 없습니다(404): {model!r}. `python -m src.llm_client --check`로 "
+                "계정에서 쓸 수 있는 모델 목록을 확인해 OPENAI_MODEL을 고치세요.")
+    if name == "RateLimitError" or status == 429:
+        if "insufficient_quota" in body or "quota" in body.lower():
+            return "OpenAI 사용 한도/잔액 부족(429 insufficient_quota): 결제·사용 한도를 확인하세요."
+        return "OpenAI 요청 속도 제한(429): 잠시 후 다시 시도하세요."
+    if name == "BadRequestError" or status == 400:
+        return f"OpenAI 요청 형식 오류(400): {body[:300]}"
+    if name in ("APITimeoutError", "APIConnectionError"):
+        return f"OpenAI 연결 실패/시간 초과({name}): 네트워크 상태를 확인하세요."
+    return f"OpenAI 호출 실패({name}): {body[:300]}"
+
+
+def _create_response(model_name: str, purpose: str, **kwargs):
+    """OpenAI Responses API 호출 하나. 모든 실제 호출은 여기를 거친다."""
+    api_key = _require_api_key()
+    try:
+        from openai import OpenAI
+    except ImportError as e:
+        raise LLMClientError("openai 패키지가 설치되어 있지 않습니다. requirements.txt를 설치하세요.") from e
+
+    _reserve_call()
+    client = OpenAI(
+        api_key=api_key,
+        timeout=float(os.environ.get("DETOUR_LLM_TIMEOUT") or DEFAULT_TIMEOUT_SECONDS),
+        max_retries=DEFAULT_SDK_MAX_RETRIES,
+    )
+    t0 = time.perf_counter()
+    try:
+        response = client.responses.create(model=model_name, **kwargs)
+    except Exception as e:  # noqa: BLE001 - SDK 예외를 원인이 보이는 LLMClientError로 바꾼다
+        message = _explain_openai_error(e, model_name)
+        _record_usage(model_name, purpose, None, (time.perf_counter() - t0) * 1000, ok=False, error=message[:200])
+        raise LLMClientError(message) from e
+    _record_usage(model_name, purpose, response, (time.perf_counter() - t0) * 1000, ok=True)
+    return response
+
+
+def _parse_json_output(response) -> dict:
+    raw = getattr(response, "output_text", None) or ""
+    if not raw.strip():
+        raise LLMClientError("LLM 응답이 비어 있습니다(출력 텍스트 없음). 모델이 구조화 출력을 지원하는지 확인하세요.")
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise LLMClientError(f"LLM 응답이 JSON으로 파싱되지 않습니다: {e}\nraw={raw[:500]!r}") from e
+
+
 def _text_format(schema: dict) -> dict:
     # strict=False로 둔다: 기존 _TASK_CANDIDATES_JSON_SCHEMA를 비롯해 이
     # 프로젝트의 schema들은 Gemini 기준으로 만들어져 있어, OpenAI의
@@ -158,28 +278,16 @@ def call_llm_structured_json(
 
         return respond(system_prompt, user_prompt, schema)
 
-    api_key = _require_api_key()
+    _require_api_key()
     model_name = _require_model(model)
-
-    try:
-        from openai import OpenAI
-    except ImportError as e:
-        raise LLMClientError("openai 패키지가 설치되어 있지 않습니다. requirements.txt를 설치하세요.") from e
-
-    client = OpenAI(api_key=api_key)
-
-    response = client.responses.create(
-        model=model_name,
+    response = _create_response(
+        model_name,
+        _purpose_of(schema),
         instructions=system_prompt,
         input=user_prompt,
         text=_text_format(schema),
     )
-    raw = response.output_text
-
-    try:
-        return json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise LLMClientError(f"LLM 응답이 JSON으로 파싱되지 않습니다: {e}\nraw={raw[:500]!r}") from e
+    return _parse_json_output(response)
 
 
 def call_llm_json(system_prompt: str, user_prompt: str, model: str | None = None) -> dict:
@@ -220,19 +328,13 @@ def call_llm_multimodal_json(
 
         return respond(system_prompt, user_prompt, schema)
 
-    api_key = _require_api_key()
+    _require_api_key()
     model_name = _require_model(model)
-
-    try:
-        from openai import OpenAI
-    except ImportError as e:
-        raise LLMClientError("openai 패키지가 설치되어 있지 않습니다. requirements.txt를 설치하세요.") from e
-
-    client = OpenAI(api_key=api_key)
     image_b64 = base64.b64encode(image_bytes).decode("ascii")
 
-    response = client.responses.create(
-        model=model_name,
+    response = _create_response(
+        model_name,
+        _purpose_of(schema) + "+image",
         instructions=system_prompt,
         input=[
             {
@@ -249,9 +351,98 @@ def call_llm_multimodal_json(
         ],
         text=_text_format(schema),
     )
-    raw = response.output_text
+    return _parse_json_output(response)
 
+
+# ---------------------------------------------------------------------------
+# 연결 점검 CLI: python -m src.llm_client --check [--probe] [--probe-vision]
+# ---------------------------------------------------------------------------
+
+
+def _tiny_png() -> bytes:
+    """8x8 흰색 PNG를 표준 라이브러리로 만든다(멀티모달 점검용)."""
+    import struct
+    import zlib
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    w = h = 8
+    raw = b"".join(b"\x00" + b"\xff\xff\xff" * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def check_connection(probe: bool = False, probe_vision: bool = False) -> dict:
+    """키·모델 설정을 확인한다. 모델 목록 조회는 과금되지 않는다. probe는 아주 짧은 실제 호출 1회(소액 과금)."""
+    report = {"provider": current_provider(), "api_key_set": bool(os.environ.get("OPENAI_API_KEY")),
+              "model": os.environ.get("OPENAI_MODEL") or None, "steps": []}
+    if report["provider"] == "fake":
+        report["steps"].append("DETOUR_LLM_PROVIDER=fake — 실제 API를 쓰지 않습니다(Mock).")
+        return report
+    if not report["api_key_set"]:
+        report["steps"].append("FAIL: OPENAI_API_KEY가 없습니다. prjprd/.env에 OPENAI_API_KEY=... 를 넣으세요.")
+        return report
     try:
-        return json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise LLMClientError(f"LLM 응답이 JSON으로 파싱되지 않습니다: {e}\nraw={raw[:500]!r}") from e
+        from openai import OpenAI
+    except ImportError:
+        report["steps"].append("FAIL: openai 패키지가 없습니다(pip install -r requirements.txt).")
+        return report
+    client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], timeout=30.0, max_retries=1)
+    try:
+        ids = sorted(m.id for m in client.models.list())
+    except Exception as e:  # noqa: BLE001
+        report["steps"].append("FAIL: " + _explain_openai_error(e, report["model"] or "-"))
+        return report
+    report["available_models_sample"] = [m for m in ids if m.startswith(("gpt-", "o"))][:40]
+    report["steps"].append(f"OK: 키가 유효합니다. 계정에서 조회되는 모델 {len(ids)}개.")
+    if not report["model"]:
+        report["steps"].append("FAIL: OPENAI_MODEL이 없습니다. available_models_sample 중 하나를 .env에 넣으세요.")
+        return report
+    if report["model"] not in ids:
+        report["steps"].append(f"FAIL: OPENAI_MODEL={report['model']!r}이 이 계정의 모델 목록에 없습니다.")
+        return report
+    report["steps"].append(f"OK: OPENAI_MODEL={report['model']!r}을 이 계정에서 쓸 수 있습니다.")
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}, "word": {"type": "string"}},
+              "required": ["ok", "word"]}
+    if probe:
+        try:
+            out = call_llm_structured_json("JSON으로만 답한다.", '{"ok": true, "word": "detour"}를 그대로 돌려줘.', schema)
+            report["steps"].append(f"OK: 구조화 출력 호출 성공 → {out}")
+        except LLMClientError as e:
+            report["steps"].append(f"FAIL: 구조화 출력 호출 실패 → {e}")
+    if probe_vision:
+        png_1x1 = _tiny_png()
+        try:
+            out = call_llm_multimodal_json("JSON으로만 답한다.", '이미지를 받았으면 {"ok": true, "word": "image"}.', png_1x1, schema)
+            report["steps"].append(f"OK: 이미지 입력 호출 성공 → {out}")
+        except LLMClientError as e:
+            report["steps"].append(f"FAIL: 이미지 입력 호출 실패 → {e}")
+    return report
+
+
+def main(argv=None) -> int:
+    import argparse
+    import sys
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+    parser = argparse.ArgumentParser(description="OpenAI 연결 점검(키 값은 출력하지 않는다).")
+    parser.add_argument("--check", action="store_true", required=True)
+    parser.add_argument("--probe", action="store_true", help="아주 짧은 실제 호출 1회(소액 과금)")
+    parser.add_argument("--probe-vision", action="store_true", help="1x1 이미지로 멀티모달 호출 1회(소액 과금)")
+    args = parser.parse_args(argv)
+    report = check_connection(probe=args.probe, probe_vision=args.probe_vision)
+    print(f"provider={report['provider']} api_key_set={report['api_key_set']} model={report['model']}")
+    for line in report["steps"]:
+        print(" -", line)
+    if report.get("available_models_sample"):
+        print(" - 사용 가능한 모델(일부):", ", ".join(report["available_models_sample"]))
+    return 0 if report["steps"] and not any(s.startswith("FAIL") for s in report["steps"]) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

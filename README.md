@@ -16,6 +16,19 @@ copy .env.example .env            :: OPENAI_API_KEY, OPENAI_MODEL을 채우거�
 - 흐름: URL → 관찰 → Task 후보 + 검증 → Task 선택 → 독립 에이전트 실행 → **독립 판정 + 실패 원인 분류** → 행동 기록·휴리스틱 지표.
 - 판정 사람 검수용 내보내기: `.venv\Scripts\python -m src.outcome_judge --export review.csv`
 
+## OpenAI 키를 넣고 실제로 실행하기
+1. `prjprd/.env`에 `OPENAI_API_KEY=...`를 넣는다(채팅·코드·커밋에 붙여 넣지 않는다).
+2. `.venv\Scripts\python -m src.llm_client --check` → 키 유효성, **이 계정에서 쓸 수 있는 모델 목록**(과금 없음).
+3. 목록 중 하나를 `.env`의 `OPENAI_MODEL=`에 넣고 다시 `--check --probe --probe-vision`(아주 짧은 실제 호출 2회).
+4. `.venv\Scripts\python -m src.run_pipeline https://www.python.org/` → 관찰→Task→검증→실행→독립 판정→마찰 분석, `data/reports/<run_id>.json`.
+   (`--task T-002`, `--max-tasks 3`, `--headed`로 브라우저 보기)
+5. 화면으로 보기: `.venv\Scripts\python -m src.web_app` → http://127.0.0.1:5000
+6. 자동 Live 테스트: `set DETOUR_LIVE=1 && .venv\Scripts\python -m pytest -m live -s`
+
+비용 안전장치: 호출마다 토큰 사용량이 `data/llm_usage.jsonl`에 기록되고(프롬프트·키는 기록 안 함), 프로세스당 호출 300회
+(`DETOUR_MAX_LLM_CALLS`)를 넘으면 중단한다. 타임아웃 120초(`DETOUR_LLM_TIMEOUT`), 실행 예산 300초(`DETOUR_MAX_RUN_SECONDS`).
+오류는 원인별로 안내한다(401 키 오류, 404 모델 없음, 429 한도/잔액 부족).
+
 ---
 
 ## prjprd · Site Observer (1단계)

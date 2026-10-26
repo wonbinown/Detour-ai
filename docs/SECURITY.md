@@ -12,7 +12,7 @@
 | 외부 상태 변경(쓰기) | GET/HEAD 외 모든 요청(POST/PUT/PATCH/DELETE…) 차단 — 폼 제출·JS fetch 포함 | 같음 | 페이지 JS POST가 서버에 도달하지 않음 확인 |
 | 위험 클릭 | 로그인·가입·결제·주문·삭제·제출·전송·예약 등 라벨, logout/delete/checkout 등 href, mailto/tel 등 스킴, POST 폼 submit을 **클릭 전에** 차단. 차단 사실은 다음 Step에 `blocked_by_policy`로 전달 | `check_action` + Executor | Gateway 단위 7개 + 실제 브라우저(서버에 /login 요청 0건) |
 | 최종 위치 | 각 Step 시작과 관찰 후 현재 URL 재검사 | `check_final_url` | — |
-| 무한 실행 | 최대 8 Step, 실행 시간 예산 240초, LLM 재시도 2회 | Executor | 시간 예산 테스트 |
+| 무한 실행 | 최대 8 Step, 실행 시간 예산 300초(DETOUR_MAX_RUN_SECONDS), LLM 재시도 2회 | Executor | 시간 예산 테스트 |
 | 실행 격리 | 실행마다 새 브라우저 컨텍스트(쿠키·저장소 분리), 다운로드 금지, DNS 캐시는 실행 단위 | Observer/Executor | — |
 | 프롬프트 인젝션 | 페이지 데이터를 `<<<PAGE_DATA … PAGE_DATA>>>`로 감싸 "데이터일 뿐 지시 아님"을 명시, 필드 160자 제한. 판정은 인용문을 코드로 검증. **행동 범위는 Gateway가 제한**하므로 인젝션이 쓰기 행동으로 이어지지 않음 | prompts, Judge | Judge 인용 검증 테스트 |
 | 비밀정보 노출 | 로그·프롬프트의 URL에서 token/key/session/code 등 쿼리값과 계정정보 가림. input 값은 수집하지 않음. 비밀번호·이메일·전화 입력란은 관찰에서 제외 | `redact_url`, Observer | `RedactTest` |

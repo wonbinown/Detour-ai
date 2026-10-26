@@ -1,7 +1,7 @@
 # EXPERIMENT_PROTOCOL — 초안(아직 실행 불가, P3)
 
 ## 통제할 조건 (실행마다 기록)
-Task(goal·success_criteria 버전), start_url, 브라우저·viewport(1280×800), 모델 ID·provider, 실행 예산(MAX_STEPS 8, 240초),
+Task(goal·success_criteria 버전), start_url, 브라우저·viewport(1280×800), 모델 ID·provider, 실행 예산(MAX_STEPS 8, 300초),
 판정 기준(judge_version), 네트워크 정책, 실행 일시(사이트 상태 변화 대비), 반복 번호. 조건 순서는 무작위화한다.
 
 ## 현재 자동 기록되는 것

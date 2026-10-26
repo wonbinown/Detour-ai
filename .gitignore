@@ -16,3 +16,6 @@ data/*.zip
 # frontend
 frontend_preview/node_modules/
 frontend_preview/dist/
+data/task_specs/
+data/reports/
+data/llm_usage.jsonl

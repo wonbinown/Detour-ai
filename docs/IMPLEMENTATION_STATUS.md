@@ -35,10 +35,12 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | 실험 프레임워크(RQ3~5) | Not Started | P3 |
 | 결과 UI(Jinja) | Locally Tested(UI E2E) | MOCK 배너 |
 | React frontend_preview | Implemented(v0.1 필드만) | P3 |
-| 실제 OpenAI 경로 E2E | **Blocked** | OPENAI_API_KEY·OPENAI_MODEL 없음 |
+| 실제 OpenAI 연결 준비(점검 CLI, 오류 안내, 호출 상한, 사용량 기록, run_pipeline CLI, live 테스트) | Locally Tested(가짜 SDK) | test_llm_client_live_ready, test_run_pipeline |
+| 실제 OpenAI 경로 E2E | **Blocked → 키만 넣으면 실행 가능** | 사용자가 API 구매 완료(2026-10-26). `.env`에 키·모델 입력 후 `--check` → live 테스트 |
 
 ## 다음 세션 시작점
-1. (외부 조건) `.env`에 `OPENAI_API_KEY`, `OPENAI_MODEL` 설정 → `DETOUR_LIVE=1` live E2E 1회(공개 읽기 전용 사이트, 비용 승인 후).
+1. `.env`에 `OPENAI_API_KEY` 입력 → `python -m src.llm_client --check`로 모델 선택 → `OPENAI_MODEL` 입력 →
+   `python -m src.run_pipeline https://www.python.org/` 또는 `DETOUR_LIVE=1 pytest -m live -s`. 결과를 TEST_REPORT에 Live Verified로 기록.
 2. P1: Executor viewport-only 관찰 모드 + scroll/back 행동(관찰 조건 통제의 출발점) → `web_attention_mvp`의 Progressive 이미지 처리 이식.
 3. P1: Observer 다중 상태(스크롤·메뉴 hover) + Task Discovery 프롬프트 사이트 중립화.
 4. P2: 공통 Journey 스키마(사람·에이전트) — 사람 데이터 없이 구현·테스트까지, 연구 검증은 대기.
