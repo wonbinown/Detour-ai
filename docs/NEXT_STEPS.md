@@ -1,5 +1,7 @@
 # NEXT_STEPS
 
+> 2026-10-26: 전체 개발 로드맵과 현재 상태는 `docs/DEVELOPMENT_ROADMAP.md`, `docs/IMPLEMENTATION_STATUS.md`가 기준이다. 이 문서는 RAG 실험 세부 항목만 관리한다.
+
 아직 수행하지 않은 작업만 관리한다. 완료되면 이 문서에서 제거하고 `PROGRESS.md`/`EXPERIMENTS.md`로 옮긴다.
 
 ## UX Knowledge RAG — EXP-003 Dense Retrieval Baseline (실행 보류, 아직 미완료)

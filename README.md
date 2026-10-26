@@ -1,4 +1,24 @@
-# prjprd · Site Observer (1단계)
+# DETOUR AI (prjprd)
+
+> **현재 상태(2026-10-26, P0 완료)**: 상태·다음 작업은 `docs/IMPLEMENTATION_STATUS.md`, 개발 원칙은 `CLAUDE.md`, 보안은 `docs/SECURITY.md`,
+> 한계는 `docs/LIMITATIONS.md`. 아래 "Site Observer (1단계)" 이하 모듈 설명은 v0.1 시점 기록이 섞여 있다.
+
+## 빠른 시작 (Windows)
+```
+python -m venv .venv
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\python -m playwright install chromium
+copy .env.example .env            :: OPENAI_API_KEY, OPENAI_MODEL을 채우거나 DETOUR_LLM_PROVIDER=fake
+.venv\Scripts\python -m pytest -q   :: 전체 테스트(외부 네트워크·API 키 불필요)
+.venv\Scripts\python -m src.web_app :: http://127.0.0.1:5000
+```
+- `DETOUR_LLM_PROVIDER=fake`: API 키 없이 전체 흐름을 볼 수 있다. 결과는 규칙으로 만든 Mock이며 화면에 MOCK 배너가 뜬다.
+- 흐름: URL → 관찰 → Task 후보 + 검증 → Task 선택 → 독립 에이전트 실행 → **독립 판정 + 실패 원인 분류** → 행동 기록·휴리스틱 지표.
+- 판정 사람 검수용 내보내기: `.venv\Scripts\python -m src.outcome_judge --export review.csv`
+
+---
+
+## prjprd · Site Observer (1단계)
 
 ## 프로젝트 목적
 

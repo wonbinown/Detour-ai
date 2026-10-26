@@ -1,0 +1,43 @@
+# CLAUDE.md — DETOUR AI 개발 지침 (간결판)
+
+## 정체성
+DETOUR AI는 웹사이트에서 사용자가 목표를 달성하는 과정의 어려움을 이해하려는 AI UX Intelligence 시스템이다.
+AI 에이전트는 탐색을 실험하는 **도구**이며 사람을 대변하지 않는다. 가치는 그럴듯한 문장이 아니라
+**재현 가능한 탐색 기록과 검증 가능한 발견**에 있다. 상세: `docs/PRODUCT_IDENTITY.md`.
+
+## 반드시 지킬 원칙
+1. Observation(관찰 사실)과 Inference(추론)를 섞지 않는다. 모든 주장은 Evidence ID/Step/스크린샷으로 추적 가능해야 한다.
+2. Discovery와 Executor는 정보적으로 분리한다. Executor는 Task goal + start_url만 받는다
+   (성공 기준 `data/task_specs/`는 Judge 전용, Executor 코드에서 읽지 않는다).
+3. 성공은 독립 Outcome Judge가 정한다. Executor 자기 판정(`finish_success`)을 성공으로 쓰지 않는다.
+4. 에이전트 실패 ≠ UX 문제. 실패 원인 분류를 거치고, UX는 '후보'와 대안 설명으로만 표현한다.
+5. 사람 데이터 없이 인간 UX 대변성을 주장하지 않는다. Synthetic/Mock 데이터를 연구 검증이라 부르지 않는다.
+6. 검증되지 않은 점수를 객관 점수처럼 보이게 하지 않는다(`validated_human_metric: false`, 화면에서 접어 둠).
+7. 안전은 코드로 강제한다(`src/browser_safety.py`): SSRF 정책, 네트워크 가드(쓰기 요청 차단·리다이렉트 체인 검사),
+   Action Gateway. 프롬프트 금지 문구만으로 안전하다고 주장하지 않는다.
+8. Mock(`DETOUR_LLM_PROVIDER=fake`, model=`fake-deterministic`) 결과를 실제 결과로 표시하지 않는다.
+
+## 아키텍처 경계 (현재 코드)
+`observer` → `task_discovery` → `task_validator` → (사용자 선택) → `path_executor` → `outcome_judge`(판정+실패 분류)
+→ `step_friction_analyzer` → `web_app`(Flask: Jinja + `/api/*`). 모듈 간 연결은 `data/` 아래 JSON 파일로만 한다.
+상세: `docs/ARCHITECTURE.md`. `knowledge_rag/`(BM25)와 `../web_attention_mvp/`(Vision/Progressive/Human Logger)는 아직 미통합.
+
+## 명령
+```
+python -m venv .venv && .venv\Scripts\pip install -r requirements-dev.txt && .venv\Scripts\python -m playwright install chromium
+.venv\Scripts\python -m pytest -q                      # unit + browser(로컬 fixture) + mock E2E + UI E2E
+.venv\Scripts\python -m pytest -q -m unit              # 빠른 단위 테스트
+set DETOUR_LIVE=1 && .venv\Scripts\python -m pytest -m live   # 실제 사이트/LLM (기본 skip, 비용·외부 접속 주의)
+set DETOUR_LLM_PROVIDER=fake && .venv\Scripts\python -m src.web_app   # 키 없이 화면 확인(MOCK 표시)
+```
+
+## 금지
+- API 키·.env 값 출력/커밋, 실제 결제·가입·제출·로그인 자동화, 유료 API를 승인 없이 대량 호출
+- 테스트 실패를 성공으로 보고, Mock/fixture 결과를 Live 결과로 표기
+- 원본 실행 기록(`data/path_runs` 등) 수정 — 재분석 결과는 새 파일로
+- 원격 push·배포
+
+## 유효한 문서
+`docs/IMPLEMENTATION_STATUS.md`(현재 상태, 다음 작업) · `docs/TEST_REPORT.md` · `docs/SECURITY.md` · `docs/LIMITATIONS.md`
+· `docs/DEVELOPMENT_ROADMAP.md` · `docs/RESEARCH_QUESTIONS.md` · `docs/DECISIONS.md`.
+`README.md`의 모듈별 상세 설명은 v0.1 기준 내용이 섞여 있다 — 상태는 IMPLEMENTATION_STATUS를 우선한다.

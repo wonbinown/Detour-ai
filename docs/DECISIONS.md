@@ -58,3 +58,21 @@
 - `tests/test_llm_client_gemini.py`를 `tests/test_llm_client_openai.py`로 교체했다(같은 6개 확인 항목 + 모델 override + 멀티모달 shape 테스트 추가). 이전 파일은 삭제했다. 전체 테스트 스위트 139개 전부 통과(회귀 없음) — 이전에 `.env`의 실제 `GEMINI_MODEL` 값과 충돌해 실패하던 테스트 1건도 이번 교체로 자연히 해소됐다(더 이상 그 환경변수 이름을 읽지 않으므로).
 
 **이 결정이 의미하는 것**: 앞으로 이 프로젝트의 Task Discovery/Path Executor/Step Friction Analyzer는 전부 OpenAI를 통해 호출된다. `.env`의 `OPENAI_API_KEY`는 사용자가 직접 채워야 한다(실제 키 값은 이 문서나 코드 어디에도 남기지 않았다).
+
+## D-006 (2026-10-26) 실행 환경: prjprd 전용 `.venv` + 고정 버전
+루트 `.venv`에는 flask·openai·python-dotenv가 없어 웹 앱과 테스트 37개를 실행할 수 없었다(감사). Python 3.11.9로 `prjprd/.venv`를 만들고 requirements(-dev).txt에 실제 설치 버전을 고정했다. pytest 마커 unit/browser/live 도입, live는 `DETOUR_LIVE=1`일 때만.
+
+## D-007 (2026-10-26) 기본 모델명 제거, OPENAI_MODEL 필수 + fake provider
+`gpt-6-luna`는 D-005에서 SDK 모델 목록·가격 문서로 확인됐으나 실제 API 호출로 확인된 적은 없다. 코드 기본값을 없애고 OPENAI_MODEL이 없으면 호출 전에 오류를 낸다. 키 없이 전체 흐름을 자동 검증하기 위해 `DETOUR_LLM_PROVIDER=fake`(결정적 규칙, model=fake-deterministic, 화면 MOCK 배너)를 추가했다. fake 결과는 분석 결과로 쓰지 않는다.
+
+## D-008 (2026-10-26) 안전은 코드로: browser_safety
+SSRF 정책(DNS 해석 주소 전수 검사), 모든 요청 가드(쓰기 메서드 차단, 리다이렉트 체인 사전 검증), Action Gateway(클릭 전 차단, 결과를 다음 Step에 전달). Playwright route가 리다이렉트 홉을 다시 가로채지 않음을 실험으로 확인해 체인 검증 방식을 택했다. DNS rebinding은 남은 위험으로 문서화(SECURITY.md).
+
+## D-009 (2026-10-26) Friction v0.2: 실패 실행에는 종합 점수 없음
+실제 데이터에서 실패 실행 friction(20)이 성공 실행보다 낮게 나오고, 실패 실행 요약에 "완료 지점에 도달"이 들어가는 결함을 확인. 종합 점수는 과업 완료(독립 판정 우선) 시에만, 요약은 실행 결과를 반영, backtracking은 "다른 페이지를 거쳐 이전 URL로 복귀"만. 지표마다 kind·가중치 근거를 결과에 기록. 화면에서는 휴리스틱을 접어 두고 판정·행동 기록을 먼저 보인다.
+
+## D-010 (2026-10-26) Task Validator와 Outcome Judge 분리
+성공 기준은 Validator가 만들어 `data/task_specs/`에만 저장(Executor는 goal·start_url만). Judge는 goal+기준+최종 화면 상태만 보고, LLM이 낸 인용문이 화면 텍스트에 없으면 unclear로 강등한다. Executor의 reason·자기 판정은 판정에 쓰지 않는다. 실패 원인은 규칙 기반 분류이며 UX는 낮은 확신의 '후보'로만 둔다.
+
+## D-011 (2026-10-26) 로컬 Git 도입
+저장소가 없어 변경 추적이 불가능했다. `prjprd`에 로컬 git을 만들고 기준선 커밋 후 단계별로 커밋한다. data/ 실행 산출물, .env, .venv는 제외. remote push 없음.
