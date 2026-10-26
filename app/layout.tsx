@@ -15,6 +15,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Detour AI",
   description: "A smarter way to move forward.",
+  verification: {
+    other: {
+      "naver-site-verification": "16e03d37426813fca0c094eeda5ead55743a244e",
+    },
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
