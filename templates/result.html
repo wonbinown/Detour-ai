@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}UX 분석 결과 — {{ site_label }}{% endblock %}
+{% block content %}
+<h1>{{ site_label }}</h1>
+
+<div class="task-line">
+  <span class="eyebrow">Task</span>
+  <p>{{ friction.task }}</p>
+</div>
+
+{% if friction.overall.analysis_complete %}
+<div class="ease-friction">
+  <div class="score-card ease">
+    <span class="eyebrow">Estimated UX Ease ({{ friction.scoring_version }})</span>
+    <span class="big-score">{{ friction.overall.estimated_ux_ease }} <small>/ 100</small></span>
+  </div>
+  <div class="score-card friction">
+    <span class="eyebrow">Estimated UX Friction ({{ friction.scoring_version }})</span>
+    <span class="big-score">{{ friction.overall.estimated_ux_friction }} <small>/ 100</small></span>
+  </div>
+</div>
+{% else %}
+<div class="incomplete-banner">
+  <strong>Analysis incomplete</strong>
+  <p>일부 분석 항목을 계산하지 못했습니다.</p>
+  <p>Missing:</p>
+  <ul>
+    {% for m in friction.overall.missing_metrics %}
+    <li>{{ metric_labels.get(m, m) }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<p class="disclaimer">
+  이 점수는 사람을 대상으로 검증된 UX 조사 결과가 아니라, {{ friction.scoring_version }} 기준의
+  예측(Predicted/Estimated) 값입니다.
+</p>
+
+<h2>Core Metrics (Predicted, {{ friction.scoring_version }})</h2>
+<div class="metric-grid">
+  {% set core = [
+    ("Target Findability", friction.overall.predicted_findability),
+    ("Label Clarity", friction.overall.label_clarity),
+    ("Choice Clarity", friction.overall.choice_clarity),
+    ("Visual Clarity", friction.overall.visual_clarity),
+    ("Navigation Effort", friction.overall.navigation_effort),
+  ] %}
+  {% for label, value in core %}
+  <div class="metric">
+    <span class="metric-label">{{ label }}</span>
+    <div class="bar"><div class="bar-fill" style="width: {{ value or 0 }}%;"></div></div>
+    <span class="metric-value">{{ value|score_or_dash }}</span>
+  </div>
+  {% endfor %}
+</div>
+
+{% if friction.summary %}
+<p class="summary">{{ friction.summary }}</p>
+{% endif %}
+
+<h2>User Path</h2>
+<div class="path-list">
+  {% for step in steps_view %}
+  <div class="step-card">
+    <h3>Step {{ step.step_no }} — {{ step.title }}</h3>
+
+    <a href="{{ step.screenshot_url }}" target="_blank" rel="noopener" class="screenshot-link">
+      <img class="screenshot-thumb" src="{{ step.screenshot_url }}" alt="Step {{ step.step_no }} 스크린숏" loading="lazy">
+    </a>
+
+    {% if step.target %}
+    <p class="step-target">
+      <span class="eyebrow">Target</span>
+      <strong>{{ step.target.text }}</strong>
+      <span class="tag">{{ step.target.target_type }}</span>
+    </p>
+
+    {% if step.goal_candidates %}
+    <details class="goal-candidates">
+      <summary>Goal candidates ({{ step.goal_candidates|length }})</summary>
+      <ul>
+        {% for c in step.goal_candidates %}
+        <li>{{ c.text }} — {{ c.reason }}</li>
+        {% endfor %}
+      </ul>
+      <p><strong>Primary target:</strong> {{ step.target.text }}</p>
+      <p><strong>선정 이유:</strong> {{ step.target.selection_reason }}</p>
+    </details>
+    {% endif %}
+
+    {% if step.metrics %}
+    <div class="metric-grid small">
+      <div class="metric">
+        <span class="metric-label">Findability</span>
+        <strong>{{ step.metrics.target_findability.score|score_or_dash }}</strong>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Label Clarity</span>
+        <strong>{{ step.metrics.label_clarity.score|score_or_dash }}</strong>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Choice Clarity</span>
+        <strong>{{ step.choice_clarity|score_or_dash }}</strong>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Visual Clarity</span>
+        <strong>{{ step.metrics.visual_clarity.score|score_or_dash }}</strong>
+      </div>
+    </div>
+
+    <details class="why">
+      <summary>왜?</summary>
+      <dl>
+        <dt>Findability</dt>
+        <dd>{{ step.metrics.target_findability.reason }}</dd>
+        <dt>Label Clarity</dt>
+        <dd>{{ step.metrics.label_clarity.reason }}</dd>
+        <dt>Choice Clarity</dt>
+        <dd>{{ step.metrics.choice_competition.reason }}</dd>
+        <dt>Visual Clarity</dt>
+        <dd>{{ step.metrics.visual_clarity.reason }}</dd>
+      </dl>
+    </details>
+    {% endif %}
+    {% else %}
+    <p class="skipped">이 Step은 분석하지 못했습니다: {{ step.skipped_reason }}</p>
+    {% endif %}
+  </div>
+  {% if not loop.last %}<div class="path-arrow">↓</div>{% endif %}
+  {% endfor %}
+</div>
+
+<a class="button-link" href="{{ url_for('index') }}">새 분석 시작</a>
+{% endblock %}

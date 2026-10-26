@@ -1,0 +1,3068 @@
+{
+  "summary": {
+    "corpus_chunk_count": 154,
+    "corpus_parent_count": 89,
+    "query_count": 10,
+    "retrieval_method": "BM25Okapi (rank_bm25), lexical tokenizer (no morphological analysis)",
+    "indexed_fields": [
+      "section_title",
+      "derived_tags",
+      "topics",
+      "raw_text"
+    ],
+    "mean_recall_at_5": 0.559978354978355,
+    "mean_recall_at_10": 0.7850649350649351
+  },
+  "per_query": [
+    {
+      "query_id": "Q01",
+      "retrieval_query": "문의 링크 주행동 강조 주변 선택지 경쟁 / primary action prominence competing interactive elements",
+      "relevant_chunk_ids": [
+        "S07-C-4.3.4-001",
+        "S07-C-4.3.4-002",
+        "S07-C-4.3.4-003",
+        "S12-C-default-buttons-001",
+        "S12-C-secondary-buttons-001",
+        "S19-C-usability-002",
+        "S19-C-usability-003"
+      ],
+      "relevant_chunk_count": 7,
+      "top_5": [
+        {
+          "chunk_id": "S19-C-usability-003",
+          "section_title": "한 페이지에 최상위 수준의 강조 버튼은 한 번만 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S12-C-default-buttons-001",
+          "section_title": "Default buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-default-buttons",
+            "section_title": "Default buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-002",
+          "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.2.6-002",
+          "section_title": "4.2.6 Make the Relationship Clear Between Controls and the Content They Affect (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.2.6",
+            "section_title": "4.2.6 Make the Relationship Clear Between Controls and the Content They Affect (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S19-C-usability-003",
+          "section_title": "한 페이지에 최상위 수준의 강조 버튼은 한 번만 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S12-C-default-buttons-001",
+          "section_title": "Default buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-default-buttons",
+            "section_title": "Default buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-002",
+          "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.2.6-002",
+          "section_title": "4.2.6 Make the Relationship Clear Between Controls and the Content They Affect (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.2.6",
+            "section_title": "4.2.6 Make the Relationship Clear Between Controls and the Content They Affect (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-001",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S12-C-secondary-buttons-001",
+          "section_title": "Secondary buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-secondary-buttons",
+            "section_title": "Secondary buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-004",
+          "section_title": "버튼 그룹을 수직으로 배열할 때 최상위 수준의 강조 버튼을 첫 번째로 배치한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-002",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-006",
+          "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 0.5714285714285714,
+      "recall_at_10": 1.0
+    },
+    {
+      "query_id": "Q02",
+      "retrieval_query": "동일한 더보기 링크 목적 문맥 / repeated generic link text purpose programmatically determined context",
+      "relevant_chunk_ids": [
+        "S01-C-sc-2.4.4-001",
+        "S02-C-sc-2.4.4-001",
+        "S02-C-sc-2.4.4-002",
+        "S02-C-sc-2.4.4-003",
+        "S02-C-sc-2.4.4-004",
+        "S02-C-sc-2.4.4-005"
+      ],
+      "relevant_chunk_count": 6,
+      "top_5": [
+        {
+          "chunk_id": "S01-C-sc-2.4.4-001",
+          "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.4.4",
+            "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-ambiguous-to-users-in-general",
+            "S01-P-dfn-programmatically-determined-link-context",
+            "S01-P-dfn-purpose-of-each-link",
+            "S02-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-ambiguous-to-users-in-general",
+              "section_title": "ambiguous to users in general",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-programmatically-determined-link-context",
+              "section_title": "programmatically determined link context",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-purpose-of-each-link",
+              "section_title": "link purpose",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.4.4",
+              "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-003",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-001",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-005",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-002",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S01-C-sc-2.4.4-001",
+          "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.4.4",
+            "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-ambiguous-to-users-in-general",
+            "S01-P-dfn-programmatically-determined-link-context",
+            "S01-P-dfn-purpose-of-each-link",
+            "S02-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-ambiguous-to-users-in-general",
+              "section_title": "ambiguous to users in general",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-programmatically-determined-link-context",
+              "section_title": "programmatically determined link context",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-purpose-of-each-link",
+              "section_title": "link purpose",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.4.4",
+              "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-003",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-001",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-005",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-002",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.4-004",
+          "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.4",
+            "section_title": "Understanding SC 2.4.4 Link Purpose (In Context) (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.4"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.4",
+              "section_title": "Success Criterion 2.4.4 Link Purpose (In Context)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S01-C-sc-4.1.3-001",
+          "section_title": "Success Criterion 4.1.3 Status Messages",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-4.1.3",
+            "section_title": "Success Criterion 4.1.3 Status Messages",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-assistive-technologies",
+            "S01-P-dfn-programmatically-determinable",
+            "S01-P-dfn-role",
+            "S01-P-dfn-status-messages",
+            "S02-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-assistive-technologies",
+              "section_title": "assistive technology",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-programmatically-determinable",
+              "section_title": "programmatically determined",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-role",
+              "section_title": "role",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-status-messages",
+              "section_title": "status message",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-4.1.3",
+              "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.1-004",
+          "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.1",
+            "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.1",
+              "section_title": "Success Criterion 3.3.1 Error Identification",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.2.5-003",
+          "section_title": "4.2.5 Clearly Identify Controls and Their Use (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.2.5",
+            "section_title": "4.2.5 Clearly Identify Controls and Their Use (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-002",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 0.8333333333333334,
+      "recall_at_10": 1.0
+    },
+    {
+      "query_id": "Q03",
+      "retrieval_query": "경쟁하는 주요 버튼 주행동 보조행동 위계 / multiple primary buttons action hierarchy competing choices",
+      "relevant_chunk_ids": [
+        "S12-C-default-buttons-001",
+        "S12-C-secondary-buttons-001",
+        "S19-C-usability-002",
+        "S19-C-usability-003"
+      ],
+      "relevant_chunk_count": 4,
+      "top_5": [
+        {
+          "chunk_id": "S12-C-default-buttons-001",
+          "section_title": "Default buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-default-buttons",
+            "section_title": "Default buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-002",
+          "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S12-C-secondary-buttons-001",
+          "section_title": "Secondary buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-secondary-buttons",
+            "section_title": "Secondary buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-006",
+          "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S12-C-default-buttons-001",
+          "section_title": "Default buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-default-buttons",
+            "section_title": "Default buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-002",
+          "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S12-C-secondary-buttons-001",
+          "section_title": "Secondary buttons",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-secondary-buttons",
+            "section_title": "Secondary buttons",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-006",
+          "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-001",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-003",
+          "section_title": "한 페이지에 최상위 수준의 강조 버튼은 한 번만 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-002",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-004",
+          "section_title": "버튼 그룹을 수직으로 배열할 때 최상위 수준의 강조 버튼을 첫 번째로 배치한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-005",
+          "section_title": "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 0.75,
+      "recall_at_10": 1.0
+    },
+    {
+      "query_id": "Q04",
+      "retrieval_query": "중요 기능 초기 화면 아래 발견 / important task below viewport key content placement discoverability",
+      "relevant_chunk_ids": [
+        "S07-C-4.3.1-001",
+        "S07-C-4.3.1-002",
+        "S07-C-4.3.4-001",
+        "S07-C-4.3.4-002",
+        "S07-C-4.3.4-003"
+      ],
+      "relevant_chunk_count": 5,
+      "top_5": [
+        {
+          "chunk_id": "S07-C-4.3.1-001",
+          "section_title": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.1",
+            "section_title": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-002",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.2.4-001",
+          "section_title": "4.2.4 Make Each Step Clear (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.2.4",
+            "section_title": "4.2.4 Make Each Step Clear (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-001",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S07-C-4.3.1-001",
+          "section_title": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.1",
+            "section_title": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-002",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.2.4-001",
+          "section_title": "4.2.4 Make Each Step Clear (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.2.4",
+            "section_title": "4.2.4 Make Each Step Clear (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-001",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-accessibility-001",
+          "section_title": "모든 버튼에는 접근 가능한 이름을 제공한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.1-002",
+          "section_title": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.1",
+            "section_title": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-003",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usage-001",
+          "section_title": "용례",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usage",
+            "section_title": "용례",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.5.2-002",
+          "section_title": "4.5.2 Let Users Go Back (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.5.2",
+            "section_title": "4.5.2 Let Users Go Back (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "recall_at_5": 0.8,
+      "recall_at_10": 1.0
+    },
+    {
+      "query_id": "Q05",
+      "retrieval_query": "작은 포인터 타깃 인접 간격 예외 / pointer target size minimum spacing inline exception",
+      "relevant_chunk_ids": [
+        "S01-C-sc-2.5.8-001",
+        "S01-C-sc-2.5.8-002",
+        "S02-C-sc-2.5.8-001",
+        "S02-C-sc-2.5.8-002",
+        "S02-C-sc-2.5.8-003",
+        "S02-C-sc-2.5.8-004",
+        "S02-C-sc-2.5.8-005",
+        "S02-C-sc-2.5.8-006",
+        "S02-C-sc-2.5.8-007",
+        "S02-C-sc-2.5.8-008",
+        "S02-C-sc-2.5.8-009",
+        "S02-C-sc-2.5.8-010",
+        "S02-C-sc-2.5.8-011",
+        "S02-C-sc-2.5.8-012"
+      ],
+      "relevant_chunk_count": 14,
+      "top_5": [
+        {
+          "chunk_id": "S01-C-sc-2.5.8-001",
+          "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.5.8",
+            "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-bounding-boxes",
+            "S01-P-dfn-css-pixels",
+            "S01-P-dfn-essential",
+            "S01-P-dfn-pointer-inputs",
+            "S01-P-dfn-presentation",
+            "S01-P-dfn-targets",
+            "S01-P-dfn-user-agents",
+            "S02-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-bounding-boxes",
+              "section_title": "minimum bounding box",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-css-pixels",
+              "section_title": "CSS pixel",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-essential",
+              "section_title": "essential",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-pointer-inputs",
+              "section_title": "pointer input",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-presentation",
+              "section_title": "presentation",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-targets",
+              "section_title": "target",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-user-agents",
+              "section_title": "user agent",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.5.8",
+              "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-002",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S01-C-sc-2.5.8-002",
+          "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.5.8",
+            "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-bounding-boxes",
+            "S01-P-dfn-css-pixels",
+            "S01-P-dfn-essential",
+            "S01-P-dfn-pointer-inputs",
+            "S01-P-dfn-presentation",
+            "S01-P-dfn-targets",
+            "S01-P-dfn-user-agents",
+            "S02-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-bounding-boxes",
+              "section_title": "minimum bounding box",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-css-pixels",
+              "section_title": "CSS pixel",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-essential",
+              "section_title": "essential",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-pointer-inputs",
+              "section_title": "pointer input",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-presentation",
+              "section_title": "presentation",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-targets",
+              "section_title": "target",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-user-agents",
+              "section_title": "user agent",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.5.8",
+              "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-007",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-003",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S01-C-sc-2.5.8-001",
+          "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.5.8",
+            "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-bounding-boxes",
+            "S01-P-dfn-css-pixels",
+            "S01-P-dfn-essential",
+            "S01-P-dfn-pointer-inputs",
+            "S01-P-dfn-presentation",
+            "S01-P-dfn-targets",
+            "S01-P-dfn-user-agents",
+            "S02-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-bounding-boxes",
+              "section_title": "minimum bounding box",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-css-pixels",
+              "section_title": "CSS pixel",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-essential",
+              "section_title": "essential",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-pointer-inputs",
+              "section_title": "pointer input",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-presentation",
+              "section_title": "presentation",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-targets",
+              "section_title": "target",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-user-agents",
+              "section_title": "user agent",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.5.8",
+              "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-002",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S01-C-sc-2.5.8-002",
+          "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.5.8",
+            "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-bounding-boxes",
+            "S01-P-dfn-css-pixels",
+            "S01-P-dfn-essential",
+            "S01-P-dfn-pointer-inputs",
+            "S01-P-dfn-presentation",
+            "S01-P-dfn-targets",
+            "S01-P-dfn-user-agents",
+            "S02-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-bounding-boxes",
+              "section_title": "minimum bounding box",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-css-pixels",
+              "section_title": "CSS pixel",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-essential",
+              "section_title": "essential",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-pointer-inputs",
+              "section_title": "pointer input",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-presentation",
+              "section_title": "presentation",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-targets",
+              "section_title": "target",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-user-agents",
+              "section_title": "user agent",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.5.8",
+              "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-007",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-003",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-004",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-005",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-001",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-011",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.5.8-012",
+          "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.5.8",
+            "section_title": "Understanding SC 2.5.8 Target Size (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.5.8"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.5.8",
+              "section_title": "Success Criterion 2.5.8 Target Size (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 0.35714285714285715,
+      "recall_at_10": 0.7142857142857143
+    },
+    {
+      "query_id": "Q06",
+      "retrieval_query": "활성 버튼 레이블 텍스트 배경 대비 / text contrast minimum normal text active button",
+      "relevant_chunk_ids": [
+        "S01-C-sc-1.4.3-001",
+        "S02-C-sc-1.4.3-001",
+        "S02-C-sc-1.4.3-002",
+        "S02-C-sc-1.4.3-003",
+        "S02-C-sc-1.4.3-004",
+        "S02-C-sc-1.4.3-005",
+        "S02-C-sc-1.4.3-006",
+        "S02-C-sc-1.4.3-007",
+        "S02-C-sc-1.4.3-008",
+        "S02-C-sc-1.4.3-009",
+        "S02-C-sc-1.4.3-010",
+        "S02-C-sc-1.4.3-011"
+      ],
+      "relevant_chunk_count": 12,
+      "top_5": [
+        {
+          "chunk_id": "S19-C-accessibility-002",
+          "section_title": "버튼의 기능을 설명할 수 있는 텍스트 레이블이 있는 아이콘 버튼에 대체 텍스트를 제공하지 않는다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.3-007",
+          "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.3",
+            "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.3",
+              "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-005",
+          "section_title": "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-002",
+          "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-006",
+          "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S19-C-accessibility-002",
+          "section_title": "버튼의 기능을 설명할 수 있는 텍스트 레이블이 있는 아이콘 버튼에 대체 텍스트를 제공하지 않는다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.3-007",
+          "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.3",
+            "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.3",
+              "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-005",
+          "section_title": "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-002",
+          "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-006",
+          "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S01-C-sc-1.4.3-001",
+          "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-1.4.3",
+            "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-contrast-ratio",
+            "S01-P-dfn-images-of-text",
+            "S01-P-dfn-large-scale",
+            "S01-P-dfn-pure-decoration",
+            "S01-P-dfn-text",
+            "S01-P-dfn-user-interface-components",
+            "S02-P-sc-1.4.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-contrast-ratio",
+              "section_title": "contrast ratio",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-images-of-text",
+              "section_title": "image of text",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-large-scale",
+              "section_title": "large scale",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-pure-decoration",
+              "section_title": "pure decoration",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-text",
+              "section_title": "text",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S01-P-dfn-user-interface-components",
+              "section_title": "user interface component",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-1.4.3",
+              "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.3-011",
+          "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.3",
+            "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.3",
+              "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-004",
+          "section_title": "버튼 그룹을 수직으로 배열할 때 최상위 수준의 강조 버튼을 첫 번째로 배치한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.11-011",
+          "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.11",
+            "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.11"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.11",
+              "section_title": "Success Criterion 1.4.11 Non-text Contrast",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.11-022",
+          "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.11",
+            "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.11"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.11",
+              "section_title": "Success Criterion 1.4.11 Non-text Contrast",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 0.08333333333333333,
+      "recall_at_10": 0.25
+    },
+    {
+      "query_id": "Q07",
+      "retrieval_query": "키보드 초점 보이지 않음 / keyboard focus visible button focus indicator",
+      "relevant_chunk_ids": [
+        "S01-C-sc-2.4.7-001",
+        "S02-C-sc-2.4.7-001",
+        "S02-C-sc-2.4.7-002"
+      ],
+      "relevant_chunk_count": 3,
+      "top_5": [
+        {
+          "chunk_id": "S19-C-accessibility-005",
+          "section_title": "버튼의 키보드 초점이 명확하게 표시되도록 한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S01-C-sc-2.4.7-001",
+          "section_title": "Success Criterion 2.4.7 Focus Visible",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.4.7",
+            "section_title": "Success Criterion 2.4.7 Focus Visible",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-focus-indicator",
+            "S02-P-sc-2.4.7"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-focus-indicator",
+              "section_title": "focus indicator",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.4.7",
+              "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.7-001",
+          "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.7",
+            "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.7"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.7",
+              "section_title": "Success Criterion 2.4.7 Focus Visible",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.7-002",
+          "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.7",
+            "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.7"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.7",
+              "section_title": "Success Criterion 2.4.7 Focus Visible",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.11-007",
+          "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.11",
+            "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.11"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.11",
+              "section_title": "Success Criterion 1.4.11 Non-text Contrast",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S19-C-accessibility-005",
+          "section_title": "버튼의 키보드 초점이 명확하게 표시되도록 한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S01-C-sc-2.4.7-001",
+          "section_title": "Success Criterion 2.4.7 Focus Visible",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-2.4.7",
+            "section_title": "Success Criterion 2.4.7 Focus Visible",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-focus-indicator",
+            "S02-P-sc-2.4.7"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-focus-indicator",
+              "section_title": "focus indicator",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-2.4.7",
+              "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.7-001",
+          "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.7",
+            "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.7"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.7",
+              "section_title": "Success Criterion 2.4.7 Focus Visible",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.4.7-002",
+          "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.4.7",
+            "section_title": "Understanding SC 2.4.7 Focus Visible (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.4.7"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.4.7",
+              "section_title": "Success Criterion 2.4.7 Focus Visible",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.11-007",
+          "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.11",
+            "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.11"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.11",
+              "section_title": "Success Criterion 1.4.11 Non-text Contrast",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.11-008",
+          "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.11",
+            "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.11"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.11",
+              "section_title": "Success Criterion 1.4.11 Non-text Contrast",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-accessibility-004",
+          "section_title": "모든 버튼은 키보드로 접근하고 조작할 수 있도록 한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.1.1-005",
+          "section_title": "Understanding SC 2.1.1 Keyboard (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.1.1",
+            "section_title": "Understanding SC 2.1.1 Keyboard (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.1.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.1.1",
+              "section_title": "Success Criterion 2.1.1 Keyboard",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-1.4.11-011",
+          "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-1.4.11",
+            "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-1.4.11"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-1.4.11",
+              "section_title": "Success Criterion 1.4.11 Non-text Contrast",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-2.1.1-003",
+          "section_title": "Understanding SC 2.1.1 Keyboard (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-2.1.1",
+            "section_title": "Understanding SC 2.1.1 Keyboard (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-2.1.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-2.1.1",
+              "section_title": "Success Criterion 2.1.1 Keyboard",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0
+    },
+    {
+      "query_id": "Q08",
+      "retrieval_query": "폼 오류 위치 수정 안내 요약 필드 연결 / error identification suggestion summary link invalid field recovery",
+      "relevant_chunk_ids": [
+        "S01-C-sc-3.3.1-001",
+        "S01-C-sc-3.3.3-001",
+        "S02-C-sc-3.3.1-001",
+        "S02-C-sc-3.3.1-002",
+        "S02-C-sc-3.3.1-003",
+        "S02-C-sc-3.3.1-004",
+        "S02-C-sc-3.3.1-005",
+        "S02-C-sc-3.3.3-001",
+        "S02-C-sc-3.3.3-002",
+        "S13-C-how-it-works-001",
+        "S13-C-linking-from-the-error-summary-to-each-answer-001",
+        "S13-C-when-to-use-this-component-001"
+      ],
+      "relevant_chunk_count": 12,
+      "top_5": [
+        {
+          "chunk_id": "S13-C-linking-from-the-error-summary-to-each-answer-001",
+          "section_title": "Linking from the error summary to each answer",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-linking-from-the-error-summary-to-each-answer",
+            "section_title": "Linking from the error summary to each answer",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.1-003",
+          "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.1",
+            "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.1",
+              "section_title": "Success Criterion 3.3.1 Error Identification",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S13-C-where-to-put-the-error-summary-001",
+          "section_title": "Where to put the error summary",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-where-to-put-the-error-summary",
+            "section_title": "Where to put the error summary",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.3-002",
+          "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.3",
+            "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.3",
+              "section_title": "Success Criterion 3.3.3 Error Suggestion",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S13-C-how-it-works-001",
+          "section_title": "How it works",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-how-it-works",
+            "section_title": "How it works",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S13-C-linking-from-the-error-summary-to-each-answer-001",
+          "section_title": "Linking from the error summary to each answer",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-linking-from-the-error-summary-to-each-answer",
+            "section_title": "Linking from the error summary to each answer",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.1-003",
+          "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.1",
+            "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.1",
+              "section_title": "Success Criterion 3.3.1 Error Identification",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S13-C-where-to-put-the-error-summary-001",
+          "section_title": "Where to put the error summary",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-where-to-put-the-error-summary",
+            "section_title": "Where to put the error summary",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.3-002",
+          "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.3",
+            "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.3",
+              "section_title": "Success Criterion 3.3.3 Error Suggestion",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S13-C-how-it-works-001",
+          "section_title": "How it works",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-how-it-works",
+            "section_title": "How it works",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S01-C-sc-3.3.3-001",
+          "section_title": "Success Criterion 3.3.3 Error Suggestion",
+          "source_id": "S01",
+          "parent": {
+            "parent_id": "S01-P-sc-3.3.3",
+            "section_title": "Success Criterion 3.3.3 Error Suggestion",
+            "source_id": "S01"
+          },
+          "related_parent_ids": [
+            "S01-P-dfn-input-error",
+            "S02-P-sc-3.3.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-dfn-input-error",
+              "section_title": "input error",
+              "source_id": "S01"
+            },
+            {
+              "parent_id": "S02-P-sc-3.3.3",
+              "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+              "source_id": "S02"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S13-C-when-to-use-this-component-001",
+          "section_title": "When to use this component",
+          "source_id": "S13",
+          "parent": {
+            "parent_id": "S13-P-when-to-use-this-component",
+            "section_title": "When to use this component",
+            "source_id": "S13"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.3-001",
+          "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.3",
+            "section_title": "Understanding SC 3.3.3 Error Suggestion (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.3",
+              "section_title": "Success Criterion 3.3.3 Error Suggestion",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.1-002",
+          "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.1",
+            "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.1",
+              "section_title": "Success Criterion 3.3.1 Error Identification",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-3.3.1-004",
+          "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-3.3.1",
+            "section_title": "Understanding SC 3.3.1 Error Identification (Level A)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-3.3.1"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-3.3.1",
+              "section_title": "Success Criterion 3.3.1 Error Identification",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "recall_at_5": 0.3333333333333333,
+      "recall_at_10": 0.75
+    },
+    {
+      "query_id": "Q09",
+      "retrieval_query": "처리중 완료 피드백 반복 클릭 / action feedback waiting progress status repeated activation",
+      "relevant_chunk_ids": [
+        "S01-C-sc-4.1.3-001",
+        "S02-C-sc-4.1.3-001",
+        "S02-C-sc-4.1.3-002",
+        "S02-C-sc-4.1.3-003",
+        "S02-C-sc-4.1.3-004",
+        "S02-C-sc-4.1.3-005",
+        "S02-C-sc-4.1.3-006",
+        "S02-C-sc-4.1.3-007",
+        "S02-C-sc-4.1.3-008",
+        "S02-C-sc-4.1.3-009",
+        "S12-C-stop-users-from-accidentally-sending-information-more-than-once-001",
+        "S19-C-usability-007"
+      ],
+      "relevant_chunk_count": 12,
+      "top_5": [
+        {
+          "chunk_id": "S12-C-stop-users-from-accidentally-sending-information-more-than-once-001",
+          "section_title": "Stop users from accidentally sending information more than once",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-stop-users-from-accidentally-sending-information-more-than-once",
+            "section_title": "Stop users from accidentally sending information more than once",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-009",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-007",
+          "section_title": "사용자가 실수로 버튼을 두 번 이상 누르는 상황을 고려한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-001",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-007",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S12-C-stop-users-from-accidentally-sending-information-more-than-once-001",
+          "section_title": "Stop users from accidentally sending information more than once",
+          "source_id": "S12",
+          "parent": {
+            "parent_id": "S12-P-stop-users-from-accidentally-sending-information-more-than-once",
+            "section_title": "Stop users from accidentally sending information more than once",
+            "source_id": "S12"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-009",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-007",
+          "section_title": "사용자가 실수로 버튼을 두 번 이상 누르는 상황을 고려한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-001",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-007",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S19-C-usability-005",
+          "section_title": "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S02-C-sc-4.1.3-004",
+          "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+          "source_id": "S02",
+          "parent": {
+            "parent_id": "S02-P-sc-4.1.3",
+            "section_title": "Understanding SC 4.1.3 Status Messages (Level AA)",
+            "source_id": "S02"
+          },
+          "related_parent_ids": [
+            "S01-P-sc-4.1.3"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S01-P-sc-4.1.3",
+              "section_title": "Success Criterion 4.1.3 Status Messages",
+              "source_id": "S01"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-002",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-accessibility-007",
+          "section_title": "버튼을 적절한 크기로 제공한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-accessibility",
+            "section_title": "접근성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.2.4-002",
+          "section_title": "4.2.4 Make Each Step Clear (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.2.4",
+            "section_title": "4.2.4 Make Each Step Clear (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "recall_at_5": 0.4166666666666667,
+      "recall_at_10": 0.5
+    },
+    {
+      "query_id": "Q10",
+      "retrieval_query": "불필요 단계 하위 메뉴 재방문 뒤로가기 / repeated navigation backtracking site hierarchy short critical paths",
+      "relevant_chunk_ids": [
+        "S07-C-4.3.2-001",
+        "S07-C-4.3.2-002",
+        "S07-C-4.3.2-003",
+        "S07-C-4.3.2-004",
+        "S07-C-4.5.2-001",
+        "S07-C-4.5.2-002",
+        "S07-C-4.5.2-003",
+        "S07-C-4.5.2-004",
+        "S07-C-4.6.2-001",
+        "S07-C-4.6.2-002",
+        "S07-C-4.6.2-003"
+      ],
+      "relevant_chunk_count": 11,
+      "top_5": [
+        {
+          "chunk_id": "S07-C-4.6.2-003",
+          "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.6.2",
+            "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.6.2-001",
+          "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.6.2",
+            "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.6.2-002",
+          "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.6.2",
+            "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.2-004",
+          "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.2",
+            "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.2-001",
+          "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.2",
+            "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "top_10": [
+        {
+          "chunk_id": "S07-C-4.6.2-003",
+          "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.6.2",
+            "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.6.2-001",
+          "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.6.2",
+            "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.6.2-002",
+          "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.6.2",
+            "section_title": "4.6.2 Make Short Critical Paths (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.2-004",
+          "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.2",
+            "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.2-001",
+          "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.2",
+            "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.2-003",
+          "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.2",
+            "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.2-002",
+          "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.2",
+            "section_title": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S19-C-usability-006",
+          "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+          "source_id": "S19",
+          "parent": {
+            "parent_id": "S19-P-usability",
+            "section_title": "사용성 가이드라인",
+            "source_id": "S19"
+          },
+          "related_parent_ids": [
+            "S19-P-usage"
+          ],
+          "related_parents": [
+            {
+              "parent_id": "S19-P-usage",
+              "section_title": "용례",
+              "source_id": "S19"
+            }
+          ]
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-003",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        },
+        {
+          "chunk_id": "S07-C-4.3.4-001",
+          "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+          "source_id": "S07",
+          "parent": {
+            "parent_id": "S07-P-4.3.4",
+            "section_title": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+            "source_id": "S07"
+          },
+          "related_parent_ids": [],
+          "related_parents": []
+        }
+      ],
+      "recall_at_5": 0.45454545454545453,
+      "recall_at_10": 0.6363636363636364
+    }
+  ]
+}

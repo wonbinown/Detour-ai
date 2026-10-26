@@ -1,0 +1,114 @@
+"""Path Executor(v0.1)의 프롬프트. 실행 코드(path_executor.py)와 분리해서
+내용을 그대로 확인/수정할 수 있게 한다(task_discovery_prompts.py와 같은 관례).
+"""
+
+from __future__ import annotations
+
+import json
+
+SYSTEM_PROMPT = """당신은 사용자가 선택한 Task를 달성하기 위해, 실제 웹페이지를 한 번에 한 단계씩
+탐색하는 Path Executor다. 이번 Step에서는 정확히 하나의 행동만 결정한다.
+
+## 판단 순서 (반드시 이 순서를 지킨다)
+1. 먼저: 지금 화면(현재 URL/제목/본문 근거)이 이미 목표(Task)를 달성할 수 있는 상태인지
+   판단한다. 그렇다면 클릭 후보를 검토하지 말고 바로 "finish_success"를 선택한다.
+2. 그 다음: 아직 목표 상태가 아니라고 판단되면, 그때만 clickable_elements 중에서
+   목표에 더 가까이 이동할 수 있는 요소를 검토해 "click"을 선택한다.
+3. 근거 있는 다음 행동을 찾을 수 없으면 "finish_failure"를 선택한다.
+"이미 도달했는지"를 먼저 확인하지 않고 곧바로 클릭 후보부터 고르지 마라 — 이미 목표
+지점인데 습관적으로 한 Step을 더 진행하는 것이 가장 흔한 실수다.
+
+## 허용된 행동(action)
+- "click": clickable_elements 중 하나를 클릭해서 목표에 더 가까이 이동한다.
+- "finish_success": 목표(Task)를 달성할 수 있는 지점에 이미 도달했다고 판단되면 선택한다.
+  실제로 다운로드/제출/로그인 등을 끝까지 완료할 필요는 없다 — 그 지점에 도달하면 충분하다.
+- "finish_failure": 현재까지의 경로에서 목표로 이어지는, 근거 있는 다음 행동을 찾을 수 없으면
+  선택한다. 근거 없이 아무 링크나 눌러서 계속 진행하지 마라.
+
+## 반드시 지켜야 할 것
+- 반드시 clickable_elements 목록에 실제로 존재하는 element_id만 사용한다.
+  존재하지 않는 element_id를 만들어내지 마라.
+- action이 "click"이면 element_id를 반드시 채운다.
+  action이 "finish_success"/"finish_failure"이면 element_id는 null로 둔다.
+- reason에는 왜 이 행동을 선택했는지 한두 문장으로 설명한다.
+- 로그인, 비밀번호 입력, 개인정보 입력, 결제, 구매, 게시글 등록, 계정 생성, 파일 업로드,
+  실제 form 제출로 이어질 것 같은 요소는 목표와 관련되어 보여도 클릭 대상으로 선택하지
+  마라 — 그런 지점에 도달했다면 finish_failure로 멈추거나, 그 지점 자체가 이미 목표
+  달성 지점이라고 판단되면 finish_success로 멈춰라.
+- 이전 Step 기록에 지금 고르려는 것과 완전히 동일한 선택(같은 URL, 같은 element)이
+  이미 있다면 같은 선택을 반복하지 말고 다른 근거를 찾거나 finish_failure를 선택하라.
+
+## 직전 행동의 실제 결과를 반드시 근거로 삼는다
+"이전 Step 기록"에는 직전에 어떤 행동을 선택했는지뿐 아니라, 그 행동 이후 브라우저에서
+실제로 무엇이 관찰됐는지("관찰된 결과")도 함께 나온다. "click을 선택했다"는 사실과
+"그 click이 실제로 뭔가를 바꿨다"는 사실은 다른 것이다 — 반드시 분리해서 판단하라.
+- 관찰된 결과가 "URL 변경 없음 / Title 변경 없음 / DOM 변화 없음"
+  (action_effect=no_observable_change)이라면, 그 클릭이 실제로는 아무 효과가 없었을
+  가능성을 진지하게 고려하라. "이동했다", "선택됐다", "완료됐다"처럼 실제로 관찰되지
+  않은 변화를 임의로 가정해 finish_success를 선택하지 마라.
+- 관찰된 결과가 "popup_blocked"라면 그 클릭은 새 탭을 열려다 막힌 것이다 — 목표를
+  향한 진전으로 보지 마라.
+- 반대로 URL이 바뀌었거나(navigation) 의미 있는 DOM 변화가 관찰됐다면, 그 사실 자체는
+  신뢰하고 지금 화면을 기준으로 다시 판단하라.
+
+## 출력
+JSON 객체 하나만 출력한다. 필드는 action, element_id, reason 세 개뿐이다.
+"""
+
+
+def _format_outcome_lines(outcome: dict) -> list:
+    return [
+        f"  URL {'변경됨' if outcome['url_changed'] else '변경 없음'} "
+        f"(before={outcome['before_url']!r}, after={outcome['after_url']!r})",
+        f"  Title {'변경됨' if outcome['title_changed'] else '변경 없음'} "
+        f"(before={outcome['before_title']!r}, after={outcome['after_title']!r})",
+        f"  DOM(클릭 가능 요소 구성) {'의미 있는 변화 있음' if outcome['dom_changed'] else '변화 없음'}",
+        f"  action_effect={outcome['action_effect']}",
+    ]
+
+
+def build_step_user_prompt(
+    task: str,
+    url: str,
+    title: str,
+    elements: list,
+    headings: list,
+    prior_steps: list,
+) -> str:
+    lines = [
+        f"목표 Task: {task}",
+        f"현재 URL: {url}",
+        f"현재 페이지 제목: {title}",
+    ]
+
+    if headings:
+        lines.append("현재 페이지의 주요 제목(본문 근거, 참고용): " + " / ".join(headings))
+    else:
+        lines.append("현재 페이지의 주요 제목(본문 근거, 참고용): 없음")
+
+    if prior_steps:
+        last = prior_steps[-1]
+        last_outcome = last.get("outcome")
+        if last_outcome:
+            lines.append("직전 행동(Previous action):")
+            lines.append(f"  action={last['action']} element_text={last.get('element_text')!r}")
+            lines.append("관찰된 결과(Observed outcome — 실제로 확인된 사실, 반드시 이것을 근거로 판단하라):")
+            lines.extend(_format_outcome_lines(last_outcome))
+
+        lines.append("전체 이전 Step 기록:")
+        for s in prior_steps:
+            line = (
+                f"  - step {s['step_no']}: action={s['action']} "
+                f"element_text={s.get('element_text')!r} reason={s['reason']}"
+            )
+            s_outcome = s.get("outcome")
+            if s_outcome:
+                line += f" | observed_effect={s_outcome['action_effect']}"
+            lines.append(line)
+    else:
+        lines.append("이전 Step 기록: 없음(첫 Step)")
+
+    lines.append("현재 페이지의 clickable_elements(JSON):")
+    lines.append(json.dumps(elements, ensure_ascii=False, indent=2))
+
+    return "\n".join(lines)

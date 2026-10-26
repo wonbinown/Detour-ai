@@ -1,0 +1,511 @@
+"""Web UI MVP v0.1.
+
+기존 파이프라인(Observer -> Task Discovery -> Path Executor -> Step Friction
+Analyzer)을 브라우저에서 처음부터 끝까지 쓸 수 있게 연결하는 orchestration
+layer다. 각 모듈의 공개 함수를 직접 import해서 호출하며(subprocess로 CLI를
+다시 실행하지 않음), 네 모듈의 내부 로직은 이 파일에서 전혀 수정하지 않는다.
+기존 CLI(`python -m src.observer` 등)는 이 파일과 무관하게 그대로 동작한다.
+
+흐름:
+  GET  /            -> URL 입력 폼(Jinja2, 레거시)
+  POST /analyze      -> Observer + Task Discovery(constrained) 실행 -> Task 선택 화면(HTML)
+  POST /run-task      -> Path Executor + Step Friction Analyzer 실행 -> 결과 화면(HTML)
+  GET  /screenshots/<path_run_id>/<filename> -> 기존 step_*.png를 그대로 서빙
+  POST /api/analyze   -> 위 /analyze와 동일한 단계를 실행하고 JSON으로 반환(frontend_preview용)
+  POST /api/run-task  -> 위 /run-task와 동일한 단계를 실행하고 JSON으로 반환(frontend_preview용)
+
+/api/* 두 라우트는 frontend_preview(React SPA, Vite dev server)가 fetch로
+호출하는 JSON API다. /analyze, /run-task(HTML) 라우트는 그대로 두고 별도
+함수로 추가했다 — 기존 Jinja2 E2E를 절대 건드리지 않기 위해서다.
+
+한 HTTP 요청 안에서 여러 단계(Observer+Task Discovery, 또는 Path Executor+
+Step Friction Analyzer)를 동기적으로 처리한다 — WebSocket/Celery 등 비동기
+인프라는 v0.1 범위 밖이다. 대신 폼 제출 시 JS(static/app.js)로 처리 중 상태
+문구만 보여준다.
+
+/analyze가 실제로 만드는 Task Candidate 파일은
+data/task_candidates/<run_id>/task_candidates.json이다(task_discovery.py의
+save_task_candidates()가 만드는 파일명). /run-task는 이 파일을
+load_web_task_candidate()로 다시 열어 run_id+task_id를 서버에서 재검증한다 —
+path_executor.load_task_candidate()가 기대하는 constrained_v0.1.json/
+open_v0.1.json(task_discovery_compare.py 전용 파일명)과는 다른 파일이므로
+그 함수는 Web UI에서 쓰지 않는다.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory, url_for
+
+from . import observer, path_executor, step_friction_analyzer, task_discovery
+from .llm_client import LLMClientError
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# Task Discovery는 constrained_representative_v0.1만 사용한다 — open_v0.1은
+# baseline 비교 연구용이고, 최종 사용자에게 노출할 대표 Task 목록으로는
+# constrained가 적합하다(0~5개로 제한되고 "대표성" 규칙이 명시돼 있음).
+TASK_METHOD = "constrained"
+
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
+_SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_SAFE_SCREENSHOT_RE = re.compile(r"^step_\d{3}\.png$")
+
+METRIC_LABELS = {
+    "predicted_findability": "Target Findability",
+    "label_clarity": "Label Clarity",
+    "choice_clarity": "Choice Clarity",
+    "visual_clarity": "Visual Clarity",
+    "navigation_effort": "Navigation Effort",
+}
+
+app = Flask(
+    __name__,
+    template_folder=str(PROJECT_ROOT / "templates"),
+    static_folder=str(PROJECT_ROOT / "static"),
+)
+app.logger.setLevel(logging.INFO)
+# 값 자체는 절대 로그에 남기지 않는다 — .llm_client가 .env를 이미 읽은
+# 뒤이므로(위 import 시점에 처리됨), 여기서는 그 결과만 확인한다. 매번
+# 새 PowerShell 세션에서 $env:OPENAI_API_KEY를 다시 설정했는지 헷갈릴 때
+# 이 한 줄로 바로 확인할 수 있다.
+app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
+
+
+@app.template_filter("score_or_dash")
+def score_or_dash(value):
+    return value if value is not None else "—"
+
+
+def _site_label(url: str) -> str:
+    netloc = urlparse(url).netloc
+    return netloc or url
+
+
+def load_web_task_candidate(project_root: Path, run_id: str, task_id: str) -> dict:
+    """/analyze가 실제로 만든 data/task_candidates/<run_id>/task_candidates.json을
+    source of truth로 다시 열어, run_id+task_id로 candidate를 서버에서 재검증해
+    찾는다. 브라우저가 hidden field로 보낸 task 문구는 신뢰하지 않는다 —
+    task_id로 이 파일을 다시 조회해서 얻은 값만 쓴다.
+
+    task_discovery.run_for_run_id()가 실제로 저장하는 파일이 바로 이것이다
+    (task_discovery.py의 save_task_candidates()가 만드는 파일명).
+    path_executor.load_task_candidate()는 method별 파일(constrained_v0.1.json /
+    open_v0.1.json, task_discovery_compare.py 전용)을 읽는 별개의 용도라서
+    Web UI에서는 쓰지 않는다 — path_executor.py는 이 함수와 무관하게 그대로 둔다.
+
+    실패 시 path_executor.PathExecutorError를 던진다 — /run-task의 기존
+    예외 처리(except path_executor.PathExecutorError)를 그대로 재사용하기
+    위함이며, path_executor.py 자체를 import만 하고 수정하지 않는다.
+    """
+    path = project_root / "data" / "task_candidates" / run_id / "task_candidates.json"
+    if not path.exists():
+        raise path_executor.PathExecutorError(f"Task Candidate 파일을 찾을 수 없습니다: {path}")
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        raise path_executor.PathExecutorError(
+            f"Task Candidate 파일을 읽을 수 없습니다: {path} ({e})"
+        ) from e
+
+    candidates = data.get("task_candidates", [])
+    match = next((c for c in candidates if c.get("task_id") == task_id), None)
+    if match is None:
+        raise path_executor.PathExecutorError(f"task_id {task_id!r}를 {path}에서 찾을 수 없습니다.")
+
+    start_url = (data.get("page") or {}).get("url")
+    if not start_url:
+        raise path_executor.PathExecutorError(f"{path}에 page.url이 없습니다.")
+
+    return {
+        "task_method": TASK_METHOD,
+        "task_id": task_id,
+        "task": match["task"],
+        "start_url": start_url,
+        "source_observation_run_id": data.get("run_id", run_id),
+    }
+
+
+def _build_steps_view(path_run_id: str, path_result: dict, friction_result: dict) -> list:
+    """path_result.json(title 보유)과 friction_result.json(metrics 보유)을
+    step_no 기준으로 화면 표시용으로만 합친다 — 새로운 분석을 만들지 않고,
+    두 기존 결과의 필드를 그대로 나열한다."""
+    path_steps_by_no = {s["step_no"]: s for s in path_result.get("steps", [])}
+    views = []
+    for fs in friction_result.get("steps", []):
+        ps = path_steps_by_no.get(fs["step_no"], {})
+        metrics = fs.get("metrics")
+
+        # choice_competition(높을수록 나쁨)을 overall과 같은 방향(choice_clarity,
+        # 높을수록 좋음)으로 화면에 보여주기 위한 표시 전용 변환이다. 값 자체는
+        # step_friction_analyzer.compute_overall()이 쓰는 것과 동일한 공식
+        # (100 - choice_competition)이며, 여기서는 저장된 값을 다시 계산하지
+        # 않고 그대로 뒤집기만 한다.
+        choice_clarity = None
+        if metrics and metrics["choice_competition"]["score"] is not None:
+            choice_clarity = 100 - metrics["choice_competition"]["score"]
+
+        views.append(
+            {
+                "step_no": fs["step_no"],
+                "title": ps.get("title") or fs.get("url"),
+                "url": fs.get("url"),
+                "goal_candidates": fs.get("goal_candidates"),
+                "target": fs.get("target"),
+                "metrics": metrics,
+                "choice_clarity": choice_clarity,
+                "skipped_reason": fs.get("skipped_reason"),
+                "screenshot_url": url_for(
+                    "screenshot", path_run_id=path_run_id, filename=f"step_{fs['step_no']:03d}.png"
+                ),
+            }
+        )
+    return views
+
+
+def _load_target_bounding_box(project_root: Path, path_run_id: str, step_no: int, element_id: str | None) -> dict | None:
+    """path_executor.execute_path()가 각 Step마다 이미 저장해 둔
+    data/path_runs/<path_run_id>/steps/step_NNN.json evidence(elements 배열,
+    각 요소에 bounding_box 포함)에서 target element_id와 일치하는 좌표를
+    찾는다. 이 파일은 path_executor.py가 실행 중 이미 쓰는 파일을 읽기만
+    할 뿐이며, path_executor.py 자체는 전혀 수정하지 않는다.
+
+    friction_result.json의 target에는 bounding_box가 없으므로(그 구조는
+    step_friction_analyzer.py가 고정하며 이 함수는 그 모듈도 건드리지
+    않는다) API 응답을 만들 때 이 web orchestration layer에서만 합친다.
+    파일이 없거나, 파싱에 실패하거나, 일치하는 element_id가 없으면 None을
+    반환한다 — 이 경우 프론트는 임의 좌표를 그리지 않고 overlay 없이
+    Screenshot만 보여준다.
+    """
+    if not element_id:
+        return None
+    step_path = project_root / "data" / "path_runs" / path_run_id / "steps" / f"step_{step_no:03d}.json"
+    if not step_path.exists():
+        return None
+    try:
+        with open(step_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+    for element in data.get("elements", []):
+        if element.get("element_id") == element_id:
+            return element.get("bounding_box")
+    return None
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/analyze", methods=["POST"])
+def analyze():
+    url = (request.form.get("url") or "").strip()
+
+    try:
+        observer.validate_url(url)
+    except observer.ObserverError:
+        return render_template(
+            "error.html",
+            stage="입력 확인",
+            message="올바른 URL이 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요.",
+        )
+
+    try:
+        observation = observer.run_observer(url, headless=True, project_root=PROJECT_ROOT)
+    except observer.ObserverError:
+        app.logger.exception("Observer 실패: url=%s", url)
+        return render_template(
+            "error.html",
+            stage="사이트 분석(Observer)",
+            message="사이트를 분석하지 못했습니다. 페이지 접근 또는 렌더링 단계에서 문제가 발생했습니다.",
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Observer 단계에서 예상하지 못한 오류: url=%s", url)
+        return render_template(
+            "error.html",
+            stage="사이트 분석(Observer)",
+            message="사이트를 분석하는 중 예상하지 못한 오류가 발생했습니다.",
+        )
+
+    run_id = observation["run_id"]
+
+    try:
+        td_outcome = task_discovery.run_for_run_id(PROJECT_ROOT, run_id)
+    except (task_discovery.TaskDiscoveryError, LLMClientError):
+        app.logger.exception("Task Discovery 실패: run_id=%s", run_id)
+        return render_template(
+            "error.html",
+            stage="Task 발견(Task Discovery)",
+            message="대표 Task를 찾지 못했습니다. 잠시 후 다시 시도해주세요.",
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Task Discovery 단계에서 예상하지 못한 오류: run_id=%s", run_id)
+        return render_template(
+            "error.html",
+            stage="Task 발견(Task Discovery)",
+            message="Task를 찾는 중 예상하지 못한 오류가 발생했습니다.",
+        )
+
+    result = td_outcome["result"]
+    return render_template(
+        "tasks.html",
+        run_id=run_id,
+        site_label=(result.get("page") or {}).get("title") or _site_label(url),
+        tasks=result.get("task_candidates") or [],
+    )
+
+
+@app.route("/run-task", methods=["POST"])
+def run_task():
+    run_id = (request.form.get("run_id") or "").strip()
+    task_id = (request.form.get("task_id") or "").strip()
+
+    if not run_id or not task_id or not _SAFE_ID_RE.fullmatch(run_id) or not _SAFE_TASK_ID_RE.fullmatch(task_id):
+        return render_template(
+            "error.html",
+            stage="입력 확인",
+            message="Task를 선택해주세요. 처음부터 다시 시작해주세요.",
+        )
+
+    try:
+        task_info = load_web_task_candidate(PROJECT_ROOT, run_id, task_id)
+    except path_executor.PathExecutorError:
+        app.logger.exception("Task 정보 로드 실패: run_id=%s task_id=%s", run_id, task_id)
+        return render_template(
+            "error.html",
+            stage="입력 확인",
+            message="선택한 Task를 찾을 수 없습니다. 처음부터 다시 시작해주세요.",
+        )
+
+    path_run_id = path_executor.make_path_run_id()
+
+    try:
+        path_result = path_executor.execute_path(PROJECT_ROOT, path_run_id, task_info, headless=True)
+    except (path_executor.PathExecutorError, LLMClientError):
+        app.logger.exception("Path Executor 실패: path_run_id=%s", path_run_id)
+        return render_template(
+            "error.html",
+            stage="경로 실행(Path Executor)",
+            message=(
+                "선택한 Task의 경로를 실행하지 못했습니다. "
+                "브라우저 자동화 또는 AI 응답 단계에서 문제가 발생했습니다."
+            ),
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Path Executor 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
+        return render_template(
+            "error.html",
+            stage="경로 실행(Path Executor)",
+            message="경로를 실행하는 중 예상하지 못한 오류가 발생했습니다.",
+        )
+
+    try:
+        friction_result = step_friction_analyzer.analyze_path_run(PROJECT_ROOT, path_run_id)
+        step_friction_analyzer.save_friction_result(PROJECT_ROOT, path_run_id, friction_result)
+    except (step_friction_analyzer.StepFrictionAnalyzerError, LLMClientError):
+        app.logger.exception("Friction Analysis 실패: path_run_id=%s", path_run_id)
+        return render_template(
+            "error.html",
+            stage="UX 분석(Step Friction Analyzer)",
+            message="UX Friction 분석을 완료하지 못했습니다.",
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception(
+            "Friction Analysis 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id
+        )
+        return render_template(
+            "error.html",
+            stage="UX 분석(Step Friction Analyzer)",
+            message="UX Friction 분석 중 예상하지 못한 오류가 발생했습니다.",
+        )
+
+    steps_view = _build_steps_view(path_run_id, path_result, friction_result)
+
+    return render_template(
+        "result.html",
+        site_label=_site_label(task_info["start_url"]),
+        friction=friction_result,
+        steps_view=steps_view,
+        metric_labels=METRIC_LABELS,
+    )
+
+
+#
+# 아래 두 라우트(/api/analyze, /api/run-task)는 frontend_preview(React SPA)
+# 전용 JSON API다. 위 HTML 라우트(/analyze, /run-task)와 내부적으로 완전히
+# 동일한 핵심 모듈 호출(observer/task_discovery/path_executor/
+# step_friction_analyzer)을 반복하지만, render_template 대신 jsonify로
+# 결과를 그대로 반환한다 — 여기서 점수나 결과를 새로 계산하지 않는다.
+# 기존 HTML 라우트는 하나도 수정하지 않았다(회귀 위험을 없애기 위해
+# 로직을 공유하지 않고 각자 독립적으로 둠).
+#
+
+
+@app.route("/api/analyze", methods=["POST"])
+def api_analyze():
+    payload = request.get_json(silent=True) or {}
+    url = (payload.get("url") or "").strip()
+
+    try:
+        observer.validate_url(url)
+    except observer.ObserverError:
+        return (
+            jsonify(stage="입력 확인", message="올바른 URL이 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요."),
+            400,
+        )
+
+    try:
+        observation = observer.run_observer(url, headless=True, project_root=PROJECT_ROOT)
+    except observer.ObserverError:
+        app.logger.exception("Observer 실패: url=%s", url)
+        return (
+            jsonify(
+                stage="사이트 분석(Observer)",
+                message="사이트를 분석하지 못했습니다. 페이지 접근 또는 렌더링 단계에서 문제가 발생했습니다.",
+            ),
+            500,
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Observer 단계에서 예상하지 못한 오류: url=%s", url)
+        return jsonify(stage="사이트 분석(Observer)", message="사이트를 분석하는 중 예상하지 못한 오류가 발생했습니다."), 500
+
+    run_id = observation["run_id"]
+
+    # LLMClientError(예: OPENAI_API_KEY 누락)와 TaskDiscoveryError(예: LLM은
+    # 정상 호출됐지만 결과가 스키마에 안 맞음)를 따로 잡는다 — 사용자에게
+    # 보여주는 message 문구는 기존과 동일하게 두되(프론트 디자인/문구는
+    # 안 바꿈), error_type 필드로 둘을 구분할 수 있게 한다. 어느 쪽이든
+    # app.logger.exception()이 서버 콘솔에 실제 예외와 traceback을 그대로
+    # 남기므로, 개발 중에는 그 로그로 정확한 원인을 확인할 수 있다.
+    try:
+        td_outcome = task_discovery.run_for_run_id(PROJECT_ROOT, run_id)
+    except LLMClientError:
+        app.logger.exception("Task Discovery 실패(LLM 클라이언트 오류): run_id=%s", run_id)
+        return (
+            jsonify(
+                stage="Task 발견(Task Discovery)",
+                message="대표 Task를 찾지 못했습니다. 잠시 후 다시 시도해주세요.",
+                error_type="llm_client_error",
+            ),
+            500,
+        )
+    except task_discovery.TaskDiscoveryError:
+        app.logger.exception("Task Discovery 실패: run_id=%s", run_id)
+        return (
+            jsonify(
+                stage="Task 발견(Task Discovery)",
+                message="대표 Task를 찾지 못했습니다. 잠시 후 다시 시도해주세요.",
+                error_type="task_discovery_failed",
+            ),
+            500,
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Task Discovery 단계에서 예상하지 못한 오류: run_id=%s", run_id)
+        return (
+            jsonify(
+                stage="Task 발견(Task Discovery)",
+                message="Task를 찾는 중 예상하지 못한 오류가 발생했습니다.",
+                error_type="unexpected_error",
+            ),
+            500,
+        )
+
+    result = td_outcome["result"]
+    task_candidates = result.get("task_candidates") or []
+    if not task_candidates:
+        app.logger.warning("Task Discovery가 성공했지만 task_candidates가 0개입니다: run_id=%s", run_id)
+    return jsonify(
+        run_id=run_id,
+        page=result.get("page") or {},
+        task_candidates=task_candidates,
+    )
+
+
+@app.route("/api/run-task", methods=["POST"])
+def api_run_task():
+    payload = request.get_json(silent=True) or {}
+    run_id = (payload.get("run_id") or "").strip()
+    task_id = (payload.get("task_id") or "").strip()
+
+    if not run_id or not task_id or not _SAFE_ID_RE.fullmatch(run_id) or not _SAFE_TASK_ID_RE.fullmatch(task_id):
+        return jsonify(stage="입력 확인", message="Task를 선택해주세요. 처음부터 다시 시작해주세요."), 400
+
+    try:
+        task_info = load_web_task_candidate(PROJECT_ROOT, run_id, task_id)
+    except path_executor.PathExecutorError:
+        app.logger.exception("Task 정보 로드 실패: run_id=%s task_id=%s", run_id, task_id)
+        return jsonify(stage="입력 확인", message="선택한 Task를 찾을 수 없습니다. 처음부터 다시 시작해주세요."), 400
+
+    path_run_id = path_executor.make_path_run_id()
+
+    try:
+        path_result = path_executor.execute_path(PROJECT_ROOT, path_run_id, task_info, headless=True)
+    except (path_executor.PathExecutorError, LLMClientError):
+        app.logger.exception("Path Executor 실패: path_run_id=%s", path_run_id)
+        return (
+            jsonify(
+                stage="경로 실행(Path Executor)",
+                message="선택한 Task의 경로를 실행하지 못했습니다. 브라우저 자동화 또는 AI 응답 단계에서 문제가 발생했습니다.",
+            ),
+            500,
+        )
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Path Executor 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
+        return jsonify(stage="경로 실행(Path Executor)", message="경로를 실행하는 중 예상하지 못한 오류가 발생했습니다."), 500
+
+    try:
+        friction_result = step_friction_analyzer.analyze_path_run(PROJECT_ROOT, path_run_id)
+        step_friction_analyzer.save_friction_result(PROJECT_ROOT, path_run_id, friction_result)
+    except (step_friction_analyzer.StepFrictionAnalyzerError, LLMClientError):
+        app.logger.exception("Friction Analysis 실패: path_run_id=%s", path_run_id)
+        return jsonify(stage="UX 분석(Step Friction Analyzer)", message="UX Friction 분석을 완료하지 못했습니다."), 500
+    except Exception:  # noqa: BLE001
+        app.logger.exception("Friction Analysis 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
+        return (
+            jsonify(stage="UX 분석(Step Friction Analyzer)", message="UX Friction 분석 중 예상하지 못한 오류가 발생했습니다."),
+            500,
+        )
+
+    steps_view = _build_steps_view(path_run_id, path_result, friction_result)
+    for view in steps_view:
+        target = view.get("target") or {}
+        view["target_bounding_box"] = _load_target_bounding_box(
+            PROJECT_ROOT, path_run_id, view["step_no"], target.get("element_id")
+        )
+
+    return jsonify(
+        path_run_id=path_run_id,
+        site_label=_site_label(task_info["start_url"]),
+        start_url=task_info["start_url"],
+        friction=friction_result,
+        steps_view=steps_view,
+    )
+
+
+@app.route("/screenshots/<path_run_id>/<filename>")
+def screenshot(path_run_id, filename):
+    # path traversal 방지: run_id/파일명 형식을 화이트리스트로 제한한다
+    # (path_executor.make_path_run_id()가 실제로 만드는 형식과 일치).
+    if not _SAFE_ID_RE.fullmatch(path_run_id) or not _SAFE_SCREENSHOT_RE.fullmatch(filename):
+        abort(404)
+    directory = PROJECT_ROOT / "data" / "path_runs" / path_run_id
+    if not directory.exists():
+        abort(404)
+    return send_from_directory(directory, filename)
+
+
+def main():
+    app.run(host="127.0.0.1", port=5000, debug=False)
+
+
+if __name__ == "__main__":
+    main()

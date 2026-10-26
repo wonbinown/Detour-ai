@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}UX Friction Analyzer{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>UX Friction Analyzer</h1>
+  <p>사람의 관점에서 웹사이트의 주요 행동이 얼마나 쉽게 발견되는지 분석합니다.</p>
+</section>
+
+<form
+  method="post"
+  action="{{ url_for('analyze') }}"
+  id="analyze-form"
+  onsubmit="return showProcessing(this, 'processing-panel', ['사이트를 관찰하는 중입니다...', '대표 Task를 찾는 중입니다...']);"
+>
+  <label for="url">Website URL</label>
+  <input type="url" id="url" name="url" placeholder="https://www.python.org/" required autofocus>
+  <button type="submit">Analyze Website</button>
+</form>
+
+<div id="processing-panel" class="processing hidden" aria-live="polite"></div>
+{% endblock %}

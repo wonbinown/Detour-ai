@@ -1,0 +1,213 @@
+{
+  "version": "v0.1",
+  "dataset": "human_reference_python_org",
+  "created_at": "2026-09-21",
+  "is_ground_truth": false,
+  "notes": "절대적 Ground Truth가 아니다. 단일 평가자가 단일 persona 조건에서 실제 화면을 보고 판단한 비교 기준(reference)이다.",
+  "reviewed_at": "2026-09-21",
+  "status_scale": {
+    "confirmed": "사람의 실제 발언에서 직접 뒷받침되는 reference. direct 표현이며 사람이 검토 후 확정함.",
+    "tentative": "사람의 관찰을 바탕으로 Claude가 해석해 만든 reference. 사람이 아직 최종 확정하지 않음. confirmed와 동일한 강도로 취급하지 않는다.",
+    "unlabeled": "사람이 이 페이지에서 Task 존재 여부 자체를 아직 충분히 판단하지 않은 상태. '대표 Task가 없다'는 negative(부정) 판정이 아니라 '아직 라벨이 없다'는 뜻이다(X, 판정 보류)."
+  },
+  "scoring_guidance": {
+    "purpose": "향후 BM25/임베딩/LLM 기반 Task Candidate 자동 추출 결과를 이 reference와 비교할 때 지켜야 할 채점 규칙.",
+    "confirmed": "자동 추출 결과와 비교해 재현율(recall)/정밀도(precision) 채점에 정식으로 사용 가능. 불일치는 추출기 쪽 오류로 볼 근거가 상대적으로 강하다.",
+    "tentative": "채점에 사용할 수 있으나 confirmed보다 가중치를 낮춰야 한다. 불일치가 나와도 '추출기가 틀렸다'보다 '이 reference 자체가 아직 사람의 최종 확인을 못 받았다'일 가능성을 함께 고려해야 한다.",
+    "unlabeled_critical_rule": "unlabeled 페이지는 자동 채점에서 true negative로도, false positive/negative의 근거로도 사용해서는 안 된다. 즉 자동 추출기가 이 페이지에서 Task를 하나도 못 찾아도 '정답(사람도 없다고 했으니 일치)'으로 채점하지 말고, Task를 하나 찾아냈어도 '오답(사람은 없다고 했는데 잘못 찾음)'으로 채점하지 마라. 사람이 아직 판단하지 않은 페이지이므로, unlabeled 페이지는 정량 채점에서 제외(exclude)하고 별도로 '사람 라벨링 대기 중' 목록으로만 다뤄야 한다."
+  },
+  "evaluator_profile": {
+    "persona": "python.org 구조를 잘 모르는 일반적인 첫 방문자",
+    "prior_knowledge": "Python이 무엇인지는 대략 알고 있음",
+    "not_assumed": ["Python 전문가", "사이트 관리자"],
+    "locale_note": "한국 사용자, 필요 시 브라우저 번역 기능 사용",
+    "method_note": "HTML/DOM/evidence.json을 보지 않고 실제 화면을 보며 느낀 목적과 행동을 기준으로 작성"
+  },
+  "labeling_note": "page_role / task_clarity / confidence / representative 값은 정리자(Claude)가 evaluator의 서술을 스키마에 맞춰 분류한 것이다. human_reference_tasks[].basis가 'direct'면 evaluator가 실제로 쓴 문장(또는 그에 준하는 표현)을, 'interpretation'이면 evaluator의 설명으로부터 정리자가 추론해 구성한 문장임을 뜻한다. 어느 항목도 evaluator가 명시하지 않은 내용을 임의로 추가하지 않았다. basis(작성 근거)와 별개로 page.human_reference_status / task.status(사람의 검토 결과: confirmed·tentative·unlabeled)가 이 reference의 실제 신뢰도를 나타내는 주 필드다 — 자동 채점 시 basis가 아니라 status를 기준으로 삼는다. 각 값의 의미는 status_scale을, 채점 규칙은 scoring_guidance를 참고한다.",
+  "pages": [
+    {
+      "page": "Python.org Home",
+      "url": "https://www.python.org/",
+      "run_id": "20260921T072013122017Z_4c1e4e43",
+      "evaluator_context": "python.org 구조를 잘 모르는 일반 첫 방문자. Python 전문가/관리자 아님. 화면만 보고 판단.",
+      "page_role": "navigation_hub",
+      "page_role_note": "evaluator가 '가능성이 있음'으로 표현 — 확정적 분류 아님",
+      "task_clarity": "medium",
+      "human_reference_status": "confirmed",
+      "human_reference_status_note": "사용자 검토(2026-09-21): '사람이 비교적 직접 표현 → confirmed reference에 가까움'",
+      "human_reference_tasks": [
+        {
+          "task_id": "HR-HOME-01",
+          "task": "Python을 다운로드한다",
+          "representative": true,
+          "basis": "direct",
+          "confidence": "medium",
+          "status": "confirmed",
+          "rationale": "evaluator가 '가장 강한 Human Reference 후보'로 직접 지목함. 단, 전문가라면 Documentation/Community를 적극 쓸 수 있다는 점과 탐색적 클릭 가능성도 함께 언급해 완전한 확신 수준은 아님."
+        }
+      ],
+      "observations": [
+        "처음 들어온 사람이 많이 올 것 같음",
+        "내가 처음 들어왔다면 아마 Python을 다운로드하려고 할 것 같음, Downloads를 가장 먼저 찾을 것 같음",
+        "Python을 이미 잘 아는 개발자라면 Documentation, Community 등을 적극적으로 사용할 수도 있음"
+      ],
+      "ux_behavior_notes": [],
+      "ambiguity_notes": [
+        "다운로드 외에는 뭘 해야 할지 잘 모르겠음",
+        "아무 메뉴나 탐색적으로 누를 수도 있을 것 같음",
+        "Home은 특정 Task 수행 페이지라기보다 Navigation Hub일 가능성이 있다고 evaluator가 직접 언급"
+      ]
+    },
+    {
+      "page": "Documentation",
+      "url": "https://www.python.org/doc/",
+      "run_id": "20260921T072018369231Z_c3377289",
+      "evaluator_context": "python.org 구조를 잘 모르는 일반 첫 방문자. Python 전문가/관리자 아님. 화면만 보고 판단.",
+      "page_role": "information",
+      "task_clarity": "medium",
+      "human_reference_status": "tentative",
+      "human_reference_status_note": "사용자 검토(2026-09-21): 'Claude가 상위 목적을 해석해서 구성 → tentative'",
+      "human_reference_tasks": [
+        {
+          "task_id": "HR-DOC-01",
+          "task": "Python 공식 문서에서 필요한 정보를 찾는다",
+          "representative": true,
+          "basis": "interpretation",
+          "confidence": "medium",
+          "status": "tentative",
+          "rationale": "evaluator는 'C API 클릭을 대표 Task로 만들지 말고 더 상위 목적 수준에서 판단하라'고만 지시했고 페이지 관찰 서술에서 이 문장을 직접 쓰지 않았다. 이 문장은 evaluator가 별도로(Human Evaluator 조건 설명 중) Task 예시로 제시한 문장을 그대로 채택한 것이며, 이 문서에서 해석 비중이 가장 큰 항목이다."
+        }
+      ],
+      "observations": [
+        "화면에 Tutorial, Built-ins reference, Library reference, Language reference, Python setup and usage, Python HOWTOs, Installing Python modules, Extending and embedding, Python's C API, FAQs 등 많은 항목이 보임",
+        "'배울 게 많군'이라는 느낌",
+        "그중 C 관련 내용이 궁금해서 그냥 눌러봄"
+      ],
+      "ux_behavior_notes": [
+        "문서를 계속 읽다 보면 피곤해져서 결국 궁금한 부분을 복사해 GPT에게 질문할 가능성이 높다고 느낌(GPT 이탈 행동은 python.org 내부 Task로 기록하지 않음)"
+      ],
+      "ambiguity_notes": [
+        "C API 클릭은 개인적 호기심에 따른 구체 행동이지 대표 Task가 아님",
+        "이 페이지의 대표 Task 문장은 evaluator가 페이지 관찰 중 직접 쓰지 않았고 해석을 통해 구성됨(basis 참고)"
+      ]
+    },
+    {
+      "page": "Help",
+      "url": "https://www.python.org/about/help/",
+      "run_id": "20260921T072021174565Z_1c1919b7",
+      "evaluator_context": "python.org 구조를 잘 모르는 일반 첫 방문자. Python 전문가/관리자 아님. 화면만 보고 판단.",
+      "page_role": "task/action",
+      "page_role_note": "선택지가 행동 지향적 목록 구조라 정리자가 분류함 — evaluator가 직접 분류한 것은 아님",
+      "task_clarity": "high",
+      "human_reference_status": "unlabeled",
+      "human_reference_status_note": "사용자 검토(2026-09-21): 'Task 없음(X) → 아직 사람이 Task를 확정하지 않음(unlabeled)'",
+      "human_reference_tasks": [],
+      "human_reference_tasks_empty_reason": "evaluator는 '내용이 잘 정리됨', '필요한 항목을 누르기 편함', '다른 페이지보다 목적과 선택지가 비교적 명확함'이라는 품질 평가만 남겼고 '나는 여기서 ~을 하려고 한다' 형태의 목적 문장을 쓰지 않았다. 페이지 이름/구조로 추측 가능하더라도 명시 지시에 따라 임의로 만들지 않았다.",
+      "observations": [
+        "내용이 잘 정리되어 있다고 느낌",
+        "필요한 항목을 누르기 편하다고 느낌",
+        "다른 페이지보다 사용 목적과 선택지가 비교적 명확하게 느껴짐"
+      ],
+      "ux_behavior_notes": [],
+      "ambiguity_notes": [
+        "대표 Task 문장이 evaluator로부터 직접 나오지 않았다는 점 자체를 발견으로 기록함"
+      ]
+    },
+    {
+      "page": "Community",
+      "url": "https://www.python.org/community/",
+      "run_id": "20260921T072023898810Z_f18e4447",
+      "evaluator_context": "python.org 구조를 잘 모르는 일반 첫 방문자. Python 전문가/관리자 아님. 화면만 보고 판단.",
+      "page_role": "navigation_hub",
+      "task_clarity": "high",
+      "human_reference_status": "unlabeled",
+      "human_reference_status_note": "사용자 검토(2026-09-21): 'Task 없음(X) → 아직 사람이 Task를 확정하지 않음(unlabeled)'",
+      "human_reference_tasks": [],
+      "human_reference_tasks_empty_reason": "Help와 동일한 이유 — '화면과 정보 구조가 깔끔함', '어떤 메뉴를 선택해야 하는지 비교적 이해하기 쉬움'이라는 품질 평가만 있고 목적 문장은 없음.",
+      "observations": [
+        "화면과 정보 구조가 깔끔함",
+        "크게 흠잡을 부분 없이 잘 정리되어 있다고 느낌",
+        "어떤 메뉴를 선택해야 하는지 비교적 이해하기 쉬움"
+      ],
+      "ux_behavior_notes": [],
+      "ambiguity_notes": [
+        "대표 Task 문장이 evaluator로부터 직접 나오지 않음(Help와 동일한 패턴)"
+      ]
+    },
+    {
+      "page": "Jobs",
+      "url": "https://www.python.org/jobs/",
+      "run_id": "20260921T072028475442Z_a025faf3",
+      "evaluator_context": "python.org 구조를 잘 모르는 일반 첫 방문자. Python 전문가/관리자 아님. 화면만 보고 판단.",
+      "page_role": "listing",
+      "task_clarity": "high",
+      "task_clarity_note": "행동 가능성(실행 용이성) 기준 평가. UI 호감도와는 별개 축으로 evaluator가 명시적으로 구분함.",
+      "human_reference_status": "tentative",
+      "human_reference_status_note": "사용자 검토(2026-09-21): '상당히 자연스럽지만 직접적인 Task 발언은 아님 → tentative'",
+      "human_reference_tasks": [
+        {
+          "task_id": "HR-JOBS-01",
+          "task": "관심 있는 채용 공고를 찾아 살펴본다",
+          "representative": true,
+          "basis": "interpretation",
+          "confidence": "medium",
+          "status": "tentative",
+          "rationale": "evaluator는 '항목을 클릭하거나 채용공고를 고르는 것은 어렵지 않다'고 행동의 용이성을 언급했으나 이것이 본인의 방문 목적이라고 명시하지는 않았다. 페이지의 명백한 기능과 evaluator의 실행-용이성 언급을 결합해 정리자가 구성함."
+        }
+      ],
+      "observations": [
+        "인간 관점에서 UI 디자인 자체는 그다지 좋아 보이지 않음",
+        "항목을 클릭하거나 채용공고를 고르는 것은 어렵지 않음"
+      ],
+      "ux_behavior_notes": [],
+      "ambiguity_notes": [
+        "UI 미관에 대한 부정적 인상과 Task 수행 용이성은 별개의 축이라고 evaluator가 명시적으로 구분함"
+      ]
+    },
+    {
+      "page": "Getting Started",
+      "url": "https://www.python.org/about/gettingstarted/",
+      "run_id": "20260921T072015674349Z_ee15095b",
+      "evaluator_context": "python.org 구조를 잘 모르는 일반 첫 방문자. Python 전문가/관리자 아님. 한국 사용자라 브라우저 번역 기능을 사용해 내용을 봄.",
+      "page_role": "learning/resource",
+      "task_clarity": "low",
+      "task_clarity_note": "evaluator가 실제로 'Task clarity'라는 표현을 직접 사용함",
+      "human_reference_status": "confirmed",
+      "human_reference_status_note": "사용자 검토(2026-09-21): '사람 발언과 상당히 직접 연결 → confirmed reference에 가까움'",
+      "human_reference_tasks": [
+        {
+          "task_id": "HR-GETSTART-01",
+          "task": "Python을 처음 배우기 위한 학습 자료/경로를 찾는다",
+          "representative": true,
+          "basis": "direct",
+          "confidence": "medium",
+          "status": "confirmed",
+          "rationale": "evaluator가 '가능성이 높은 상위 목적은 Python을 처음 배우기 위한 학습 자료/경로를 찾는다 정도'라고 거의 그대로 제시함. 본인이 '정도'라는 표현으로 완전 확정은 아니라고 hedge해서 confidence는 high가 아닌 medium으로 기록."
+        }
+      ],
+      "observations": [
+        "사용자 유형이 최소 두 가지일 수 있음: (a) 이미 무엇을 배우고 싶은지 알고 들어오는 사람, (b) 강의/안내를 따라가며 무엇을 할지 결정하는 초보 사용자",
+        "초보자 가이드 관련 링크를 눌렀을 때 보관(archived) 처리된 Python Wiki 페이지로 이동함 — 사용량 감소·운영 리소스 부족으로 보관 중, 편집 비권장, 최신 정보는 python.org 방문 권고 안내가 있었음. 이 Wiki 하위 페이지는 Observer로 별도 관찰하지 않았음(run_id 없음, evaluator의 수동 탐색 기록)",
+        "그 아래에 책, 무료 온라인 서적, 대화형 코스, 퀴즈, 프로그래밍 문제, 어린 학습자를 위한 자료, 다양한 튜토리얼, 강의, 앱, 동영상, 이메일 강좌, IDE 등 매우 많은 초보자 자료가 있었음"
+      ],
+      "ux_behavior_notes": [
+        "자료 자체는 매우 많지만 초보자라면 오히려 '그래서 나는 무엇부터 해야 하지?'라고 느낄 수 있을 것 같음",
+        "초보자는 여러 선택지를 직접 평가하기보다 누군가가 순서를 정해주거나 시키는 대로 따라가고 싶어 할 것 같음",
+        "본인도 많은 자료 중 하나를 직접 고르기보다 내용을 GPT에 복사해 '무엇부터 하면 되냐'고 물어볼 것 같다고 예상함(GPT 이탈 행동은 Task로 기록하지 않음)"
+      ],
+      "ambiguity_notes": [
+        "책/동영상/앱 등을 전부 별개의 대표 Task로 과다 생성하지 말 것 — 상위 목적을 위한 수단으로 취급",
+        "'선택지가 많다 = 대표 Task가 많다'로 해석하면 안 됨(evaluator가 명시적으로 경고)"
+      ]
+    }
+  ],
+  "findings": [
+    "페이지에 링크/기능이 많다고 해서 대표 Task가 많은 것은 아니다.",
+    "Possible Action과 Representative Task는 다르다.",
+    "Home 같은 페이지는 Task 수행 페이지라기보다 Navigation Hub일 수 있다.",
+    "Getting Started처럼 선택지가 지나치게 많으면 오히려 초보자의 Task clarity가 떨어질 수 있다.",
+    "Documentation에서 정보는 풍부하지만 사용자가 중간에 외부 도구(GPT 등)로 이탈할 가능성이 있다. 단, 이탈 행동 자체는 python.org의 Task로 분류하지 않는다.",
+    "UI 디자인에 대한 호감과 Task를 이해하고 클릭하기 쉬운지는 별개의 축이다. Jobs에서 이 차이가 관찰되었다.",
+    "대표 Task는 웹페이지 자체만으로 절대 결정되지 않으며 사용자 숙련도/방문 목적에 따라 달라질 가능성이 있다. 이번 v0.1에서는 persona를 고정했고 별도의 Persona 시스템은 아직 구현하지 않는다."
+  ]
+}

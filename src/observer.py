@@ -1,0 +1,752 @@
+"""Site Observer: 공개 웹페이지 하나를 열어 상호작용 요소 후보를 관찰하고
+JSON과 스크린숏으로 저장한다.
+
+이 모듈은 관찰(observation)만 한다. 자동 클릭/스크롤/입력, Task·Persona 생성,
+검색, LLM 호출은 하지 않는다.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
+
+# ---------------------------------------------------------------------------
+# 상수
+# ---------------------------------------------------------------------------
+
+VIEWPORT_WIDTH = 1280
+VIEWPORT_HEIGHT = 800
+
+NAVIGATION_TIMEOUT_MS = 30_000
+RENDER_SETTLE_MS = 1_000
+HEADED_EXIT_WAIT_MS = 2_000
+
+TARGET_TAGS = ("a", "button", "input", "select", "textarea")
+
+DEFAULT_ROLE_BY_TAG = {
+    "a": "link",
+    "button": "button",
+    "select": "combobox",
+    "textarea": "textbox",
+}
+
+INPUT_TYPE_ROLE = {
+    "button": "button",
+    "submit": "button",
+    "reset": "button",
+    "image": "button",
+    "checkbox": "checkbox",
+    "radio": "radio",
+    "range": "slider",
+    "search": "searchbox",
+    "number": "spinbutton",
+}
+
+# 명세에 명시된 민감 autocomplete 토큰만 사용한다(추측 기반 확장 없음).
+SENSITIVE_AUTOCOMPLETE_EXACT = {
+    "username",
+    "current-password",
+    "new-password",
+    "one-time-code",
+    "name",
+    "given-name",
+    "additional-name",
+    "family-name",
+    "street-address",
+    "postal-code",
+    "country",
+    "country-name",
+}
+
+# 이 토큰들은 그 자체로는 민감하지 않은 접두 성격의 토큰이라 건너뛴다.
+AUTOCOMPLETE_PREFIX_TO_IGNORE = {"shipping", "billing"}
+
+# 여러 제외 사유가 겹칠 때 대표 사유를 고르는 우선순위(민감정보 > 일반 숨김/빈 이름).
+EXCLUSION_PRIORITY = [
+    "password_input",
+    "sensitive_autocomplete",
+    "hidden_input",
+    "disabled",
+    "not_visible",
+    "outside_viewport",
+    "empty_name",
+]
+
+_WHITESPACE_RE = re.compile(r"\s+")
+
+# --- content_blocks(본문 근거) 관련 상수 ---
+# elements(초기 viewport 상호작용 요소)와는 별개의 수집 범위다.
+CONTENT_TARGET_TAGS = ("h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "dt", "dd")
+_HEADING_TAG_RE = re.compile(r"^h[1-6]$")
+
+
+class ObserverError(Exception):
+    """사용자에게 그대로 보여줄, 예상된 실행 실패."""
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="observer",
+        description="공개 웹페이지 하나를 열어 상호작용 요소 후보를 수집한다.",
+    )
+    parser.add_argument("url", help="관찰할 공개 웹페이지 URL (http:// 또는 https://)")
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="브라우저 창을 띄우지 않고 실행한다(기본값은 창을 띄움).",
+    )
+    return parser.parse_args(argv)
+
+
+def validate_url(raw_url: str) -> str:
+    parsed = urlparse(raw_url)
+    if parsed.scheme not in ("http", "https"):
+        raise ObserverError(
+            f"URL은 http:// 또는 https://로 시작해야 합니다: {raw_url!r}"
+        )
+    if not parsed.netloc:
+        raise ObserverError(f"URL에 호스트가 없습니다: {raw_url!r}")
+    return raw_url
+
+
+# ---------------------------------------------------------------------------
+# 브라우저 관찰
+# ---------------------------------------------------------------------------
+
+# querySelectorAll의 DOM 순서를 그대로 따라 요소별 원본 사실(fact)만 뽑는다.
+# 역할 추정, 제외 판정, 중복 제거는 의도적으로 Python 쪽에서 한다(짧은 함수로
+# 나눠 테스트하기 쉽게 하기 위함).
+_EXTRACTION_JS = r"""
+() => {
+  function collapseText(s) {
+    return (s || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function isVisible(el) {
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none') return false;
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+    if (parseFloat(style.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    return true;
+  }
+
+  function inViewport(rect) {
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    return rect.right > 0 && rect.bottom > 0 &&
+           rect.left < window.innerWidth && rect.top < window.innerHeight;
+  }
+
+  // 가장 가까운 section/nav/main/header 컨테이너의 aria-label,
+  // 없으면 그 컨테이너 안에서 el보다 앞서 나오는 가장 가까운 heading 텍스트.
+  // 영역 전체 본문은 절대 반환하지 않는다.
+  function findSectionHeading(el) {
+    const container = el.closest('section, nav, main, header');
+    if (!container) return null;
+
+    const ariaLabel = container.getAttribute('aria-label');
+    if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim().slice(0, 120);
+
+    const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    let candidate = null;
+    for (const h of headings) {
+      const rel = h.compareDocumentPosition(el);
+      const hPrecedesEl = !!(rel & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (hPrecedesEl) {
+        candidate = h;
+      }
+    }
+    if (!candidate) return null;
+    const text = collapseText(candidate.innerText);
+    return text ? text.slice(0, 120) : null;
+  }
+
+  const nodes = Array.from(document.querySelectorAll('a, button, input, select, textarea'));
+
+  return nodes.map((el) => {
+    const tag = el.tagName.toLowerCase();
+    const rect = el.getBoundingClientRect();
+    const visible = isVisible(el);
+    const viewportHit = inViewport(rect);
+
+    let hrefRaw = null;
+    let href = null;
+    let linkBehaviorHint = null;
+    if (tag === 'a') {
+      hrefRaw = el.getAttribute('href');
+      if (hrefRaw !== null) {
+        href = el.href || null;
+        if (hrefRaw === '#' || hrefRaw === '#none' || hrefRaw === 'javascript:void(0)') {
+          linkBehaviorHint = 'possible_toggle';
+        }
+      }
+    }
+
+    let inputType = null;
+    if (tag === 'input') {
+      const t = el.getAttribute('type');
+      inputType = (t ? t : 'text').toLowerCase();
+    }
+
+    // input/textarea의 값(value)은 절대 읽지 않는다. text는 a/button/select에만 채운다.
+    let text = '';
+    if (tag === 'a' || tag === 'button' || tag === 'select') {
+      text = collapseText(el.innerText);
+    }
+
+    const disabled = !!el.disabled || el.getAttribute('aria-disabled') === 'true';
+
+    return {
+      tag: tag,
+      explicit_role: el.getAttribute('role'),
+      aria_label: el.getAttribute('aria-label'),
+      href: href,
+      link_behavior_hint: linkBehaviorHint,
+      input_type: inputType,
+      placeholder: el.getAttribute('placeholder'),
+      autocomplete_raw: el.getAttribute('autocomplete'),
+      text: text,
+      disabled: disabled,
+      visible: visible,
+      in_viewport: viewportHit,
+      bounding_box: {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      },
+      section_heading: findSectionHeading(el),
+    };
+  });
+}
+"""
+
+
+# 본문 근거(content_blocks) 추출. elements 추출(_EXTRACTION_JS)과는 완전히
+# 별개의 JS 함수다 — 기존 로직을 건드리지 않기 위해 헬퍼 함수를 일부러
+# 다시 정의한다(isVisible/inViewport/collapseText가 작아서 중복 비용이 낮다).
+#
+# 루트 우선순위: main -> article -> [role="main"] -> body(위가 하나도 없을 때만).
+# 가장 먼저 매칭되는 단계만 쓰고, 그 단계에 여러 개가 있으면(예: article 여러 개)
+# 전부 별도 루트로 처리한다(root_index로 구분, heading 추적은 Python에서
+# root_index별로 독립적으로 한다).
+#
+# 중첩된 target 태그(예: <li>바깥 <p>안쪽</p></li>)는 ownText()가 하위의
+# target 태그로 내려가지 않고 멈춰서, 같은 문장이 두 블록에 중복 수집되지
+# 않게 한다 — 안쪽은 별도 블록으로 따로 수집된다.
+_CONTENT_EXTRACTION_JS = r"""
+() => {
+  function collapseText(s) {
+    return (s || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function isVisible(el) {
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none') return false;
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+    if (parseFloat(style.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    return true;
+  }
+
+  function inViewport(rect) {
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    return rect.right > 0 && rect.bottom > 0 &&
+           rect.left < window.innerWidth && rect.top < window.innerHeight;
+  }
+
+  const targetTags = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'dt', 'dd'];
+  const targetTagSet = new Set(targetTags);
+  const excludedAncestorSelector = 'nav, header, footer, aside, script, style, noscript';
+
+  function ownText(el) {
+    let result = '';
+    (function walk(node) {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          result += child.textContent;
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          const childTag = child.tagName.toLowerCase();
+          if (targetTagSet.has(childTag)) {
+            continue; // 중첩된 target 태그는 별도 블록으로 수집되므로 건너뛴다
+          }
+          walk(child);
+        }
+      }
+    })(el);
+    return result;
+  }
+
+  function findRoots() {
+    const trySelectors = ['main', 'article', '[role="main"]'];
+    for (const sel of trySelectors) {
+      const found = Array.from(document.querySelectorAll(sel));
+      if (found.length > 0) return found;
+    }
+    return [document.body];
+  }
+
+  const roots = findRoots();
+  const out = [];
+
+  roots.forEach((root, rootIndex) => {
+    const candidates = Array.from(root.querySelectorAll(targetTags.join(',')));
+    for (const el of candidates) {
+      if (el.closest(excludedAncestorSelector)) {
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      out.push({
+        root_index: rootIndex,
+        tag: el.tagName.toLowerCase(),
+        text: collapseText(ownText(el)),
+        visible: isVisible(el),
+        in_viewport: inViewport(rect),
+        bounding_box: {
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
+    }
+  });
+
+  return out;
+}
+"""
+
+
+def _observe_page(browser, url: str, headless: bool) -> dict:
+    context = browser.new_context(
+        viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT}
+    )
+    page = context.new_page()
+
+    try:
+        response = page.goto(
+            url, wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS
+        )
+    except PlaywrightTimeoutError as e:
+        raise ObserverError(
+            f"페이지 접속이 {NAVIGATION_TIMEOUT_MS // 1000}초 안에 끝나지 않았습니다"
+            f"(navigation timeout): {url}"
+        ) from e
+    except PlaywrightError as e:
+        raise ObserverError(f"페이지에 접속할 수 없습니다: {url}\n원본 오류: {e}") from e
+
+    if response is not None and response.status >= 400:
+        raise ObserverError(
+            f"페이지가 오류 상태를 반환했습니다: HTTP {response.status} {url}"
+        )
+
+    # load 상태까지 짧게 더 기다리되, 안 되더라도 치명적으로 보지 않는다.
+    # networkidle은 쓰지 않는다 — 계속 폴링하는 사이트에서는 끝나지 않을 수 있다.
+    try:
+        page.wait_for_load_state("load", timeout=NAVIGATION_TIMEOUT_MS)
+    except PlaywrightTimeoutError:
+        pass
+
+    # 짧고 제한된 렌더링 대기. 모든 동적 콘텐츠 로딩 완료를 보장하지 않는다.
+    page.wait_for_timeout(RENDER_SETTLE_MS)
+
+    raw_elements = page.evaluate(_EXTRACTION_JS)
+    raw_content_candidates = page.evaluate(_CONTENT_EXTRACTION_JS)
+    final_url = page.url
+    title = page.title()
+    screenshot_bytes = page.screenshot(full_page=False)
+
+    if not headless:
+        page.wait_for_timeout(HEADED_EXIT_WAIT_MS)
+
+    return {
+        "raw_elements": raw_elements,
+        "raw_content_candidates": raw_content_candidates,
+        "final_url": final_url,
+        "title": title,
+        "screenshot_bytes": screenshot_bytes,
+    }
+
+
+def _browser_launch_error_message(e: Exception) -> str:
+    return (
+        "Chromium 실행에 실패했습니다. 브라우저가 설치되지 않았을 수 있습니다.\n"
+        "다음 명령으로 설치하세요: python -m playwright install chromium\n"
+        f"원본 오류: {e}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 요소 가공: 역할 추정 / 제외 판정 / 중복 제거
+# ---------------------------------------------------------------------------
+
+
+def clean_text(raw: str) -> str:
+    return _WHITESPACE_RE.sub(" ", raw or "").strip()
+
+
+def estimate_role(tag: str, input_type, explicit_role) -> str:
+    """태그와 input type만으로 기본 role을 추정하는 짧은 함수.
+
+    명시된 ARIA role이 있으면 그것을 그대로 쓰고, 없으면 태그/타입 기반
+    기본값을 쓴다. 이 값은 추정이며 사이트가 명시한 사실이 아니다.
+    """
+    if explicit_role:
+        return explicit_role
+    if tag == "input":
+        return INPUT_TYPE_ROLE.get(input_type or "text", "textbox")
+    return DEFAULT_ROLE_BY_TAG.get(tag, tag)
+
+
+def is_sensitive_autocomplete(autocomplete_raw: str) -> bool:
+    """명세에 나열된 토큰만으로 민감한 autocomplete인지 검사하는 짧은 함수.
+
+    모든 민감 요소를 탐지한다고 보장하지 않으며, 추측 기반의 복잡한 분류는
+    하지 않는다 — section-*, shipping, billing 접두 토큰만 건너뛴다.
+    """
+    tokens = (autocomplete_raw or "").lower().split()
+    for t in tokens:
+        if t.startswith("section-"):
+            continue
+        if t in AUTOCOMPLETE_PREFIX_TO_IGNORE:
+            continue
+        if t in SENSITIVE_AUTOCOMPLETE_EXACT:
+            return True
+        if t.startswith("cc-"):
+            return True
+        if t.startswith("tel"):
+            return True
+        if t == "email":
+            return True
+        if t.startswith("address-line") or t.startswith("address-level"):
+            return True
+        if t.startswith("bday"):
+            return True
+    return False
+
+
+def determine_exclusion_reasons(raw: dict, clean_text_value: str) -> list:
+    """해당될 수 있는 모든 제외 사유를 모아서 반환한다(대표 사유 선택은 별도 함수)."""
+    reasons = []
+    tag = raw["tag"]
+    input_type = raw.get("input_type")
+
+    if tag == "input" and input_type == "password":
+        reasons.append("password_input")
+
+    pii_input_type = tag == "input" and input_type in ("email", "tel")
+    if pii_input_type or is_sensitive_autocomplete(raw.get("autocomplete_raw") or ""):
+        reasons.append("sensitive_autocomplete")
+
+    if tag == "input" and input_type == "hidden":
+        reasons.append("hidden_input")
+
+    if raw.get("disabled"):
+        reasons.append("disabled")
+
+    if not raw.get("visible"):
+        reasons.append("not_visible")
+
+    if not raw.get("in_viewport"):
+        reasons.append("outside_viewport")
+
+    name_fields = (
+        clean_text_value,
+        raw.get("aria_label"),
+        raw.get("placeholder"),
+        raw.get("href"),
+    )
+    if not any(name_fields):
+        reasons.append("empty_name")
+
+    return reasons
+
+
+def pick_representative_reason(reasons: list) -> str:
+    for r in EXCLUSION_PRIORITY:
+        if r in reasons:
+            return r
+    return reasons[0]
+
+
+def dedup_elements(candidates: list) -> list:
+    """(tag, text, href, aria_label, placeholder)가 모두 같으면 DOM 순서상
+    첫 번째만 남긴다. 서로 다른 위치의 동일 요소가 합쳐질 수 있다."""
+    seen = set()
+    result = []
+    for el in candidates:
+        key = (el["tag"], el["text"], el["href"], el["aria_label"], el["placeholder"])
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(el)
+    return result
+
+
+def process_raw_elements(raw_elements: list) -> tuple:
+    candidates = []
+    excluded = []
+
+    for raw in raw_elements:
+        clean = clean_text(raw.get("text") or "")
+        reasons = determine_exclusion_reasons(raw, clean)
+        if reasons:
+            excluded.append(
+                {"tag": raw["tag"], "excluded_reason": pick_representative_reason(reasons)}
+            )
+            continue
+
+        candidates.append(
+            {
+                "tag": raw["tag"],
+                "role": estimate_role(
+                    raw["tag"], raw.get("input_type"), raw.get("explicit_role")
+                ),
+                "text": clean,
+                "aria_label": raw.get("aria_label"),
+                "href": raw.get("href"),
+                "input_type": raw.get("input_type"),
+                "placeholder": raw.get("placeholder"),
+                "visible": raw["visible"],
+                "in_viewport": raw["in_viewport"],
+                "bounding_box": raw.get("bounding_box"),
+                "section_heading": raw.get("section_heading"),
+                "is_interactive": True,
+                "link_behavior_hint": raw.get("link_behavior_hint"),
+            }
+        )
+
+    deduped = dedup_elements(candidates)
+
+    elements = []
+    for i, el in enumerate(deduped, start=1):
+        elements.append({"element_id": f"E-{i:04d}", **el})
+
+    return elements, excluded
+
+
+# ---------------------------------------------------------------------------
+# 본문 근거(content_blocks) 가공
+#
+# elements와 완전히 다른 수집 범위다: 초기 viewport 상호작용 요소가 아니라
+# 렌더링된 문서 전체에서 검색용으로 쓸 본문 문장을 모은다(rendered_document_text).
+# ---------------------------------------------------------------------------
+
+
+def dedup_content_blocks(candidates: list) -> list:
+    """(tag, text, heading)이 모두 같으면 첫 번째만 남긴다."""
+    seen = set()
+    result = []
+    for b in candidates:
+        key = (b["tag"], b["text"], b["heading"])
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(b)
+    return result
+
+
+def process_raw_content_blocks(raw_candidates: list) -> list:
+    """root_index별로 독립적으로 '가장 최근에 본 heading'을 추적하면서
+    본문 블록을 만든다. heading 추적에는 실제로 결과에 남는(보이고, 텍스트가
+    있는) heading만 사용한다 — 숨겨진 heading이 다음 문단의 제목으로
+    잘못 붙는 일을 막기 위함이다.
+    """
+    candidates = []
+    last_heading_by_root: dict = {}
+
+    for raw in raw_candidates:
+        root_index = raw["root_index"]
+        text = clean_text(raw.get("text") or "")
+        visible = raw["visible"]
+        tag = raw["tag"]
+
+        heading = last_heading_by_root.get(root_index)
+
+        if visible and text and _HEADING_TAG_RE.match(tag):
+            last_heading_by_root[root_index] = text
+
+        if not visible or not text:
+            continue
+
+        candidates.append(
+            {
+                "tag": tag,
+                "text": text,
+                "heading": heading,
+                "visible": visible,
+                "in_viewport": raw["in_viewport"],
+                "bounding_box": raw.get("bounding_box"),
+            }
+        )
+
+    deduped = dedup_content_blocks(candidates)
+
+    blocks = []
+    for i, b in enumerate(deduped, start=1):
+        blocks.append({"content_id": f"C-{i:04d}", **b})
+
+    return blocks
+
+
+# ---------------------------------------------------------------------------
+# 저장
+# ---------------------------------------------------------------------------
+
+
+def make_run_id() -> str:
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f") + "Z"
+    suffix = uuid.uuid4().hex[:8]
+    return f"{ts}_{suffix}"
+
+
+def _write_json_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(path.name + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, path)
+
+
+def save_run_result(
+    project_root: Path, run_id: str, result: dict, screenshot_bytes: bytes
+) -> Path:
+    """스크린숏 -> 실행별 JSON -> 최신 JSON 순서로 저장한다.
+
+    이 순서가 중요하다: 앞의 두 단계가 성공한 뒤에만 최상위
+    data/evidence.json을 갱신해서, 실패했을 때 이전 성공 결과가
+    그대로 남아 있게 한다.
+    """
+    run_dir = project_root / "data" / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    screenshot_path = run_dir / "screenshot.png"
+    screenshot_path.write_bytes(screenshot_bytes)
+
+    run_json_path = run_dir / "evidence.json"
+    _write_json_atomic(run_json_path, result)
+
+    latest_path = project_root / "data" / "evidence.json"
+    _write_json_atomic(latest_path, result)
+
+    return run_dir
+
+
+# ---------------------------------------------------------------------------
+# 오케스트레이션
+# ---------------------------------------------------------------------------
+
+
+def run_observer(raw_url: str, headless: bool, project_root: Path) -> dict:
+    url = validate_url(raw_url)
+
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(headless=headless)
+        except Exception as e:
+            raise ObserverError(_browser_launch_error_message(e)) from e
+
+        try:
+            page_data = _observe_page(browser, url, headless)
+        finally:
+            # 관찰 도중 오류가 나도 브라우저는 항상 정리한다.
+            browser.close()
+
+    elements, excluded = process_raw_elements(page_data["raw_elements"])
+    content_blocks = process_raw_content_blocks(page_data["raw_content_candidates"])
+    run_id = make_run_id()
+
+    result = {
+        "run_id": run_id,
+        "page": {
+            "url": page_data["final_url"],
+            "title": page_data["title"],
+            "captured_at": datetime.now(timezone.utc).isoformat(),
+            "viewport": {"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
+            "observation_scope": "initial_viewport",
+            "content_scope": "rendered_document_text",
+            "screenshot_path": f"data/runs/{run_id}/screenshot.png",
+        },
+        "elements": elements,
+        "excluded_elements": excluded,
+        "content_blocks": content_blocks,
+    }
+
+    try:
+        run_dir = save_run_result(project_root, run_id, result, page_data["screenshot_bytes"])
+    except OSError as e:
+        raise ObserverError(
+            f"결과 저장에 실패했습니다(저장 권한/디스크 문제일 수 있음): {e}"
+        ) from e
+
+    return {
+        "run_id": run_id,
+        "run_dir": run_dir,
+        "element_count": len(elements),
+        "excluded_count": len(excluded),
+        "content_block_count": len(content_blocks),
+    }
+
+
+# ---------------------------------------------------------------------------
+# CLI 진입점
+# ---------------------------------------------------------------------------
+
+
+def main(argv=None) -> int:
+    # Windows 콘솔이 UTF-8이 아닌 코드페이지를 쓰면 한글 출력이 깨질 수 있어 방어적으로 맞춘다.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+    args = parse_args(argv)
+    project_root = Path(__file__).resolve().parents[1]
+
+    try:
+        outcome = run_observer(args.url, headless=args.headless, project_root=project_root)
+    except ObserverError as e:
+        print(f"[실패] {e}", file=sys.stderr)
+        print(
+            "이번 실행의 새 결과는 저장되지 않았으며 기존 evidence.json은 "
+            "이전 성공 결과입니다.",
+            file=sys.stderr,
+        )
+        return 1
+    except Exception as e:  # noqa: BLE001 - 예상 못한 오류도 실패로 보고하고 종료한다
+        print(f"[실패] 예상하지 못한 오류: {e}", file=sys.stderr)
+        print(
+            "이번 실행의 새 결과는 저장되지 않았으며 기존 evidence.json은 "
+            "이전 성공 결과입니다.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print("[성공] 관찰 완료")
+    print(f"  run_id: {outcome['run_id']}")
+    print(f"  요소 수: {outcome['element_count']}개 (제외 {outcome['excluded_count']}개)")
+    print(f"  본문 블록 수: {outcome['content_block_count']}개")
+    print(f"  실행별 저장 위치: {outcome['run_dir']}")
+    print(f"  최신 결과: {project_root / 'data' / 'evidence.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Observer Test Fixture</title>
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  .offscreen { position: absolute; top: 5000px; left: 0; }
+  .force-hidden { display: none; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>테스트 헤더 영역</h1>
+    <a id="link-relative" href="/relative/path">상대 링크</a>
+    <a id="link-absolute" href="https://example.com/absolute">절대 링크</a>
+    <a id="link-toggle" href="#">토글 링크</a>
+  </header>
+
+  <nav id="page-nav">
+    <h2>내비게이션 제목(제외돼야 함)</h2>
+    <p>내비게이션 문단(제외돼야 함)</p>
+  </nav>
+
+  <main>
+    <section>
+      <h2>입력 섹션</h2>
+
+      <input id="input-normal" type="text" placeholder="이름을 입력하세요" value="이미 입력된 이름">
+      <textarea id="textarea-normal" placeholder="메시지를 입력하세요"></textarea>
+      <select id="select-normal">
+        <option>옵션 1</option>
+        <option>옵션 2</option>
+      </select>
+      <button id="button-normal">제출</button>
+
+      <input id="dup-a" type="text" aria-label="중복 대상" placeholder="같음">
+      <input id="dup-b" type="text" aria-label="중복 대상" placeholder="같음">
+
+      <input id="input-password" type="password" aria-label="비밀번호" value="hunter2">
+      <input id="input-pii" type="text" autocomplete="section-test shipping email" aria-label="배송 이메일">
+      <input id="input-hidden-type" type="hidden" value="secret-token">
+
+      <button id="button-disabled" disabled>비활성 버튼</button>
+      <button id="button-empty"></button>
+
+      <input id="input-css-hidden" type="text" class="force-hidden" aria-label="숨김 입력">
+      <a id="link-offscreen" class="offscreen" href="/far">화면 밖 링크</a>
+    </section>
+
+    <section>
+      <h1 id="content-h1">본문 영역 제목</h1>
+      <p id="content-p-1">이것은 본문 섹션의 첫 번째 문단입니다.</p>
+      <p id="content-p-dup-a">중복 테스트 문단입니다.</p>
+      <p id="content-p-dup-b">중복 테스트 문단입니다.</p>
+
+      <h3>하위 제목</h3>
+      <ul>
+        <li id="li-normal">일반 목록 항목입니다.</li>
+        <li id="li-nested">바깥 목록 텍스트 <p id="p-nested-in-li">안쪽 문단 텍스트입니다.</p></li>
+      </ul>
+
+      <dl>
+        <dt id="dt-term">용어</dt>
+        <dd id="dd-def">용어에 대한 설명입니다.</dd>
+      </dl>
+
+      <p id="content-p-hidden" class="force-hidden">숨겨진 문단이라 제외돼야 합니다.</p>
+      <p id="content-p-offscreen" class="offscreen">화면 밖 문단이지만 저장돼야 합니다.</p>
+
+      <footer id="nested-footer-in-main">
+        <p id="nested-footer-p">본문 안에 중첩된 footer 문단(제외돼야 함)</p>
+      </footer>
+    </section>
+  </main>
+
+  <footer id="page-footer">
+    <p>푸터 문단(제외돼야 함)</p>
+  </footer>
+</body>
+</html>

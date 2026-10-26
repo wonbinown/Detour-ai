@@ -1,0 +1,69 @@
+{
+  "run_id": "TESTRUN-0001",
+  "page": {
+    "url": "https://example.org/learn",
+    "title": "Learn Example",
+    "captured_at": "2026-09-21T00:00:00+00:00",
+    "viewport": {"width": 1280, "height": 800},
+    "observation_scope": "initial_viewport",
+    "content_scope": "rendered_document_text",
+    "screenshot_path": "data/runs/TESTRUN-0001/screenshot.png"
+  },
+  "elements": [
+    {
+      "element_id": "E-0001",
+      "tag": "a",
+      "role": "link",
+      "text": "Tutorials",
+      "aria_label": null,
+      "href": "https://example.org/tutorials",
+      "input_type": null,
+      "placeholder": null,
+      "visible": true,
+      "in_viewport": true,
+      "bounding_box": {"x": 10, "y": 20, "width": 80, "height": 20},
+      "section_heading": null,
+      "is_interactive": true,
+      "link_behavior_hint": null
+    },
+    {
+      "element_id": "E-0002",
+      "tag": "a",
+      "role": "link",
+      "text": "Books",
+      "aria_label": null,
+      "href": "https://example.org/books",
+      "input_type": null,
+      "placeholder": null,
+      "visible": true,
+      "in_viewport": true,
+      "bounding_box": {"x": 100, "y": 20, "width": 80, "height": 20},
+      "section_heading": null,
+      "is_interactive": true,
+      "link_behavior_hint": null
+    }
+  ],
+  "excluded_elements": [
+    {"tag": "input", "excluded_reason": "password_input"}
+  ],
+  "content_blocks": [
+    {
+      "content_id": "C-0001",
+      "tag": "h1",
+      "text": "Learn to code",
+      "heading": null,
+      "visible": true,
+      "in_viewport": true,
+      "bounding_box": {"x": 10, "y": 60, "width": 300, "height": 40}
+    },
+    {
+      "content_id": "C-0002",
+      "tag": "p",
+      "text": "Explore tutorials, books, and interactive courses to get started.",
+      "heading": "Learn to code",
+      "visible": true,
+      "in_viewport": true,
+      "bounding_box": {"x": 10, "y": 110, "width": 400, "height": 24}
+    }
+  ]
+}

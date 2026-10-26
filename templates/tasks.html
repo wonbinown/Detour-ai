@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Task 선택 — {{ site_label }}{% endblock %}
+{% block content %}
+<h1>{{ site_label }}에서 발견한 주요 Task</h1>
+
+{% if tasks %}
+<form
+  method="post"
+  action="{{ url_for('run_task') }}"
+  id="run-task-form"
+  onsubmit="return showProcessing(this, 'processing-panel', ['선택한 Task의 경로를 실행하는 중입니다...', 'UX Friction을 측정하는 중입니다...']);"
+>
+  <input type="hidden" name="run_id" value="{{ run_id }}">
+  <fieldset class="task-list">
+    <legend>대표 Task 후보 중 하나를 선택하세요</legend>
+    {% for t in tasks %}
+    <label class="task-option">
+      <input type="radio" name="task_id" value="{{ t.task_id }}" {% if loop.first %}checked{% endif %} required>
+      <span>{{ t.task }}</span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  <button type="submit">Analyze Selected Task</button>
+</form>
+
+<div id="processing-panel" class="processing hidden" aria-live="polite"></div>
+{% else %}
+<p class="empty-state">이 페이지에서 뚜렷한 대표 Task를 찾지 못했습니다.</p>
+<a class="button-link" href="{{ url_for('index') }}">다시 시도</a>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+# secrets
+.env
+# local environments / caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# runtime outputs (실행 산출물: 원본 Evidence는 data/ 아래 로컬에 보존, 버전관리 대상 아님)
+data/runs/
+data/task_candidates/
+data/path_runs/
+data/friction_analysis/
+data/judgements/
+data/evidence.json
+data/*.zip
+# frontend
+frontend_preview/node_modules/
+frontend_preview/dist/

@@ -1,0 +1,7 @@
+playwright>=1.40
+
+flask>=3.0
+
+openai>=3.0
+
+python-dotenv>=1.0

@@ -1,0 +1,622 @@
+{
+  "input_file": "knowledge_rag/results/retrieval_baseline_results.json",
+  "note": "이 파일은 retrieval_baseline_results.json을 입력으로만 쓰고, retrieval_baseline.py/corpus/Query/expected relevance를 재계산하거나 수정하지 않았다.",
+  "summary": {
+    "query_count": 10,
+    "existing_baseline_metrics_preserved": {
+      "mean_recall_at_5": 0.559978354978355,
+      "mean_recall_at_10": 0.7850649350649351
+    },
+    "mean_relevant_retrieved_at_5": 3.9,
+    "mean_precision_at_5": 0.78,
+    "mean_hit_at_5": 1.0,
+    "mean_max_achievable_recall_at_5": 0.6609307359307359,
+    "mean_normalized_recall_at_5": 0.835,
+    "mean_relevant_retrieved_at_10": 6.0,
+    "mean_precision_at_10": 0.5999999999999999,
+    "mean_hit_at_10": 1.0,
+    "mean_max_achievable_recall_at_10": 0.9123376623376622,
+    "mean_normalized_recall_at_10": 0.85,
+    "mean_mrr_at_10": 0.9
+  },
+  "per_query": [
+    {
+      "query_id": "Q01",
+      "retrieval_query": "문의 링크 주행동 강조 주변 선택지 경쟁 / primary action prominence competing interactive elements",
+      "relevant_chunk_ids": [
+        "S07-C-4.3.4-001",
+        "S07-C-4.3.4-002",
+        "S07-C-4.3.4-003",
+        "S12-C-default-buttons-001",
+        "S12-C-secondary-buttons-001",
+        "S19-C-usability-002",
+        "S19-C-usability-003"
+      ],
+      "relevant_chunk_count": 7,
+      "recall_at_5": 0.5714285714285714,
+      "recall_at_10": 1.0,
+      "relevant_retrieved_at_5": 4,
+      "precision_at_5": 0.8,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.7142857142857143,
+      "normalized_recall_at_5": 0.8,
+      "relevant_retrieved_at_10": 7,
+      "precision_at_10": 0.7,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 1.0,
+      "normalized_recall_at_10": 1.0,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q02",
+      "retrieval_query": "동일한 더보기 링크 목적 문맥 / repeated generic link text purpose programmatically determined context",
+      "relevant_chunk_ids": [
+        "S01-C-sc-2.4.4-001",
+        "S02-C-sc-2.4.4-001",
+        "S02-C-sc-2.4.4-002",
+        "S02-C-sc-2.4.4-003",
+        "S02-C-sc-2.4.4-004",
+        "S02-C-sc-2.4.4-005"
+      ],
+      "relevant_chunk_count": 6,
+      "recall_at_5": 0.8333333333333334,
+      "recall_at_10": 1.0,
+      "relevant_retrieved_at_5": 5,
+      "precision_at_5": 1.0,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.8333333333333334,
+      "normalized_recall_at_5": 1.0,
+      "relevant_retrieved_at_10": 6,
+      "precision_at_10": 0.6,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 1.0,
+      "normalized_recall_at_10": 1.0,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q03",
+      "retrieval_query": "경쟁하는 주요 버튼 주행동 보조행동 위계 / multiple primary buttons action hierarchy competing choices",
+      "relevant_chunk_ids": [
+        "S12-C-default-buttons-001",
+        "S12-C-secondary-buttons-001",
+        "S19-C-usability-002",
+        "S19-C-usability-003"
+      ],
+      "relevant_chunk_count": 4,
+      "recall_at_5": 0.75,
+      "recall_at_10": 1.0,
+      "relevant_retrieved_at_5": 3,
+      "precision_at_5": 0.6,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 1.0,
+      "normalized_recall_at_5": 0.75,
+      "relevant_retrieved_at_10": 4,
+      "precision_at_10": 0.4,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 1.0,
+      "normalized_recall_at_10": 1.0,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q04",
+      "retrieval_query": "중요 기능 초기 화면 아래 발견 / important task below viewport key content placement discoverability",
+      "relevant_chunk_ids": [
+        "S07-C-4.3.1-001",
+        "S07-C-4.3.1-002",
+        "S07-C-4.3.4-001",
+        "S07-C-4.3.4-002",
+        "S07-C-4.3.4-003"
+      ],
+      "relevant_chunk_count": 5,
+      "recall_at_5": 0.8,
+      "recall_at_10": 1.0,
+      "relevant_retrieved_at_5": 4,
+      "precision_at_5": 0.8,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 1.0,
+      "normalized_recall_at_5": 0.8,
+      "relevant_retrieved_at_10": 5,
+      "precision_at_10": 0.5,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 1.0,
+      "normalized_recall_at_10": 1.0,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q05",
+      "retrieval_query": "작은 포인터 타깃 인접 간격 예외 / pointer target size minimum spacing inline exception",
+      "relevant_chunk_ids": [
+        "S01-C-sc-2.5.8-001",
+        "S01-C-sc-2.5.8-002",
+        "S02-C-sc-2.5.8-001",
+        "S02-C-sc-2.5.8-002",
+        "S02-C-sc-2.5.8-003",
+        "S02-C-sc-2.5.8-004",
+        "S02-C-sc-2.5.8-005",
+        "S02-C-sc-2.5.8-006",
+        "S02-C-sc-2.5.8-007",
+        "S02-C-sc-2.5.8-008",
+        "S02-C-sc-2.5.8-009",
+        "S02-C-sc-2.5.8-010",
+        "S02-C-sc-2.5.8-011",
+        "S02-C-sc-2.5.8-012"
+      ],
+      "relevant_chunk_count": 14,
+      "recall_at_5": 0.35714285714285715,
+      "recall_at_10": 0.7142857142857143,
+      "relevant_retrieved_at_5": 5,
+      "precision_at_5": 1.0,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.35714285714285715,
+      "normalized_recall_at_5": 1.0,
+      "relevant_retrieved_at_10": 10,
+      "precision_at_10": 1.0,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 0.7142857142857143,
+      "normalized_recall_at_10": 1.0,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q06",
+      "retrieval_query": "활성 버튼 레이블 텍스트 배경 대비 / text contrast minimum normal text active button",
+      "relevant_chunk_ids": [
+        "S01-C-sc-1.4.3-001",
+        "S02-C-sc-1.4.3-001",
+        "S02-C-sc-1.4.3-002",
+        "S02-C-sc-1.4.3-003",
+        "S02-C-sc-1.4.3-004",
+        "S02-C-sc-1.4.3-005",
+        "S02-C-sc-1.4.3-006",
+        "S02-C-sc-1.4.3-007",
+        "S02-C-sc-1.4.3-008",
+        "S02-C-sc-1.4.3-009",
+        "S02-C-sc-1.4.3-010",
+        "S02-C-sc-1.4.3-011"
+      ],
+      "relevant_chunk_count": 12,
+      "recall_at_5": 0.08333333333333333,
+      "recall_at_10": 0.25,
+      "relevant_retrieved_at_5": 1,
+      "precision_at_5": 0.2,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.4166666666666667,
+      "normalized_recall_at_5": 0.2,
+      "relevant_retrieved_at_10": 3,
+      "precision_at_10": 0.3,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 0.8333333333333334,
+      "normalized_recall_at_10": 0.3,
+      "mrr_at_10": 0.5,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 2에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q07",
+      "retrieval_query": "키보드 초점 보이지 않음 / keyboard focus visible button focus indicator",
+      "relevant_chunk_ids": [
+        "S01-C-sc-2.4.7-001",
+        "S02-C-sc-2.4.7-001",
+        "S02-C-sc-2.4.7-002"
+      ],
+      "relevant_chunk_count": 3,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "relevant_retrieved_at_5": 3,
+      "precision_at_5": 0.6,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 1.0,
+      "normalized_recall_at_5": 1.0,
+      "relevant_retrieved_at_10": 3,
+      "precision_at_10": 0.3,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 1.0,
+      "normalized_recall_at_10": 1.0,
+      "mrr_at_10": 0.5,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 2에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q08",
+      "retrieval_query": "폼 오류 위치 수정 안내 요약 필드 연결 / error identification suggestion summary link invalid field recovery",
+      "relevant_chunk_ids": [
+        "S01-C-sc-3.3.1-001",
+        "S01-C-sc-3.3.3-001",
+        "S02-C-sc-3.3.1-001",
+        "S02-C-sc-3.3.1-002",
+        "S02-C-sc-3.3.1-003",
+        "S02-C-sc-3.3.1-004",
+        "S02-C-sc-3.3.1-005",
+        "S02-C-sc-3.3.3-001",
+        "S02-C-sc-3.3.3-002",
+        "S13-C-how-it-works-001",
+        "S13-C-linking-from-the-error-summary-to-each-answer-001",
+        "S13-C-when-to-use-this-component-001"
+      ],
+      "relevant_chunk_count": 12,
+      "recall_at_5": 0.3333333333333333,
+      "recall_at_10": 0.75,
+      "relevant_retrieved_at_5": 4,
+      "precision_at_5": 0.8,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.4166666666666667,
+      "normalized_recall_at_5": 0.8,
+      "relevant_retrieved_at_10": 9,
+      "precision_at_10": 0.9,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 0.8333333333333334,
+      "normalized_recall_at_10": 0.9,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q09",
+      "retrieval_query": "처리중 완료 피드백 반복 클릭 / action feedback waiting progress status repeated activation",
+      "relevant_chunk_ids": [
+        "S01-C-sc-4.1.3-001",
+        "S02-C-sc-4.1.3-001",
+        "S02-C-sc-4.1.3-002",
+        "S02-C-sc-4.1.3-003",
+        "S02-C-sc-4.1.3-004",
+        "S02-C-sc-4.1.3-005",
+        "S02-C-sc-4.1.3-006",
+        "S02-C-sc-4.1.3-007",
+        "S02-C-sc-4.1.3-008",
+        "S02-C-sc-4.1.3-009",
+        "S12-C-stop-users-from-accidentally-sending-information-more-than-once-001",
+        "S19-C-usability-007"
+      ],
+      "relevant_chunk_count": 12,
+      "recall_at_5": 0.4166666666666667,
+      "recall_at_10": 0.5,
+      "relevant_retrieved_at_5": 5,
+      "precision_at_5": 1.0,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.4166666666666667,
+      "normalized_recall_at_5": 1.0,
+      "relevant_retrieved_at_10": 6,
+      "precision_at_10": 0.6,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 0.8333333333333334,
+      "normalized_recall_at_10": 0.6,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    },
+    {
+      "query_id": "Q10",
+      "retrieval_query": "불필요 단계 하위 메뉴 재방문 뒤로가기 / repeated navigation backtracking site hierarchy short critical paths",
+      "relevant_chunk_ids": [
+        "S07-C-4.3.2-001",
+        "S07-C-4.3.2-002",
+        "S07-C-4.3.2-003",
+        "S07-C-4.3.2-004",
+        "S07-C-4.5.2-001",
+        "S07-C-4.5.2-002",
+        "S07-C-4.5.2-003",
+        "S07-C-4.5.2-004",
+        "S07-C-4.6.2-001",
+        "S07-C-4.6.2-002",
+        "S07-C-4.6.2-003"
+      ],
+      "relevant_chunk_count": 11,
+      "recall_at_5": 0.45454545454545453,
+      "recall_at_10": 0.6363636363636364,
+      "relevant_retrieved_at_5": 5,
+      "precision_at_5": 1.0,
+      "hit_at_5": 1,
+      "max_achievable_recall_at_5": 0.45454545454545453,
+      "normalized_recall_at_5": 1.0,
+      "relevant_retrieved_at_10": 7,
+      "precision_at_10": 0.7,
+      "hit_at_10": 1,
+      "max_achievable_recall_at_10": 0.9090909090909091,
+      "normalized_recall_at_10": 0.7,
+      "mrr_at_10": 1.0,
+      "mrr_at_10_note": "top-10 기준, 첫 relevant가 rank 1에 있음(진짜 MRR과 동일)"
+    }
+  ],
+  "not_retrieval_failures_low_recall_full_precision": [
+    {
+      "query_id": "Q05",
+      "recall_at_5": 0.35714285714285715,
+      "precision_at_5": 1.0,
+      "normalized_recall_at_5": 1.0,
+      "relevant_chunk_count": 14,
+      "interpretation": "Top-5가 전부 relevant(precision_at_5=1.0)인데 relevant 총개수가 K=5보다 훨씬 많아 일반 Recall@5가 낮게 보인다. normalized_recall_at_5가 1.0이면 이는 retrieval 실패가 아니라 K 대비 relevant 개수가 많아 생기는 구조적 한계다."
+    },
+    {
+      "query_id": "Q09",
+      "recall_at_5": 0.4166666666666667,
+      "precision_at_5": 1.0,
+      "normalized_recall_at_5": 1.0,
+      "relevant_chunk_count": 12,
+      "interpretation": "Top-5가 전부 relevant(precision_at_5=1.0)인데 relevant 총개수가 K=5보다 훨씬 많아 일반 Recall@5가 낮게 보인다. normalized_recall_at_5가 1.0이면 이는 retrieval 실패가 아니라 K 대비 relevant 개수가 많아 생기는 구조적 한계다."
+    },
+    {
+      "query_id": "Q10",
+      "recall_at_5": 0.45454545454545453,
+      "precision_at_5": 1.0,
+      "normalized_recall_at_5": 1.0,
+      "relevant_chunk_count": 11,
+      "interpretation": "Top-5가 전부 relevant(precision_at_5=1.0)인데 relevant 총개수가 K=5보다 훨씬 많아 일반 Recall@5가 낮게 보인다. normalized_recall_at_5가 1.0이면 이는 retrieval 실패가 아니라 K 대비 relevant 개수가 많아 생기는 구조적 한계다."
+    }
+  ],
+  "q06_failure_analysis": {
+    "query_id": "Q06",
+    "retrieval_query": "활성 버튼 레이블 텍스트 배경 대비 / text contrast minimum normal text active button",
+    "relevant_chunk_count": 12,
+    "recall_at_5": 0.08333333333333333,
+    "recall_at_10": 0.25,
+    "expected_relevant": [
+      {
+        "chunk_id": "S01-C-sc-1.4.3-001",
+        "found_in_corpus": true,
+        "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+        "source_id": "S01",
+        "parent_id": "S01-P-sc-1.4.3",
+        "parent_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+        "in_top_10": true
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-001",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-002",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-003",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-004",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-005",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-006",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-007",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": true
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-008",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-009",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-010",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": false
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-011",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "in_top_10": true
+      }
+    ],
+    "actual_top_10": [
+      {
+        "rank": 1,
+        "chunk_id": "S19-C-accessibility-002",
+        "section_title": "버튼의 기능을 설명할 수 있는 텍스트 레이블이 있는 아이콘 버튼에 대체 텍스트를 제공하지 않는다.",
+        "source_id": "S19",
+        "is_relevant": false
+      },
+      {
+        "rank": 2,
+        "chunk_id": "S02-C-sc-1.4.3-007",
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "is_relevant": true
+      },
+      {
+        "rank": 3,
+        "chunk_id": "S19-C-usability-005",
+        "section_title": "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다.",
+        "source_id": "S19",
+        "is_relevant": false
+      },
+      {
+        "rank": 4,
+        "chunk_id": "S19-C-usability-002",
+        "section_title": "버튼과 관련된 사용자 과업, 플로우의 중요도에 따라 버튼 간 위계를 명확하게 구분한다.",
+        "source_id": "S19",
+        "is_relevant": false
+      },
+      {
+        "rank": 5,
+        "chunk_id": "S19-C-usability-006",
+        "section_title": "아이콘은 중요한 작업에 그리고 반드시 필요한 경우에 사용한다.",
+        "source_id": "S19",
+        "is_relevant": false
+      },
+      {
+        "rank": 6,
+        "chunk_id": "S01-C-sc-1.4.3-001",
+        "section_title": "Success Criterion 1.4.3 Contrast (Minimum)",
+        "source_id": "S01",
+        "is_relevant": true
+      },
+      {
+        "rank": 7,
+        "chunk_id": "S02-C-sc-1.4.3-011",
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "is_relevant": true
+      },
+      {
+        "rank": 8,
+        "chunk_id": "S19-C-usability-004",
+        "section_title": "버튼 그룹을 수직으로 배열할 때 최상위 수준의 강조 버튼을 첫 번째로 배치한다.",
+        "source_id": "S19",
+        "is_relevant": false
+      },
+      {
+        "rank": 9,
+        "chunk_id": "S02-C-sc-1.4.11-011",
+        "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+        "source_id": "S02",
+        "is_relevant": false
+      },
+      {
+        "rank": 10,
+        "chunk_id": "S02-C-sc-1.4.11-022",
+        "section_title": "Understanding SC 1.4.11 Non-text Contrast (Level AA)",
+        "source_id": "S02",
+        "is_relevant": false
+      }
+    ],
+    "missing_expected": [
+      {
+        "chunk_id": "S02-C-sc-1.4.3-001",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-002",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-003",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-004",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-005",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-006",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-008",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-009",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      },
+      {
+        "chunk_id": "S02-C-sc-1.4.3-010",
+        "found_in_corpus": true,
+        "section_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)",
+        "source_id": "S02",
+        "parent_id": "S02-P-sc-1.4.3",
+        "parent_title": "Understanding SC 1.4.3 Contrast (Minimum) (Level AA)"
+      }
+    ],
+    "identified_failure_causes": [
+      "korean_english_mismatch",
+      "ranking_issue"
+    ],
+    "evidence": {
+      "korean_english_mismatch": "expected relevant chunk 12개 중 11개가 S02(영어 전용 W3C 'Understanding' 문서), 1개가 S01(영어 전용 WCAG 원문)이다. retrieval_query의 핵심 개념어인 '대비'(한글)는 영어 원문 raw_text에 그대로 나타나지 않고, 병기된 영어 구절('contrast', 'minimum')과 derived_tags/topics로만 연결될 수 있다.",
+      "ranking_issue": "relevant chunk가 top-10 안에 3개 있지만 최상위 순위는 2위다. 그보다 높은 순위는 ['S19'] source의 non-relevant chunk가 차지하고 있다 — BM25가 relevant 문서의 희소 매칭 토큰보다 non-relevant 문서의 고빈도 공유 토큰(예: 질의에 포함된 '버튼')에 더 높은 점수를 준 것으로 보인다."
+    },
+    "causes_considered_but_not_evidenced": {
+      "lexical_mismatch": "질의에 실제로 등장하는 표면 토큰(버튼/텍스트/레이블 등)이 관련 없는 문서에도 그대로 있어 오히려 과매칭을 일으켰다 — 이는 korean_english_mismatch/ranking_issue로 이미 설명되므로 별도 원인으로 추가 분류하지 않았다.",
+      "terminology_mismatch": "질의 용어와 relevant 문서 용어가 서로 다른 한국어 동의어/이형태를 쓰는 사례는 확인되지 않았다(비교 대상 relevant 문서가 애초에 한국어가 아닌 영어 원문이라, 이 범주가 적용되는 근거를 찾지 못했다).",
+      "metadata_tag_mismatch": "S01/S02의 1.4.3 관련 chunk에는 derived_tags/topics에 'text_contrast'가 실제로 포함돼 있어(색인에도 반영됨), 태그 자체가 없거나 잘못된 것은 아니다. top-10에 일부 relevant chunk(3개)가 포함된 것도 이 태그 덕분일 가능성이 있다 — 따라서 metadata/tag mismatch로 분류할 근거가 없다."
+    }
+  }
+}

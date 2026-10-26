@@ -1,0 +1,819 @@
+"""Path Executor v0.1: 선택된 Task Candidate 하나를 목표로 실제 브라우저를 한
+Step씩 조작하며 이동하고, 그 과정을 재현 가능한 로그로 저장한다.
+
+흐름: Task Candidate 로드 -> 브라우저 실행 -> (현재 페이지 관찰 -> Gemini에게
+다음 행동 요청 -> click 수행) 반복 -> 목표 달성 여부 판단 -> Path 저장.
+
+observer.py, task_discovery.py, task_discovery_open.py는 이 모듈에서 import하지
+않는다(evidence.json 스키마도 읽지 않는다 — task_candidates JSON만 읽는다).
+Observer의 E-xxxx element_id는 evidence.json(정적 관찰 시점)의 ID이지 지금 이
+브라우저 세션의 live DOM 핸들이 아니므로, 여기서는 매 Step마다 현재 live DOM을
+다시 관찰해서 이 Step에서만 유효한 element_id를 새로 부여한다(임시
+data-* 속성으로 실제 DOM 노드와 1:1로 연결 — 서버 데이터나 HTML 원본은
+바꾸지 않고, 이 Playwright 페이지 세션 안에서만 존재한다).
+
+Human Reference는 이 모듈의 어떤 함수에서도 읽지 않는다.
+
+v0.1.1 추가(기존 필드는 그대로 두고 additive로만 확장):
+- SYSTEM_PROMPT가 "클릭 후보를 고르기 전에 지금 화면이 이미 목표 달성 상태인지
+  먼저 판단하라"는 순서를 명시한다(별도 API 호출을 추가하지 않고 기존 단일
+  structured decision 안에서 처리한다).
+- click 전후 실제 브라우저 상태(URL/Title/클릭 가능 요소 fingerprint)를 비교해
+  "Gemini가 click을 선택했다"는 사실과 "실제로 뭔가 바뀌었다"는 사실을 분리하고,
+  그 결과(action_effect 등)를 다음 Step의 프롬프트에 그대로 넘긴다.
+- 각 Step의 관찰/LLM 호출/클릭/정착 대기/스크린숏/결과확인 소요 시간을
+  perf_counter()로 측정해 path_result.json에 남긴다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
+
+from .llm_client import DEFAULT_MODEL, LLMClientError, call_llm_structured_json
+from .path_executor_prompts import SYSTEM_PROMPT, build_step_user_prompt
+
+# ---------------------------------------------------------------------------
+# 상수
+# ---------------------------------------------------------------------------
+
+VIEWPORT_WIDTH = 1280
+VIEWPORT_HEIGHT = 800
+
+NAVIGATION_TIMEOUT_MS = 30_000
+RENDER_SETTLE_MS = 1_000
+CLICK_TIMEOUT_MS = 10_000
+
+MAX_STEPS = 8
+MAX_DECISION_RETRIES = 2
+RETRY_BACKOFF_SECONDS = 2
+
+VALID_ACTIONS = ("click", "finish_success", "finish_failure")
+
+# 실제 DOM 요소와 이번 Step의 element_id를 1:1로 연결하기 위한 임시 속성 이름.
+# 매 Step 관찰 시작 시 이전 값은 지우고 새로 부여한다 — 서버로 전송되지 않고
+# 이 브라우저 세션의 메모리상 DOM에만 존재한다.
+PE_ID_ATTR = "data-pe-step-id"
+
+STEP_DECISION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string", "enum": list(VALID_ACTIONS)},
+        "element_id": {"type": ["string", "null"]},
+        "reason": {"type": "string"},
+    },
+    "required": ["action", "element_id", "reason"],
+}
+
+
+class PathExecutorError(Exception):
+    """사용자에게 그대로 보여줄, 예상된 실행 실패."""
+
+
+# ---------------------------------------------------------------------------
+# Task Candidate 로드
+# ---------------------------------------------------------------------------
+
+
+def load_task_candidate(project_root: Path, run_id: str, method: str, task_id: str) -> dict:
+    """data/task_candidates/<run_id>/{constrained,open}_v0.1.json에서 task_id
+    하나를 찾아 Path Executor가 필요로 하는 최소 정보만 반환한다."""
+    if method not in ("constrained", "open"):
+        raise PathExecutorError(
+            f"지원하지 않는 method입니다: {method!r} (constrained 또는 open만 허용)"
+        )
+
+    filename = "constrained_v0.1.json" if method == "constrained" else "open_v0.1.json"
+    path = project_root / "data" / "task_candidates" / run_id / filename
+    if not path.exists():
+        raise PathExecutorError(f"Task Candidate 파일을 찾을 수 없습니다: {path}")
+
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    candidates = data.get("task_candidates", [])
+    match = next((c for c in candidates if c.get("task_id") == task_id), None)
+    if match is None:
+        available = [c.get("task_id") for c in candidates]
+        raise PathExecutorError(
+            f"task_id {task_id!r}를 {path}에서 찾을 수 없습니다. "
+            f"이 파일에 존재하는 task_id: {available}"
+        )
+
+    start_url = data.get("page", {}).get("url")
+    if not start_url:
+        raise PathExecutorError(f"{path}에 page.url이 없습니다.")
+
+    return {
+        "task_method": method,
+        "task_id": task_id,
+        "task": match["task"],
+        "start_url": start_url,
+        "source_observation_run_id": data.get("run_id", run_id),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Step 단위 live DOM 관찰 (+ 임시 element_id 부여)
+# ---------------------------------------------------------------------------
+
+_STEP_OBSERVE_JS = r"""
+() => {
+  const ATTR = "__PE_ID_ATTR__";
+
+  function collapseText(s) {
+    return (s || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function isVisible(el) {
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none') return false;
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+    if (parseFloat(style.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    return true;
+  }
+
+  function inViewport(rect) {
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    return rect.right > 0 && rect.bottom > 0 &&
+           rect.left < window.innerWidth && rect.top < window.innerHeight;
+  }
+
+  function estimateRole(tag, inputType, explicitRole) {
+    if (explicitRole) return explicitRole;
+    if (tag === 'a') return 'link';
+    if (tag === 'button') return 'button';
+    if (tag === 'select') return 'combobox';
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'input') {
+      const map = {
+        button: 'button', submit: 'button', reset: 'button', image: 'button',
+        checkbox: 'checkbox', radio: 'radio', range: 'slider',
+        search: 'searchbox', number: 'spinbutton',
+      };
+      return map[inputType || 'text'] || 'textbox';
+    }
+    return tag;
+  }
+
+  // 이전 Step에서 남아있을 수 있는 임시 속성을 지운다(같은 페이지를 다시
+  // 관찰할 때 element_id가 이전 Step과 겹치지 않게 하기 위함).
+  document.querySelectorAll('[' + ATTR + ']').forEach((el) => el.removeAttribute(ATTR));
+
+  const nodes = Array.from(document.querySelectorAll('a, button, input, select, textarea'));
+  const elements = [];
+  let counter = 0;
+
+  for (const el of nodes) {
+    const tag = el.tagName.toLowerCase();
+    const inputType = tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase() : null;
+
+    // v0.1 안전 범위: 로그인/개인정보 입력으로 이어질 수 있는 입력 요소는
+    // 애초에 관찰 대상(클릭 후보)에서 제외한다.
+    if (tag === 'input' && ['password', 'hidden', 'email', 'tel'].includes(inputType)) {
+      continue;
+    }
+
+    const disabled = !!el.disabled || el.getAttribute('aria-disabled') === 'true';
+    if (disabled) continue;
+    if (!isVisible(el)) continue;
+
+    let text = '';
+    if (tag === 'a' || tag === 'button' || tag === 'select') {
+      text = collapseText(el.innerText);
+    }
+    const ariaLabel = el.getAttribute('aria-label');
+
+    if ((tag === 'a' || tag === 'button') && !text && !ariaLabel) {
+      continue; // 이름 없는 링크/버튼은 Gemini가 판단할 근거가 없다
+    }
+
+    const rect = el.getBoundingClientRect();
+    let href = null;
+    if (tag === 'a') {
+      href = el.href || null;
+    }
+
+    counter += 1;
+    const elementId = 'E-' + String(counter).padStart(4, '0');
+    el.setAttribute(ATTR, elementId);
+
+    elements.push({
+      element_id: elementId,
+      tag: tag,
+      role: estimateRole(tag, inputType, el.getAttribute('role')),
+      text: text,
+      aria_label: ariaLabel,
+      href: href,
+      visible: true,
+      in_viewport: inViewport(rect),
+      bounding_box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    });
+  }
+
+  // 최소 content evidence: 화면에 보이는 h1~h3 텍스트 몇 개만 참고용으로 수집한다
+  // (본문 전체 재구축이 아니라, 지금 어떤 페이지에 있는지 가늠하기 위한 힌트).
+  const headingNodes = Array.from(document.querySelectorAll('h1, h2, h3'));
+  const headings = [];
+  for (const h of headingNodes) {
+    if (headings.length >= 8) break;
+    if (!isVisible(h)) continue;
+    const t = collapseText(h.innerText);
+    if (t) headings.push(t.slice(0, 120));
+  }
+
+  return { elements: elements, headings: headings };
+}
+"""
+
+
+def observe_step(page) -> dict:
+    js = _STEP_OBSERVE_JS.replace("__PE_ID_ATTR__", PE_ID_ATTR)
+    return page.evaluate(js)
+
+
+def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_MS) -> None:
+    locator = page.locator(f'[{PE_ID_ATTR}="{element_id}"]')
+    locator.first.click(timeout=timeout_ms)
+
+
+def _settle_after_navigation(page) -> None:
+    try:
+        page.wait_for_load_state("load", timeout=NAVIGATION_TIMEOUT_MS)
+    except PlaywrightTimeoutError:
+        pass
+    page.wait_for_timeout(RENDER_SETTLE_MS)
+
+
+def _make_popup_closer(main_page, popup_state: dict):
+    # v0.1 안전 범위는 같은 탭 navigation만이다. 클릭으로 새 탭/팝업이 열리면
+    # 따라가지 않고 바로 닫아, 항상 원래 탭 하나만 다룬다. popup_state["count"]를
+    # 올려서, 방금 click이 팝업을 열려고 했는지(action_effect="popup_blocked")를
+    # 호출부에서 알 수 있게 한다.
+    #
+    # 주의: BrowserContext의 "page" 이벤트는 context.new_page()로 만든 첫 페이지
+    # 자신에 대해서도 발생한다. main_page와 동일한 페이지는 절대 닫지 않는다.
+    def _close_popup(new_page) -> None:
+        if new_page is main_page:
+            return
+        popup_state["count"] += 1
+        try:
+            new_page.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    return _close_popup
+
+
+# ---------------------------------------------------------------------------
+# Action Outcome Verification (v0.1.1)
+# ---------------------------------------------------------------------------
+
+
+def _dom_fingerprint(elements: list) -> str:
+    """클릭 가능 element 목록의 안정적인 fingerprint. 전체 HTML diff 대신
+    (tag, text, aria_label, href) 순서열을 해시한다 — 요소가 추가/삭제/순서
+    변경되면 값이 바뀐다."""
+    parts = [
+        f"{e.get('tag')}|{e.get('text')}|{e.get('aria_label')}|{e.get('href')}"
+        for e in elements
+    ]
+    raw = "\n".join(parts)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _determine_action_effect(
+    url_changed: bool,
+    title_changed: bool,
+    dom_changed: bool,
+    popup_occurred: bool,
+    click_error: bool,
+) -> str:
+    if click_error:
+        return "error"
+    if popup_occurred:
+        return "popup_blocked"
+    if url_changed:
+        return "navigation"
+    if title_changed or dom_changed:
+        return "dom_changed"
+    return "no_observable_change"
+
+
+def _round_timing(
+    observe_ms: float,
+    llm_ms: float,
+    click_ms,
+    settle_ms,
+    screenshot_ms: float,
+    outcome_check_ms,
+    total_ms: float,
+) -> dict:
+    def _r(v):
+        return round(v, 1) if v is not None else None
+
+    return {
+        "observe_ms": _r(observe_ms),
+        "llm_ms": _r(llm_ms),
+        "click_ms": _r(click_ms),
+        "settle_ms": _r(settle_ms),
+        "screenshot_ms": _r(screenshot_ms),
+        "outcome_check_ms": _r(outcome_check_ms),
+        "total_ms": _r(total_ms),
+    }
+
+
+def _build_action_outcome(
+    before_url: str,
+    after_url: str,
+    before_title: str,
+    after_title: str,
+    before_fingerprint: str,
+    after_fingerprint: str,
+    popup_occurred: bool,
+    click_error: bool,
+) -> dict:
+    url_changed = before_url != after_url
+    title_changed = before_title != after_title
+    dom_changed = before_fingerprint != after_fingerprint
+
+    return {
+        "before_url": before_url,
+        "after_url": after_url,
+        "before_title": before_title,
+        "after_title": after_title,
+        "url_changed": url_changed,
+        "title_changed": title_changed,
+        "dom_changed": dom_changed,
+        "action_effect": _determine_action_effect(
+            url_changed, title_changed, dom_changed, popup_occurred, click_error
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 결정 검증
+# ---------------------------------------------------------------------------
+
+
+def validate_step_decision(raw, valid_element_ids: set) -> list:
+    """스키마 위반을 전부 모아서 반환한다. 위반이 없으면 빈 리스트."""
+    if not isinstance(raw, dict):
+        return ["응답이 JSON 객체가 아닙니다"]
+
+    action = raw.get("action")
+    if action not in VALID_ACTIONS:
+        return [f"지원하지 않는 action입니다: {action!r}"]
+
+    errors: list[str] = []
+
+    reason = raw.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        errors.append("reason이 비어있습니다")
+
+    element_id = raw.get("element_id")
+    if action == "click":
+        if not isinstance(element_id, str) or not element_id.strip():
+            errors.append("action이 click이면 element_id가 필요합니다")
+        elif element_id not in valid_element_ids:
+            errors.append(f"현재 Step에 존재하지 않는 element_id입니다: {element_id!r}")
+    else:
+        if element_id not in (None, ""):
+            errors.append(
+                f"action={action!r}일 때는 element_id가 null이어야 합니다: {element_id!r}"
+            )
+
+    return errors
+
+
+def _decide_step(
+    llm_call: Callable[[str, str, dict], dict],
+    system_prompt: str,
+    user_prompt: str,
+    schema: dict,
+    valid_element_ids: set,
+) -> tuple:
+    """최대 MAX_DECISION_RETRIES회까지 재시도하며 유효한 결정을 받아온다.
+
+    LLM 호출 자체가 예외를 던지는 경우(예: 일시적인 API 오류)와, 호출은
+    성공했지만 응답이 스키마/element_id 검증을 통과하지 못하는 경우를 모두
+    같은 방식으로 제한된 횟수만 재시도한다. 끝내 유효한 결정을 못 받으면
+    (None, 마지막 오류 목록)을 반환한다 — 존재하지 않는 element_id를 비슷한
+    것으로 임의로 바꿔치기하지 않는다.
+    """
+    last_errors = ["알 수 없는 오류"]
+    for attempt in range(MAX_DECISION_RETRIES + 1):
+        try:
+            raw = llm_call(system_prompt, user_prompt, schema)
+        except Exception as e:  # noqa: BLE001 - LLM 호출 자체 실패(예: 일시적 API 오류)
+            last_errors = [f"LLM 호출 실패: {e}"]
+            if attempt < MAX_DECISION_RETRIES:
+                time.sleep(RETRY_BACKOFF_SECONDS)
+            continue
+
+        errors = validate_step_decision(raw, valid_element_ids)
+        if not errors:
+            return raw, None
+        last_errors = errors
+
+    return None, last_errors
+
+
+# ---------------------------------------------------------------------------
+# 저장
+# ---------------------------------------------------------------------------
+
+
+def make_path_run_id() -> str:
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f") + "Z"
+    suffix = uuid.uuid4().hex[:8]
+    return f"{ts}_{suffix}"
+
+
+def _write_json_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(path.name + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, path)
+
+
+def _relative(project_root: Path, path: Path) -> str:
+    return str(path.relative_to(project_root)).replace("\\", "/")
+
+
+def _browser_launch_error_message(e: Exception) -> str:
+    return (
+        "Chromium 실행에 실패했습니다. 브라우저가 설치되지 않았을 수 있습니다.\n"
+        "다음 명령으로 설치하세요: python -m playwright install chromium\n"
+        f"원본 오류: {e}"
+    )
+
+
+def _default_llm_call(system_prompt: str, user_prompt: str, schema: dict) -> dict:
+    return call_llm_structured_json(system_prompt, user_prompt, schema)
+
+
+def _current_model_name() -> str:
+    return os.environ.get("OPENAI_MODEL", DEFAULT_MODEL)
+
+
+def _model_name_for(llm_call: Callable) -> str:
+    if llm_call is _default_llm_call:
+        return _current_model_name()
+    return getattr(llm_call, "__name__", "fake_llm")
+
+
+# ---------------------------------------------------------------------------
+# 오케스트레이션
+# ---------------------------------------------------------------------------
+
+
+def execute_path(
+    project_root: Path,
+    path_run_id: str,
+    task_info: dict,
+    llm_call: Callable[[str, str, dict], dict] = _default_llm_call,
+    headless: bool = True,
+    max_steps: int = MAX_STEPS,
+) -> dict:
+    """브라우저를 열어 Step을 반복하며 Path를 실행하고, 매 Step 결과를 즉시
+    디스크에 저장한다(중간에 중단돼도 이미 진행된 Step은 남아있게 하기 위함).
+    마지막에 path_result.json도 저장하고 그 내용을 반환한다.
+    """
+    run_dir = project_root / "data" / "path_runs" / path_run_id
+    steps_dir = run_dir / "steps"
+    steps_dir.mkdir(parents=True, exist_ok=True)
+
+    started_at = datetime.now(timezone.utc).isoformat()
+    run_start = time.perf_counter()
+    steps_record: list = []
+    prior_steps_for_prompt: list = []
+    prev_signature = None
+    popup_state = {"count": 0}
+    status = None
+    success = None
+    stop_reason = None
+
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(headless=headless)
+        except Exception as e:  # noqa: BLE001
+            raise PathExecutorError(_browser_launch_error_message(e)) from e
+
+        try:
+            context = browser.new_context(
+                viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT}
+            )
+            page = context.new_page()
+            context.on("page", _make_popup_closer(page, popup_state))
+
+            try:
+                page.goto(
+                    task_info["start_url"],
+                    wait_until="domcontentloaded",
+                    timeout=NAVIGATION_TIMEOUT_MS,
+                )
+            except PlaywrightTimeoutError as e:
+                raise PathExecutorError(
+                    f"시작 URL 접속이 타임아웃됐습니다: {task_info['start_url']}"
+                ) from e
+            except PlaywrightError as e:
+                raise PathExecutorError(
+                    f"시작 URL에 접속할 수 없습니다: {task_info['start_url']}\n원본 오류: {e}"
+                ) from e
+
+            page.wait_for_timeout(RENDER_SETTLE_MS)
+
+            for step_no in range(1, max_steps + 1):
+                step_start = time.perf_counter()
+
+                t0 = time.perf_counter()
+                observation = observe_step(page)
+                observe_ms = (time.perf_counter() - t0) * 1000
+                elements = observation["elements"]
+                headings = observation["headings"]
+                url = page.url
+                title = page.title()
+                valid_ids = {e["element_id"] for e in elements}
+
+                t0 = time.perf_counter()
+                screenshot_bytes = page.screenshot(full_page=False)
+                screenshot_ms = (time.perf_counter() - t0) * 1000
+                screenshot_path = run_dir / f"step_{step_no:03d}.png"
+                screenshot_path.write_bytes(screenshot_bytes)
+
+                _write_json_atomic(
+                    steps_dir / f"step_{step_no:03d}.json",
+                    {
+                        "step_no": step_no,
+                        "url": url,
+                        "title": title,
+                        "elements": elements,
+                        "headings": headings,
+                    },
+                )
+
+                user_prompt = build_step_user_prompt(
+                    task_info["task"], url, title, elements, headings, prior_steps_for_prompt
+                )
+
+                t0 = time.perf_counter()
+                decision, errors = _decide_step(
+                    llm_call, SYSTEM_PROMPT, user_prompt, STEP_DECISION_SCHEMA, valid_ids
+                )
+                llm_ms = (time.perf_counter() - t0) * 1000
+
+                if decision is None:
+                    stop_reason = (
+                        f"step {step_no}(url={url})에서 유효한 결정을 받지 못했습니다: "
+                        + "; ".join(errors)
+                    )
+                    total_ms = (time.perf_counter() - step_start) * 1000
+                    steps_record.append(
+                        {
+                            "step_no": step_no,
+                            "url": url,
+                            "title": title,
+                            "action": None,
+                            "element_id": None,
+                            "element_text": None,
+                            "reason": stop_reason,
+                            "screenshot_path": _relative(project_root, screenshot_path),
+                            "repeated_action_detected": False,
+                            "outcome": None,
+                            "timing": _round_timing(
+                                observe_ms, llm_ms, None, None, screenshot_ms, None, total_ms
+                            ),
+                        }
+                    )
+                    status, success = "error", False
+                    break
+
+                action = decision["action"]
+                element_id = decision.get("element_id")
+                reason = decision["reason"]
+
+                element_text = None
+                if action == "click":
+                    matched = next(e for e in elements if e["element_id"] == element_id)
+                    element_text = matched["text"] or matched.get("aria_label")
+
+                signature = (url, action, element_id)
+                repeated = signature == prev_signature
+                prev_signature = signature
+
+                click_ms = None
+                settle_ms = None
+                outcome_check_ms = None
+                outcome = None
+                click_error = None
+
+                if action == "click" and not repeated:
+                    popup_before = popup_state["count"]
+                    before_url, before_title = url, title
+                    before_fp = _dom_fingerprint(elements)
+
+                    t0 = time.perf_counter()
+                    try:
+                        click_by_element_id(page, element_id)
+                    except (PlaywrightTimeoutError, PlaywrightError) as e:
+                        click_error = e
+                    click_ms = (time.perf_counter() - t0) * 1000
+
+                    if click_error is None:
+                        t0 = time.perf_counter()
+                        _settle_after_navigation(page)
+                        settle_ms = (time.perf_counter() - t0) * 1000
+
+                        t0 = time.perf_counter()
+                        after_observation = observe_step(page)
+                        after_url = page.url
+                        after_title = page.title()
+                        after_fp = _dom_fingerprint(after_observation["elements"])
+                        outcome_check_ms = (time.perf_counter() - t0) * 1000
+
+                        popup_occurred = popup_state["count"] > popup_before
+                        outcome = _build_action_outcome(
+                            before_url,
+                            after_url,
+                            before_title,
+                            after_title,
+                            before_fp,
+                            after_fp,
+                            popup_occurred,
+                            click_error=False,
+                        )
+                    else:
+                        outcome = _build_action_outcome(
+                            before_url,
+                            before_url,
+                            before_title,
+                            before_title,
+                            before_fp,
+                            before_fp,
+                            popup_occurred=False,
+                            click_error=True,
+                        )
+
+                total_ms = (time.perf_counter() - step_start) * 1000
+
+                step_entry = {
+                    "step_no": step_no,
+                    "url": url,
+                    "title": title,
+                    "action": action,
+                    "element_id": element_id,
+                    "element_text": element_text,
+                    "reason": reason,
+                    "screenshot_path": _relative(project_root, screenshot_path),
+                    "repeated_action_detected": repeated,
+                    "outcome": outcome,
+                    "timing": _round_timing(
+                        observe_ms, llm_ms, click_ms, settle_ms, screenshot_ms,
+                        outcome_check_ms, total_ms,
+                    ),
+                }
+                steps_record.append(step_entry)
+                prior_steps_for_prompt.append(step_entry)
+
+                if action == "finish_success":
+                    status, success, stop_reason = "success", True, reason
+                    break
+                if action == "finish_failure":
+                    status, success, stop_reason = "finished_failure", False, reason
+                    break
+
+                if repeated:
+                    status, success = "repeated_action_detected", False
+                    stop_reason = (
+                        f"step {step_no}에서 직전 Step과 동일한 행동이 반복돼 중단했습니다: "
+                        f"url={signature[0]!r} action={signature[1]!r} element_id={signature[2]!r}"
+                    )
+                    break
+
+                if click_error is not None:
+                    status, success = "error", False
+                    stop_reason = (
+                        f"step {step_no}에서 element_id={element_id!r} 클릭에 실패했습니다: {click_error}"
+                    )
+                    break
+            else:
+                status, success = "max_steps_exceeded", False
+                stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다."
+        finally:
+            browser.close()
+
+    finished_at = datetime.now(timezone.utc).isoformat()
+    total_duration_ms = round((time.perf_counter() - run_start) * 1000, 1)
+    total_llm_ms = round(sum(s["timing"]["llm_ms"] for s in steps_record), 1)
+    total_browser_ms = round(
+        sum(
+            (s["timing"]["observe_ms"] or 0)
+            + (s["timing"]["click_ms"] or 0)
+            + (s["timing"]["settle_ms"] or 0)
+            + (s["timing"]["screenshot_ms"] or 0)
+            + (s["timing"]["outcome_check_ms"] or 0)
+            for s in steps_record
+        ),
+        1,
+    )
+
+    result = {
+        "path_run_id": path_run_id,
+        "source_observation_run_id": task_info["source_observation_run_id"],
+        "task_method": task_info["task_method"],
+        "task_id": task_info["task_id"],
+        "task": task_info["task"],
+        "model": _model_name_for(llm_call),
+        "start_url": task_info["start_url"],
+        "status": status,
+        "success": success,
+        "stop_reason": stop_reason,
+        "total_steps": len(steps_record),
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "total_duration_ms": total_duration_ms,
+        "total_llm_ms": total_llm_ms,
+        "total_browser_ms": total_browser_ms,
+        "steps": steps_record,
+    }
+
+    _write_json_atomic(run_dir / "path_result.json", result)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+    parser = argparse.ArgumentParser(
+        description="Task Candidate 하나를 목표로 실제 브라우저를 조작해 Path를 실행한다."
+    )
+    parser.add_argument("run_id", help="data/task_candidates/<run_id>/의 run_id")
+    parser.add_argument("--method", choices=["constrained", "open"], required=True)
+    parser.add_argument("--task-id", required=True, help="예: T-001")
+    parser.add_argument("--headless", action="store_true", help="브라우저 창을 띄우지 않고 실행")
+    parser.add_argument("--max-steps", type=int, default=MAX_STEPS)
+    args = parser.parse_args(argv)
+
+    project_root = Path(__file__).resolve().parents[1]
+
+    try:
+        task_info = load_task_candidate(project_root, args.run_id, args.method, args.task_id)
+    except PathExecutorError as e:
+        print(f"[실패] {e}", file=sys.stderr)
+        return 1
+
+    path_run_id = make_path_run_id()
+    print(f"[시작] path_run_id={path_run_id}")
+    print(f"  task: {task_info['task']}")
+    print(f"  start_url: {task_info['start_url']}")
+
+    try:
+        result = execute_path(
+            project_root,
+            path_run_id,
+            task_info,
+            headless=args.headless,
+            max_steps=args.max_steps,
+        )
+    except (PathExecutorError, LLMClientError) as e:
+        print(f"[실패] {e}", file=sys.stderr)
+        return 1
+    except Exception as e:  # noqa: BLE001
+        print(f"[실패] 예상하지 못한 오류: {e}", file=sys.stderr)
+        return 1
+
+    label = "[성공]" if result["success"] else "[종료]"
+    print(f"{label} status={result['status']}")
+    print(f"  총 Step 수: {result['total_steps']}")
+    print(f"  종료 사유: {result['stop_reason']}")
+    print(f"  저장 위치: {project_root / 'data' / 'path_runs' / path_run_id}")
+    return 0 if result["success"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
