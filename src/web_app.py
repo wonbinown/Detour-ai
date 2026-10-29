@@ -48,6 +48,7 @@ from . import (
     observer,
     outcome_judge,
     path_executor,
+    result_view,
     step_friction_analyzer,
     task_discovery,
     task_validator,
@@ -63,7 +64,7 @@ TASK_METHOD = "constrained"
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
 _SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-_SAFE_SCREENSHOT_RE = re.compile(r"^step_\d{3}\.png$")
+_SAFE_SCREENSHOT_RE = re.compile(r"^(step_\d{3}|final)\.png$")
 
 METRIC_LABELS = {
     "predicted_findability": "Target Findability",
@@ -346,6 +347,7 @@ def analyze():
         run_id=run_id,
         site_label=(result.get("page") or {}).get("title") or _site_label(url),
         tasks=_merge_validation(result.get("task_candidates") or [], specs),
+        deep_link=urlparse(url).path not in ("", "/"),
     )
 
 
@@ -422,17 +424,29 @@ def run_task():
             message="UX Friction 분석 중 예상하지 못한 오류가 발생했습니다.",
         )
 
-    steps_view = _build_steps_view(path_run_id, path_result, friction_result)
+    run = {"path_result": path_result, "judgement": judgement, "friction": friction_result}
+    return _render_result(run)
 
-    return render_template(
-        "result.html",
-        site_label=_site_label(task_info["start_url"]),
-        friction=friction_result,
-        steps_view=steps_view,
-        metric_labels=METRIC_LABELS,
-        judgement=judgement,
-        path_result=path_result,
+
+def _render_result(run: dict):
+    path_run_id = run["path_result"]["path_run_id"]
+    view = result_view.build_result_view(
+        run, lambda filename: url_for("screenshot", path_run_id=path_run_id, filename=filename)
     )
+    return render_template("result.html", r=view, metric_labels=METRIC_LABELS)
+
+
+@app.route("/runs")
+def runs():
+    return render_template("runs.html", runs=result_view.list_runs(PROJECT_ROOT))
+
+
+@app.route("/runs/<path_run_id>")
+def run_detail(path_run_id):
+    run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    if run is None:
+        abort(404)
+    return _render_result(run)
 
 
 #

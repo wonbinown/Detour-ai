@@ -107,6 +107,42 @@ class LiveReadyTest(unittest.TestCase):
         failures = [json.loads(x) for x in (self.tmp / "usage.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertTrue(all(not f["ok"] for f in failures))
 
+    def test_hard_deadline_stops_a_hanging_call(self):
+        """실측 결함 재현: SDK timeout이 있어도 호출 하나가 2,194초 걸렸다. 전체 시간 상한으로 끊는다."""
+        import threading
+        import time
+
+        release = threading.Event()
+
+        class _Hang(Exception):
+            pass
+
+        def hang(**kwargs):
+            release.wait(10)
+            raise _Hang()
+
+        with fake_sdk(), patch.dict(os.environ, {"DETOUR_LLM_HARD_DEADLINE": "0.5"}):
+            import openai  # fake_sdk가 넣은 가짜 모듈
+
+            class _HangClient(openai.OpenAI):
+                def __init__(self, **kw):
+                    super().__init__(**kw)
+                    self.responses.create = hang
+
+            openai.OpenAI = _HangClient
+            t0 = time.perf_counter()
+            with self.assertRaises(llm_client.LLMClientError) as ctx:
+                llm_client.call_llm_structured_json("s", "u", SCHEMA)
+            elapsed = time.perf_counter() - t0
+        release.set()
+        self.assertLess(elapsed, 3.0)
+        self.assertIn("전체 시간 상한", str(ctx.exception))
+        entry = json.loads((self.tmp / "usage.jsonl").read_text(encoding="utf-8").strip().splitlines()[-1])
+        self.assertFalse(entry["ok"])
+
+    def test_hard_deadline_default_covers_sdk_retries(self):
+        self.assertGreater(llm_client.hard_deadline_seconds(120.0), 120.0 * (llm_client.DEFAULT_SDK_MAX_RETRIES + 1))
+
     def test_call_budget_stops_runaway_costs(self):
         with patch.dict(os.environ, {"DETOUR_MAX_LLM_CALLS": "2"}), fake_sdk() as calls:
             llm_client.call_llm_structured_json("s", "u", SCHEMA)

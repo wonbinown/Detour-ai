@@ -1,18 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Task 선택 — {{ site_label }}{% endblock %}
+{% set flow_step = 2 %}
+{% block title %}과제 선택 — {{ site_label }}{% endblock %}
 {% block content %}
-<h1>{{ site_label }}에서 발견한 주요 Task</h1>
+{% set STATUS = {'accepted': '실행 가능', 'needs_review': '검토 필요', 'rejected': '실행 불가', 'unvalidated': '검증 안 됨'} %}
+<p class="eyebrow">{{ site_label }}</p>
+<h1 class="page-title">사용자가 하려 할 과제 후보</h1>
+<p class="lede">첫 화면에서 찾은 근거로 짐작한 과제입니다. 하나를 고르면 에이전트가 과제 문장만 들고 실제로 찾아갑니다.</p>
 
+{% if deep_link %}
+<p class="notice" data-testid="deep-link-notice"><strong>시작 주소가 사이트 첫 화면이 아닙니다.</strong>
+  이미 목표 페이지에서 시작하면 에이전트가 이동 없이 끝나, 길찾기를 평가할 수 없습니다. 첫 화면 주소로 다시 분석하는 것을 권합니다.</p>
+{% endif %}
 {% if tasks %}
-<form
-  method="post"
-  action="{{ url_for('run_task') }}"
-  id="run-task-form"
-  onsubmit="return showProcessing(this, 'processing-panel', ['선택한 Task의 경로를 실행하는 중입니다...', 'UX Friction을 측정하는 중입니다...']);"
->
+<form method="post" action="{{ url_for('run_task') }}" id="run-task-form"
+  onsubmit="return showProcessing(this, 'processing-panel', ['에이전트가 과제를 수행합니다 (최대 8단계)', '독립 판정자가 도착 화면을 확인합니다', '각 단계의 마찰 지표를 계산합니다']);">
   <input type="hidden" name="run_id" value="{{ run_id }}">
   <fieldset class="task-list">
-    <legend>대표 Task 후보 중 하나를 선택하세요</legend>
+    <legend class="sr">과제 후보 중 하나를 선택하세요</legend>
     {% set ns = namespace(checked=false) %}
     {% for t in tasks %}
     {% set v = t.validation or {} %}
@@ -21,19 +25,18 @@
       <input type="radio" name="task_id" value="{{ t.task_id }}"
         {% if selectable and not ns.checked %}checked{% set ns.checked = true %}{% endif %}
         {% if not selectable %}disabled{% endif %} required>
-      <span>{{ t.task }}</span>
-      {% if v.status %}<span class="tag status-{{ v.status }}">{{ v.status }}</span>{% endif %}
-      {% if v.issues %}<small class="note">실행 불가: {{ v.issues|join(", ") }}</small>{% endif %}
-      {% if v.warnings %}<small class="note">검토 필요: {{ v.warnings|join(", ") }}</small>{% endif %}
+      <span class="task-text">{{ t.task }}</span>
+      {% if v.status %}<span class="tag status-{{ v.status }}" title="{{ v.status }}">{{ STATUS.get(v.status, v.status) }} <code>{{ v.status }}</code></span>{% endif %}
+      {% if v.issues %}<small class="task-note">실행 불가 사유: {{ v.issues|join(", ") }}</small>{% endif %}
+      {% if v.warnings %}<small class="task-note">검토 사유: {{ v.warnings|join(", ") }}</small>{% endif %}
     </label>
     {% endfor %}
   </fieldset>
-  <button type="submit">Analyze Selected Task</button>
+  <button class="btn solid" type="submit">이 과제 수행하기</button>
 </form>
-
 <div id="processing-panel" class="processing hidden" aria-live="polite"></div>
 {% else %}
 <p class="empty-state">이 페이지에서 뚜렷한 대표 Task를 찾지 못했습니다.</p>
-<a class="button-link" href="{{ url_for('index') }}">다시 시도</a>
+<a class="btn line" href="{{ url_for('index') }}">다시 시도</a>
 {% endif %}
 {% endblock %}

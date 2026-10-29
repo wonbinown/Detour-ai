@@ -592,7 +592,9 @@ def analyze_step(
     }
 
 
-def compute_overall(step_analyses: list, navigation_effort: dict, *, task_completed: bool) -> dict:
+def compute_overall(
+    step_analyses: list, navigation_effort: dict, *, task_completed: bool, navigation_required: bool = True
+) -> dict:
     """overall의 5개 component는 전부 "높을수록 좋다"는 방향으로 통일한다.
 
     choice_competition(높을수록 나쁨)은 여기서만 choice_clarity = 100 -
@@ -636,6 +638,10 @@ def compute_overall(step_analyses: list, navigation_effort: dict, *, task_comple
     # 실제 데이터에서 확인됐다(kmooc 실패 F=20 < 성공 실행 다수). 개별 지표는 그대로 보존한다.
     if not task_completed:
         composite_status = "withheld_task_not_completed"
+    elif not navigation_required:
+        # 시작 화면에서 이미 목표 상태였다(클릭 0회 성공). 경로가 없으니 경로 마찰도 없다.
+        # 실측: stock.naver.com 배당 Task가 클릭 0회 SUCCESS로 Navigation Effort 100점을 받았다(2026-10-29).
+        composite_status = "withheld_no_navigation_required"
     elif not analysis_complete:
         composite_status = "withheld_missing_metrics"
     else:
@@ -687,6 +693,13 @@ def build_summary(
         parts.append(f"독립 판정: {judge_verdict}.")
     parts.append(OUTCOME_SENTENCE.get(executor_status or "", f"실행 상태: {executor_status}."))
 
+    if overall.get("composite_status") == "withheld_no_navigation_required":
+        parts.append(
+            "시작 화면에서 이미 목표 상태였다(클릭 0회). 이동이 필요 없는 과제라 경로 마찰은 측정하지 않았다. "
+            "탐색 과제로 쓰려면 시작 화면에서 바로 보이지 않는 목표를 골라야 한다."
+        )
+        return " ".join(parts)
+
     analyzed = [s for s in step_analyses if s.get("target")]
     if not analyzed:
         parts.append(f"'{task}' Task에 대해 지표를 계산할 수 있는 Step이 없습니다.")
@@ -694,7 +707,7 @@ def build_summary(
 
     first = analyzed[0]
     parts.append(
-        f"첫 번째로 평가한 행동 대상은 '{first['target']['text']}'다"
+        f"첫 행동 대상: '{first['target']['text']}'"
         f"(findability {first['metrics']['target_findability']['score']}점, 휴리스틱)."
     )
     if len(analyzed) > 1 and executor_status == "success":
@@ -779,7 +792,10 @@ def analyze_path_run(
         task_completed, basis = judge_verdict == "SUCCESS", "independent_judge"
     else:
         task_completed, basis = bool(path_result.get("success")), "executor_self_report"
-    overall = compute_overall(step_analyses, navigation_effort, task_completed=task_completed)
+    navigation_required = not (task_completed and navigation_effort.get("click_count", 0) == 0)
+    overall = compute_overall(
+        step_analyses, navigation_effort, task_completed=task_completed, navigation_required=navigation_required
+    )
     summary = build_summary(task, step_analyses, overall, navigation_effort, executor_status, judge_verdict)
 
     return {
@@ -793,6 +809,7 @@ def analyze_path_run(
             "judge_verdict": judge_verdict,
             "task_completed": task_completed,
             "completion_basis": basis,
+            "navigation_required": navigation_required,
         },
         "metric_definitions": METRIC_DEFINITIONS,
         "steps_analyzed": sum(1 for s in step_analyses if s.get("metrics")),

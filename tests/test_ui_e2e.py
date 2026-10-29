@@ -54,7 +54,7 @@ class UiE2ETest(unittest.TestCase):
     def _analyze(self, page):
         page.goto(self.app_url + "/")
         page.screenshot(path=str(self.shots / "01_index.png"), full_page=True)
-        self.assertIn("목적지에 도달할 수 있을까요", page.inner_text("h1"))
+        self.assertIn("무엇을 하려 할까요", page.inner_text("h1"))
         self.assertIn("MOCK 모드", page.inner_text("[data-testid=mock-banner]"))
         page.fill("#url", self.site_url)
         page.click("button[type=submit]")
@@ -91,7 +91,7 @@ class UiE2ETest(unittest.TestCase):
             self.assertEqual(page.locator(".big-score").count(), 0)
             self.assertNotIn("도달했다", page.inner_text("main"))
             # Step 스크린샷이 실제로 로드된다.
-            widths = page.eval_on_selector_all("img.screenshot-thumb", "els => els.map(e => e.naturalWidth)")
+            widths = page.eval_on_selector_all(".journey img", "els => els.map(e => e.naturalWidth)")
             self.assertTrue(widths and all(w > 0 for w in widths), widths)
             # 성공 기준(Judge 전용)은 Task 선택 화면에 노출되지 않았다(결과 화면의 판정 근거로만 표시).
 
@@ -105,6 +105,25 @@ class UiE2ETest(unittest.TestCase):
             page.click("[data-testid=heuristics] summary")
             page.screenshot(path=str(self.shots / "04_result_success_heuristics_open.png"), full_page=True)
             self.assertIn("검증되지 않은", page.inner_text("[data-testid=heuristics]"))
+
+            # 지난 실행 다시 보기: 기록 목록 -> 상세(새로 실행하지 않음)
+            page.click("a[href='/runs']")
+            page.wait_for_selector("[data-testid=run-list]")
+            self.assertEqual(page.locator(".run-row").count(), 2)
+            self.assertIn("MOCK", page.inner_text("[data-testid=run-list]"))
+            page.screenshot(path=str(self.shots / "06_runs.png"), full_page=True)
+            page.locator(".run-row").first.click()
+            page.wait_for_selector("[data-testid=verdict]")
+            self.assertIn("SUCCESS", page.inner_text("[data-testid=verdict]"))
+
+            # 좁은 화면(375px): 가로 스크롤이 생기지 않는다.
+            page.set_viewport_size({"width": 375, "height": 800})
+            for path in ("/", "/runs", page.url.replace(self.app_url, "")):
+                page.goto(self.app_url + path)
+                overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+                self.assertLessEqual(overflow, 0, f"{path} 가로 넘침 {overflow}px")
+            page.screenshot(path=str(self.shots / "07_result_375.png"), full_page=True)
+            page.set_viewport_size({"width": 1280, "height": 900})
 
             # 금지 주소는 화면에서 거절된다(브라우저를 띄우지 않음).
             page.goto(self.app_url + "/")

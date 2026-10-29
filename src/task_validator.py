@@ -25,6 +25,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 from . import browser_safety
 from .llm_client import LLMClientError, call_llm_structured_json
@@ -77,19 +78,39 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").strip().lower())
 
 
-def find_label_leakage(goal: str, elements: list) -> list:
+def _is_home_link(href: str | None, start_url: str | None) -> bool:
+    """로고·홈 링크(사이트 루트를 가리키는 링크)인지. 이런 라벨은 보통 사이트 이름이다."""
+    if not href:
+        return False
+    target = urlparse(href)
+    if target.path not in ("", "/") or target.query:
+        return False
+    return not start_url or target.netloc == urlparse(start_url).netloc
+
+
+def find_label_leakage(goal: str, elements: list, page: dict | None = None) -> list:
     """목표 문장 안에 화면의 링크·버튼 라벨이 그대로 들어 있으면, Executor가 문장만 보고 정답
-    요소를 문자열 일치로 찾을 수 있다(정답 경로 유출 위험). 그 라벨 목록을 반환한다."""
+    요소를 문자열 일치로 찾을 수 있다(정답 경로 유출 위험). 그 라벨 목록을 반환한다.
+
+    사이트 이름은 제외한다: 홈·로고 링크 라벨이나 페이지 제목에 들어 있는 라벨(예: python.org의
+    'Python')은 과제의 주제어일 뿐 경로 단서가 아니다. 실제 실행에서 이 둘 때문에 Task 5개가
+    전부 needs_review가 되었다(2026-10-26 python.org).
+    """
+    page = page or {}
+    title = _norm(page.get("title") or "")
     g = _norm(goal)
     leaks = []
     for e in elements:
         label = _norm(e.get("text") or e.get("aria_label") or "")
-        if len(label) >= LEAK_LABEL_MIN_CHARS and label in g:
-            leaks.append(e.get("text") or e.get("aria_label"))
+        if len(label) < LEAK_LABEL_MIN_CHARS or label not in g:
+            continue
+        if _is_home_link(e.get("href"), page.get("url")) or (title and label in title):
+            continue
+        leaks.append(e.get("text") or e.get("aria_label"))
     return sorted(set(leaks))
 
 
-def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: list) -> dict:
+def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: list, page: dict | None = None) -> dict:
     """결정적 검사. LLM 호출 없음."""
     goal = task.get("task") or ""
     issues: list = []      # 거절 사유
@@ -119,7 +140,7 @@ def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: li
             issues.append("duplicate")
             break
 
-    leaks = find_label_leakage(goal, elements)
+    leaks = find_label_leakage(goal, elements, page)
     if leaks:
         warnings.append("label_leakage_risk")
     if task.get("confidence") == "low":
@@ -179,7 +200,7 @@ def validate_tasks(
     specs = []
     prior_goals: list = []
     for task in discovery_result.get("task_candidates") or []:
-        rules = check_task_rules(task, prior_goals, valid_ids, elements)
+        rules = check_task_rules(task, prior_goals, valid_ids, elements, trimmed_evidence.get("page"))
         criteria, criteria_errors = [], []
         if not rules["issues"]:
             try:

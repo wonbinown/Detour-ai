@@ -14,5 +14,14 @@ function showProcessing(form, panelId, lines) {
   html += "</ol>";
   panel.innerHTML = html;
   panel.classList.remove("hidden");
+  // 단계 표시를 다음 단계로 옮긴다(서버 응답이 올 때까지 사용자가 어디에 있는지 보이게).
+  var current = document.querySelector(".flow li[aria-current]");
+  if (current && current.nextElementSibling) {
+    current.classList.remove("now");
+    current.classList.add("done");
+    current.removeAttribute("aria-current");
+    current.nextElementSibling.classList.add("now");
+    current.nextElementSibling.setAttribute("aria-current", "step");
+  }
   return true; // 네이티브 form submit을 막지 않는다.
 }

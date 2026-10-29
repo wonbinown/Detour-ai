@@ -1,175 +1,171 @@
 {% extends "base.html" %}
-{% block title %}UX 분석 결과 — {{ site_label }}{% endblock %}
+{% set flow_step = 4 %}
+{% block title %}{{ r.verdict.title }} — {{ r.site }}{% endblock %}
 {% block content %}
-{% set j = judgement.judgement if judgement else None %}
-{% set fc = judgement.failure_classification if judgement else None %}
-{% set ne = friction.navigation_effort_detail %}
-<h1>{{ site_label }}</h1>
-
-<div class="task-line">
-  <span class="eyebrow">Task</span>
-  <p>{{ friction.task }}</p>
-</div>
-
-{# 1. 결과: 독립 판정이 먼저. Executor 자기 판정은 참고 정보로만 둔다. #}
-<section class="verdict-card verdict-{{ (j.verdict if j else 'NONE')|lower }}" data-testid="verdict">
-  <span class="eyebrow">독립 판정 (Outcome Judge)</span>
-  {% if j %}
-  <p class="verdict-label">{{ j.verdict }}</p>
-  <p class="verdict-sub">
-    에이전트 자기 판정: <strong>{{ judgement.executor_status }}</strong> ·
-    판정 방식: {{ j.verification_level }}
+{% set v = r.verdict %}
+<header class="result-head">
+  <p class="eyebrow">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행</span>{% endif %}</p>
+  <h1 class="page-title goal">{{ r.goal }}</h1>
+  <p class="meta">
+    <span>{{ r.started_at }} UTC</span><span>{{ r.duration_s }}초</span><span>모델 {{ r.model }}</span>
+    <a href="{{ r.start_url }}" rel="noopener noreferrer" target="_blank">시작 주소</a>
   </p>
-  {% if j.criteria_results %}
-  <ul class="criteria">
-    {% for c in j.criteria_results %}
+</header>
+
+{# 1. 결론: 독립 판정 #}
+<section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title">
+  <div class="verdict-main">
+    <p class="eyebrow">독립 판정</p>
+    <p class="verdict-title" id="verdict-title">{{ v.title }}</p>
+    <p class="verdict-explain">{{ v.explain }}</p>
+    {% if not v.navigation_required %}<p class="verdict-flag" data-testid="no-navigation">시작 화면에서 이미 목표 상태였습니다(클릭 0회). 길찾기를 시험한 결과가 아니므로 마찰 점수를 내지 않았습니다.</p>{% endif %}
+    <p class="verdict-code"><code>{{ v.code }}</code> · 에이전트 자기 판정: {{ r.executor.status_text }} <code>{{ r.executor.status }}</code></p>
+  </div>
+  {% if v.criteria %}
+  <div class="criteria-wrap">
+  <p class="eyebrow">판정 근거 · 도착 화면에서 찾은 문구</p>
+  <ul class="criteria" aria-label="성공 기준 확인 결과">
+    {% for c in v.criteria %}
     <li class="criterion met-{{ c.met }}">
-      <span class="tag">{{ c.met }}</span> {{ c.criterion }}
-      {% if c.evidence_quote %}<q>{{ c.evidence_quote }}</q>{% endif %}
-      {% if c.downgraded_unverified_quote %}<em>(인용문이 화면에 없어 unclear로 처리)</em>{% endif %}
+      <span class="badge">{{ c.met_text }}</span>
+      <div>
+        <p class="criterion-text">{{ c.text }}</p>
+        {% if c.quote %}<blockquote class="quote">{{ c.quote }}</blockquote>{% endif %}
+        {% if c.downgraded %}<p class="small">판정자가 인용한 문구가 화면에 없어 ‘불확실’로 낮췄습니다.</p>{% endif %}
+      </div>
     </li>
     {% endfor %}
   </ul>
+  </div>
   {% endif %}
-  {% for n in j.notes %}<p class="note">{{ n }}</p>{% endfor %}
-  {% else %}
-  <p class="verdict-label">판정 없음</p>
-  <p class="verdict-sub">독립 판정을 하지 못했습니다. 아래 결과는 에이전트 자기 판정({{ friction.task_outcome.executor_status if friction.task_outcome else '' }}) 기준입니다.</p>
-  {% endif %}
+  {% for n in v.notes %}<p class="small">{{ n }}</p>{% endfor %}
 </section>
 
-{# 2. 실패 원인: UX 문제로 단정하지 않는다. #}
-{% if fc and fc.category %}
-<section class="cause-card" data-testid="failure-cause">
-  <span class="eyebrow">실패 원인 분류 (규칙 기반, 확신도 {{ fc.confidence }})</span>
-  <p><strong>{{ fc.category }}</strong> — {{ fc.rationale }}</p>
-  {% if fc.alternative_explanations %}
-  <p class="eyebrow">다른 가능한 설명</p>
-  <ul>{% for a in fc.alternative_explanations %}<li>{{ a }}</li>{% endfor %}</ul>
-  {% endif %}
-  <p class="disclaimer">에이전트의 실패는 곧 사이트의 UX 문제라는 뜻이 아닙니다. 사람 데이터로 확인되기 전까지 '후보'입니다.</p>
-</section>
-{% endif %}
-
-{# 3. 측정된 행동 기록(직접 센 값). #}
-<h2>행동 기록 (측정값)</h2>
-<div class="behavior-grid" data-testid="behavior">
-  <div class="metric"><span class="metric-label">Step</span><strong>{{ ne.step_count }}</strong></div>
-  <div class="metric"><span class="metric-label">클릭</span><strong>{{ ne.click_count }}</strong></div>
-  <div class="metric"><span class="metric-label">효과 없는 클릭</span><strong>{{ ne.no_effect_count }}</strong></div>
-  <div class="metric"><span class="metric-label">이전 페이지로 되돌아감</span><strong>{{ ne.backtracking_count }}</strong></div>
-  <div class="metric"><span class="metric-label">같은 행동 반복</span><strong>{{ ne.repeated_count }}</strong></div>
-  <div class="metric"><span class="metric-label">안전 정책 차단</span><strong>{{ ne.blocked_by_policy_count|default(0) }}</strong></div>
-</div>
-{% if path_result and path_result.stop_reason %}<p class="note">종료 사유: {{ path_result.stop_reason }}</p>{% endif %}
-
-{% if friction.summary %}
-<p class="summary">{{ friction.summary }}</p>
-{% endif %}
-
-{# 4. 실제 탐색 경로 #}
-<h2>User Path</h2>
-<div class="path-list">
-  {% for step in steps_view %}
-  <div class="step-card">
-    <h3>Step {{ step.step_no }} — {{ step.title }}</h3>
-
-    <a href="{{ step.screenshot_url }}" target="_blank" rel="noopener" class="screenshot-link">
-      <img class="screenshot-thumb" src="{{ step.screenshot_url }}" alt="Step {{ step.step_no }} 스크린숏" loading="lazy">
-    </a>
-
-    {% if step.target %}
-    <p class="step-target">
-      <span class="eyebrow">Target</span>
-      <strong>{{ step.target.text }}</strong>
-      <span class="tag">{{ step.target.target_type }}</span>
-    </p>
-
-    {% if step.goal_candidates %}
-    <details class="goal-candidates">
-      <summary>Goal candidates ({{ step.goal_candidates|length }})</summary>
-      <ul>
-        {% for c in step.goal_candidates %}
-        <li>{{ c.text }} — {{ c.reason }}</li>
-        {% endfor %}
-      </ul>
-      <p><strong>Primary target:</strong> {{ step.target.text }}</p>
-      <p><strong>선정 이유:</strong> {{ step.target.selection_reason }}</p>
-    </details>
+{# 3. 실제로 지나간 길 #}
+<section aria-labelledby="journey-title">
+  <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
+  <ol class="journey">
+    {% for s in r.journey %}
+    <li class="leg effect-{{ s.effect or s.action }}">
+      <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener">
+        <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 화면: {{ s.title }}" loading="lazy">
+      </a>
+      <div class="leg-body">
+        <p class="leg-no">{{ '%02d'|format(s.no) }}</p>
+        <p class="leg-page">{{ s.title }}</p>
+        <p class="leg-action">{{ s.label }}{% if s.effect_text %} <span class="tag">{{ s.effect_text }}</span>{% endif %}</p>
+        {% if s.policy_reason %}<p class="small">차단 사유: {{ s.policy_reason }}</p>{% endif %}
+        {% if s.reason %}<details class="reason"><summary>에이전트가 적은 이유</summary><p>{{ s.reason }}</p></details>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+    {% if r.arrival and r.arrival.screenshot %}
+    <li class="leg arrival">
+      <a class="shot" href="{{ r.arrival.screenshot }}" target="_blank" rel="noopener">
+        <img src="{{ r.arrival.screenshot }}" alt="도착 화면: {{ r.arrival.title }}" loading="lazy">
+      </a>
+      <div class="leg-body">
+        <p class="leg-no">도착</p>
+        <p class="leg-page">{{ r.arrival.title }}</p>
+        <p class="small">독립 판정자가 본 화면입니다.</p>
+      </div>
+    </li>
     {% endif %}
+  </ol>
+</section>
 
-    {% if step.metrics %}
-    <details class="why">
-      <summary>휴리스틱 지표 (검증되지 않음)</summary>
+{# 3-2. 직접 센 행동 기록 #}
+{% if r.behavior %}
+{% set b = r.behavior %}
+<section aria-labelledby="behavior-title">
+  <h2 class="section-title" id="behavior-title">행동 기록 <span class="sub">직접 센 값</span></h2>
+  <dl class="counts" data-testid="behavior">
+    <div><dt>단계</dt><dd>{{ b.steps|score_or_dash }}</dd></div>
+    <div><dt>클릭</dt><dd>{{ b.clicks|score_or_dash }}</dd></div>
+    <div class="{{ 'warn' if b.no_effect }}"><dt>반응 없는 클릭</dt><dd>{{ b.no_effect|score_or_dash }}</dd></div>
+    <div class="{{ 'warn' if b.backtracking }}"><dt>되돌아감</dt><dd>{{ b.backtracking|score_or_dash }}</dd></div>
+    <div class="{{ 'warn' if b.repeated }}"><dt>같은 행동 반복</dt><dd>{{ b.repeated|score_or_dash }}</dd></div>
+    <div><dt>안전 정책 차단</dt><dd>{{ b.blocked|score_or_dash }}</dd></div>
+  </dl>
+</section>
+{% endif %}
+
+
+{# 4~5. 발견한 점과 개선 방향 #}
+<section aria-labelledby="findings-title" data-testid="findings">
+  <h2 class="section-title" id="findings-title">발견한 점과 개선 방향</h2>
+  {% if r.cause %}
+  <div class="cause" data-testid="failure-cause">
+    <p class="eyebrow">실패 원인 후보 · 규칙 기반 · 확신도 {{ r.cause.confidence }}</p>
+    <p class="cause-title">{{ r.cause.title }} <code>{{ r.cause.code }}</code></p>
+    <p>{{ r.cause.rationale }}</p>
+    {% if r.cause.alternatives %}
+    <p class="small strong">다른 가능한 설명</p>
+    <ul class="plain">{% for a in r.cause.alternatives %}<li>{{ a }}</li>{% endfor %}</ul>
+    {% endif %}
+    <p class="small">에이전트가 실패했다고 사이트에 UX 문제가 있다는 뜻은 아닙니다. 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
+  </div>
+  {% endif %}
+  <ol class="findings">
+    {% for f in r.findings %}
+    <li class="finding basis-{{ f.basis }}">
+      <p class="finding-title"><span class="basis">{{ f.basis_text }}</span>{{ f.title }}</p>
       <dl>
-        <dt>Findability {{ step.metrics.target_findability.score|score_or_dash }}</dt>
-        <dd>{{ step.metrics.target_findability.reason }}</dd>
-        <dt>Label Clarity {{ step.metrics.label_clarity.score|score_or_dash }}</dt>
-        <dd>{{ step.metrics.label_clarity.reason }}</dd>
-        <dt>Choice Clarity {{ step.choice_clarity|score_or_dash }}</dt>
-        <dd>{{ step.metrics.choice_competition.reason }}</dd>
-        <dt>Visual Clarity {{ step.metrics.visual_clarity.score|score_or_dash }}</dt>
-        <dd>{{ step.metrics.visual_clarity.reason }}</dd>
+        <div><dt>근거</dt><dd>{{ f.evidence }}</dd></div>
+        <div><dt>왜 중요한가</dt><dd>{{ f.why }}</dd></div>
+        <div><dt>개선 방향</dt><dd>{{ f.suggestion }}</dd></div>
       </dl>
-    </details>
-    {% endif %}
-    {% else %}
-    <p class="skipped">이 Step은 분석하지 못했습니다: {{ step.skipped_reason }}</p>
-    {% endif %}
-  </div>
-  {% if not loop.last %}<div class="path-arrow">↓</div>{% endif %}
-  {% endfor %}
-</div>
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="small">측정 = 실행 기록에서 직접 센 사실 · 추정 = 휴리스틱·LLM 판단 · 평가 방법 = 결과를 해석할 때의 주의점</p>
+</section>
 
-{# 5. 휴리스틱 점수: 접힌 영역, 검증 상태와 산출 방식을 함께 표시 #}
-<details class="heuristics" data-testid="heuristics">
-  <summary>참고: 검증되지 않은 휴리스틱 지표 ({{ friction.scoring_version }})</summary>
-  <p class="disclaimer">
-    이 점수는 사람을 대상으로 검증된 UX 조사 결과가 아니라, {{ friction.scoring_version }} 기준의
-    예측(Predicted/Estimated) 값입니다. 가중치는 임의로 정했으며 근거 문헌이나 사람 데이터로 보정되지 않았습니다.
-  </p>
-  {% if friction.overall.composite_status == 'withheld_task_not_completed' %}
-  <p class="incomplete-banner">과업이 완료되지 않은 실행이라 종합 점수를 산출하지 않았습니다.</p>
-  {% elif friction.overall.analysis_complete %}
-  <div class="ease-friction">
-    <div class="score-card ease">
-      <span class="eyebrow">Estimated UX Ease ({{ friction.scoring_version }})</span>
-      <span class="big-score">{{ friction.overall.estimated_ux_ease }} <small>/ 100</small></span>
+{# 참고 자료: 접어 둔다 #}
+<section class="more" aria-label="참고 자료">
+  {% set h = r.heuristics %}
+  {% if h %}
+  <details class="heuristics" data-testid="heuristics">
+    <summary>마찰 지표 <span class="sub">검증되지 않은 휴리스틱 · {{ h.version }}</span></summary>
+    <p class="small">사람을 대상으로 검증한 UX 조사 결과가 아니라 {{ h.version }} 기준의 추정값입니다. 가중치는 임의로 정했고 문헌이나 사람 데이터로 보정하지 않았습니다.</p>
+    {% if h.status == 'withheld_task_not_completed' %}
+    <p class="incomplete">과제를 끝내지 못한 실행이라 종합 점수를 내지 않았습니다.</p>
+    {% elif h.status == 'withheld_no_navigation_required' %}
+    <p class="incomplete">이동이 필요 없는 과제라 종합 점수를 내지 않았습니다.</p>
+    {% elif h.ease is not none %}
+    <div class="ease-friction">
+      <p><span class="small">Estimated UX Ease</span><span class="big-score">{{ h.ease }}</span></p>
+      <p><span class="small">Estimated UX Friction</span><span class="big-score">{{ h.friction }}</span></p>
     </div>
-    <div class="score-card friction">
-      <span class="eyebrow">Estimated UX Friction ({{ friction.scoring_version }})</span>
-      <span class="big-score">{{ friction.overall.estimated_ux_friction }} <small>/ 100</small></span>
-    </div>
-  </div>
-  {% else %}
-  <div class="incomplete-banner">
-    <strong>Analysis incomplete</strong>
-    <p>일부 분석 항목을 계산하지 못했습니다.</p>
-    <p>Missing:</p>
-    <ul>
-      {% for m in friction.overall.missing_metrics %}
-      <li>{{ metric_labels.get(m, m) }}</li>
+    {% else %}
+    <p class="incomplete">Analysis incomplete — 일부 지표를 계산하지 못했습니다: {% for m in h.missing %}{{ metric_labels.get(m, m) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+    <dl class="bars">
+      {% for en, ko, value in h.rows %}
+      <div><dt>{{ en }} <span class="sub">{{ ko }}</span></dt>
+        <dd><span class="bar"><span style="width: {{ value or 0 }}%"></span></span><span class="num">{{ value|score_or_dash }}</span></dd></div>
       {% endfor %}
-    </ul>
-  </div>
-  {% endif %}
-  <div class="metric-grid">
-    {% set core = [
-      ("Target Findability", friction.overall.predicted_findability),
-      ("Label Clarity", friction.overall.label_clarity),
-      ("Choice Clarity", friction.overall.choice_clarity),
-      ("Visual Clarity", friction.overall.visual_clarity),
-      ("Navigation Effort", friction.overall.navigation_effort),
-    ] %}
-    {% for label, value in core %}
-    <div class="metric">
-      <span class="metric-label">{{ label }}</span>
-      <div class="bar"><div class="bar-fill" style="width: {{ value or 0 }}%;"></div></div>
-      <span class="metric-value">{{ value|score_or_dash }}</span>
+    </dl>
+    {% for s in h.per_step %}
+    <div class="step-reasons">
+      <p class="small strong">{{ s.no }}단계 · ‘{{ s.target }}’</p>
+      {% if s.candidates %}<p class="small">분석기가 본 목표 후보: {% for c in s.candidates %}‘{{ c }}’{% if not loop.last %}, {% endif %}{% endfor %}{% if s.selection_reason %} — {{ s.selection_reason }}{% endif %}</p>{% endif %}
+      <ul class="plain">{% for name, score, reason in s.reasons %}<li><b>{{ name }} {{ score|score_or_dash }}</b> {{ reason }}</li>{% endfor %}</ul>
     </div>
     {% endfor %}
-  </div>
-</details>
+  </details>
+  {% endif %}
+  <details>
+    <summary>실행 기록</summary>
+    <dl class="kv">
+      <div><dt>실행 ID</dt><dd><code>{{ r.path_run_id }}</code></dd></div>
+      <div><dt>판정 방식</dt><dd><code>{{ v.method or '—' }}</code></dd></div>
+      <div><dt>에이전트 종료 사유</dt><dd>{{ r.executor.stop_reason or '—' }}</dd></div>
+      <div><dt>사람 검수</dt><dd>{{ '아직 안 함' if r.human_review == 'not_reviewed' else (r.human_review or '—') }}</dd></div>
+    </dl>
+    {% if r.summary %}<p class="small">{{ r.summary }}</p>{% endif %}
+  </details>
+</section>
 
-<a class="button-link" href="{{ url_for('index') }}">새 분석 시작</a>
+<p class="actions"><a class="btn solid" href="{{ url_for('index') }}">새 분석</a> <a class="btn line" href="{{ url_for('runs') }}">분석 기록</a></p>
 {% endblock %}

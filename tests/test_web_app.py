@@ -230,7 +230,10 @@ class WebAppTestCase(unittest.TestCase):
     def test_index_page_get(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn(b"Analyze Website", resp.data)
+        body = resp.data.decode("utf-8")
+        self.assertIn("무엇을 하려 할까요?", body)  # v3 시안에서 고른 H1
+        self.assertIn("분석하기", body)
+        self.assertIn('action="/analyze"', body)
 
     # ---- 2. invalid URL 거부 ----
 
@@ -274,6 +277,16 @@ class WebAppTestCase(unittest.TestCase):
         # 내부 evidence_id/rationale은 기본 화면에 노출하지 않는다.
         self.assertNotIn(b"evidence_ids", resp.data)
         self.assertNotIn(b'"rationale"', resp.data)
+        self.assertNotIn(b"deep-link-notice", resp.data)  # 첫 화면 주소에는 경고 없음
+
+    def test_analyze_warns_when_start_url_is_a_deep_page(self):
+        """실측: stock.naver.com/market/stock/kr/dividend/revenue(이미 목표 페이지)에서 시작해 클릭 0회로 끝났다."""
+        with patch("src.observer.run_observer") as mock_run_observer,              patch("src.task_discovery.run_for_run_id") as mock_run_td:
+            mock_run_observer.return_value = {"run_id": "RUN1", "run_dir": Path("x"), "element_count": 1, "excluded_count": 0, "content_block_count": 1}
+            mock_run_td.return_value = {"result": {"page": {"url": "https://example.org/a/b", "title": "E"}, "task_candidates": []},
+                                        "out_path": Path("x")}
+            resp = self.client.post("/analyze", data={"url": "https://example.org/a/b"})
+        self.assertIn(b"deep-link-notice", resp.data)
 
     def test_analyze_shows_empty_state_when_no_tasks_found(self):
         with patch("src.observer.run_observer") as mock_run_observer, \
@@ -467,7 +480,7 @@ class WebAppTestCase(unittest.TestCase):
         body = resp.data.decode("utf-8")
         self.assertIn("Download Python install manager", body)
         self.assertIn("Python 3.14.7", body)
-        self.assertIn("Primary target", body)
+        self.assertIn("분석기가 본 목표 후보", body)  # 내부 용어 'Primary target' 대신 사용자 문구
         # Jinja가 작은따옴표를 &#39;로 escape하므로, 따옴표가 없는 부분만 확인한다.
         self.assertIn("가장 직접적으로 대응한다", body)
 

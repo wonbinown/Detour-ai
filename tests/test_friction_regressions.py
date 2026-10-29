@@ -119,7 +119,18 @@ class FrictionRegressionTest(unittest.TestCase):
         ]
         r = self._run("OK3", steps, "success", True, judge_verdict="SUCCESS")
         self.assertIn("확인됐다", r["summary"])
+        self.assertNotIn("'다", r["summary"])  # 실측: "'수익률순'다(" 조사 오류
         self.assertTrue(r["task_outcome"]["task_completed"])
+
+    def test_zero_click_success_is_not_a_navigation_result(self):
+        """실측 결함 재현(stock.naver.com, 2026-10-29): 시작 화면에 이미 목표가 있어 클릭 0회로 SUCCESS.
+        Navigation Effort 100점과 종합 점수가 '탐색이 쉬운 사이트'처럼 보였다."""
+        r = self._run("ZERO", [_finish(1, "https://s.example/", "finish_success")], "success", True,
+                      judge_verdict="SUCCESS")
+        self.assertFalse(r["task_outcome"]["navigation_required"])
+        self.assertEqual(r["overall"]["composite_status"], "withheld_no_navigation_required")
+        self.assertIsNone(r["overall"]["estimated_ux_friction"])
+        self.assertIn("시작 화면에서 이미 목표 상태", r["summary"])
 
     def test_same_url_dom_change_is_not_backtracking(self):
         path = {"steps": [

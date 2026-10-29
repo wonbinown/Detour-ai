@@ -203,9 +203,40 @@ def _explain_openai_error(e: Exception, model: str) -> str:
         return "OpenAI 요청 속도 제한(429): 잠시 후 다시 시도하세요."
     if name == "BadRequestError" or status == 400:
         return f"OpenAI 요청 형식 오류(400): {body[:300]}"
+    if name == "LLMDeadlineExceeded":
+        return f"OpenAI 호출 전체 시간 상한 초과: {body}. DETOUR_LLM_HARD_DEADLINE으로 조정할 수 있습니다."
     if name in ("APITimeoutError", "APIConnectionError"):
         return f"OpenAI 연결 실패/시간 초과({name}): 네트워크 상태를 확인하세요."
     return f"OpenAI 호출 실패({name}): {body[:300]}"
+
+
+class LLMDeadlineExceeded(Exception):
+    pass
+
+
+def hard_deadline_seconds(timeout: float) -> float:
+    """호출 하나에 허용하는 전체 시간. SDK timeout은 응답 바이트 사이의 대기 한도라서, 응답이 조금씩
+    흘러오거나 재시도가 겹치면 전체 시간은 끝없이 길어질 수 있다(실측: 2,194초 걸린 호출 1건,
+    2026-10-26). DETOUR_LLM_HARD_DEADLINE으로 조정한다."""
+    env = os.environ.get("DETOUR_LLM_HARD_DEADLINE")
+    if env:
+        return float(env)
+    return timeout * (DEFAULT_SDK_MAX_RETRIES + 1) + 15.0
+
+
+def _call_with_deadline(fn, deadline: float):
+    """fn을 별도 스레드에서 실행하고 deadline 초가 지나면 기다리지 않고 실패로 처리한다.
+    늦게 끝난 스레드의 응답은 버린다(사용량은 OpenAI 쪽에서 과금될 수 있다)."""
+    import concurrent.futures
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="llm-call")
+    future = pool.submit(fn)
+    try:
+        return future.result(timeout=deadline)
+    except concurrent.futures.TimeoutError as e:
+        raise LLMDeadlineExceeded(f"{deadline:.0f}초 안에 응답이 끝나지 않았습니다") from e
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _create_response(model_name: str, purpose: str, **kwargs):
@@ -217,14 +248,13 @@ def _create_response(model_name: str, purpose: str, **kwargs):
         raise LLMClientError("openai 패키지가 설치되어 있지 않습니다. requirements.txt를 설치하세요.") from e
 
     _reserve_call()
-    client = OpenAI(
-        api_key=api_key,
-        timeout=float(os.environ.get("DETOUR_LLM_TIMEOUT") or DEFAULT_TIMEOUT_SECONDS),
-        max_retries=DEFAULT_SDK_MAX_RETRIES,
-    )
+    timeout = float(os.environ.get("DETOUR_LLM_TIMEOUT") or DEFAULT_TIMEOUT_SECONDS)
+    client = OpenAI(api_key=api_key, timeout=timeout, max_retries=DEFAULT_SDK_MAX_RETRIES)
     t0 = time.perf_counter()
     try:
-        response = client.responses.create(model=model_name, **kwargs)
+        response = _call_with_deadline(
+            lambda: client.responses.create(model=model_name, **kwargs), hard_deadline_seconds(timeout)
+        )
     except Exception as e:  # noqa: BLE001 - SDK 예외를 원인이 보이는 LLMClientError로 바꾼다
         message = _explain_openai_error(e, model_name)
         _record_usage(model_name, purpose, None, (time.perf_counter() - t0) * 1000, ok=False, error=message[:200])

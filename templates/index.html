@@ -1,22 +1,33 @@
 {% extends "base.html" %}
+{% set flow_step = 1 %}
 {% block title %}DETOUR AI{% endblock %}
 {% block content %}
-<section class="hero">
-  <h1>당신의 웹사이트에서 사용자는 목적지에 도달할 수 있을까요?</h1>
-  <p>DETOUR AI는 화면을 관찰해 대표 과제를 찾고, 독립 에이전트가 실제 브라우저로 과제를 수행한 기록을
-  근거로 성공 여부와 어려움의 후보를 보여 줍니다. 에이전트의 어려움은 사람 데이터로 확인되기 전까지 '후보'입니다.</p>
+<section class="hero" aria-labelledby="hero-title">
+  <h1 id="hero-title"><span>사용자는 당신의 화면에서</span> <span>무엇을 하려 할까요?</span></h1>
+  <p class="answer"><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
+    고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
+  <p class="who"><b>UX 리서처·기획자를 위해:</b> 테스트 과제를 빈 문서에서 쓰지 않고, 화면에서 찾은 후보를 검토하는 데서 시작하세요.</p>
+
+  <form method="post" action="{{ url_for('analyze') }}" id="analyze-form" class="analyze"
+    onsubmit="return showProcessing(this, 'processing-panel', ['사이트 첫 화면을 관찰합니다', '사용자가 하려 할 과제 후보를 찾습니다', '후보마다 성공 기준을 따로 만들어 둡니다']);">
+    <label class="field-label" for="url">분석할 주소</label>
+    <div class="field">
+      <input type="url" id="url" name="url" placeholder="https://www.python.org/" required autofocus
+        inputmode="url" autocomplete="off" spellcheck="false">
+      <button class="btn solid" type="submit">분석하기</button>
+    </div>
+    <p class="field-note">공개 사이트의 첫 화면부터 시작하세요. 로그인·결제·제출은 하지 않으며, 1~2분 걸립니다.</p>
+  </form>
+  <div id="processing-panel" class="processing hidden" aria-live="polite"></div>
 </section>
 
-<form
-  method="post"
-  action="{{ url_for('analyze') }}"
-  id="analyze-form"
-  onsubmit="return showProcessing(this, 'processing-panel', ['사이트를 관찰하는 중입니다...', '대표 Task를 찾는 중입니다...']);"
->
-  <label for="url">Website URL</label>
-  <input type="url" id="url" name="url" placeholder="https://www.python.org/" required autofocus>
-  <button type="submit">Analyze Website</button>
-</form>
-
-<div id="processing-panel" class="processing hidden" aria-live="polite"></div>
+<section class="how" aria-labelledby="how-title">
+  <h2 id="how-title" class="eyebrow">작동 방식</h2>
+  <ol class="how-steps">
+    <li><span class="num">01</span><strong>관찰</strong><p>첫 화면의 링크·버튼·본문을 기록합니다. 본 것만 근거로 씁니다.</p></li>
+    <li><span class="num">02</span><strong>과제 후보</strong><p>사용자가 하려 할 과제를 짐작하고, 각각의 성공 기준을 따로 적어 둡니다.</p></li>
+    <li><span class="num">03</span><strong>수행</strong><p>에이전트는 과제 문장만 받고 실제 브라우저로 길을 찾습니다.</p></li>
+    <li><span class="num">04</span><strong>독립 판정</strong><p>성공 기준을 아는 별도 판정자가 도착 화면만 보고 도달 여부를 정합니다.</p></li>
+  </ol>
+</section>
 {% endblock %}

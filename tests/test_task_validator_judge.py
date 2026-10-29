@@ -76,6 +76,17 @@ class TaskValidatorTest(unittest.TestCase):
         self.assertEqual(spec["status"], "needs_review")
         self.assertEqual(spec["validation"]["leaked_labels"], ["Documentation"])
 
+    def test_site_name_is_not_leakage(self):
+        """실측 결함 재현(python.org): 로고 링크 'Python'과 페이지 제목의 사이트 이름 때문에
+        Task 5개가 전부 needs_review가 됐다. 사이트 이름은 주제어이지 경로 단서가 아니다."""
+        page = {"url": "https://www.python.org/", "title": "Welcome to Python.org"}
+        elements = [
+            {"element_id": "E-0002", "text": "Python", "href": "https://www.python.org/"},
+            {"element_id": "E-0010", "text": "Downloads", "href": "https://www.python.org/downloads/"},
+        ]
+        self.assertEqual(task_validator.find_label_leakage("Python을 배우기 시작할 자료를 찾는다.", elements, page), [])
+        self.assertEqual(task_validator.find_label_leakage("Downloads에서 Python을 받는다", elements, page), ["Downloads"])
+
     def test_no_criteria_means_not_verifiable(self):
         r = self.run_validator([_task("T-001", "최신 Python 설치 파일을 받는다")], _criteria_llm(criteria=[]))
         spec = self.status_of(r, "T-001")

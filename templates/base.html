@@ -7,22 +7,30 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <div class="page">
-    <header class="site-header">
-      <a class="brand" href="{{ url_for('index') }}">DETOUR AI</a>
-    </header>
-    {% if llm_provider == 'fake' %}
-    <div class="mock-banner" data-testid="mock-banner">
-      MOCK 모드(DETOUR_LLM_PROVIDER=fake): Task·판정·점수는 규칙으로 만든 가짜 결과입니다. 화면·흐름 검증용이며 분석 결과로 쓰면 안 됩니다.
-    </div>
-    {% endif %}
-    <main class="content">
-      {% block content %}{% endblock %}
-    </main>
-    <footer class="site-footer">
-      <p>성공 여부는 독립 판정, 점수는 검증되지 않은 휴리스틱입니다. 에이전트의 실패는 사람 데이터로 확인되기 전까지 UX 문제 '후보'입니다.</p>
-    </footer>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
+    <nav class="topnav" aria-label="주요 메뉴">
+      <a href="{{ url_for('runs') }}">분석 기록</a>
+      <a class="btn line sm" href="{{ url_for('index') }}">새 분석</a>
+    </nav>
+  </header>
+  {% if llm_provider == 'fake' %}
+  <div class="mock-banner" data-testid="mock-banner">
+    MOCK 모드(DETOUR_LLM_PROVIDER=fake): Task·판정·점수는 규칙으로 만든 가짜 결과입니다. 화면·흐름 검증용이며 분석 결과로 쓰면 안 됩니다.
   </div>
+  {% endif %}
+  <main class="page">
+    {% if flow_step %}
+    {% set FLOW = ['주소 입력', '과제 선택', '수행·판정', '결과'] %}
+    <ol class="flow" aria-label="분석 단계">
+      {% for name in FLOW %}<li class="{{ 'done' if loop.index < flow_step else ('now' if loop.index == flow_step else '') }}"{% if loop.index == flow_step %} aria-current="step"{% endif %}><span>{{ '%02d'|format(loop.index) }}</span>{{ name }}</li>{% endfor %}
+    </ol>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <p>성공 여부는 실행한 에이전트와 분리된 독립 판정입니다. 점수는 사람 데이터로 검증되지 않은 휴리스틱이며, 에이전트의 실패는 확인 전까지 UX 문제 ‘후보’입니다.</p>
+  </footer>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
