@@ -41,10 +41,12 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, abort, jsonify, render_template, request, send_from_directory, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 from . import (
     browser_safety,
+    diagnosis,
+    diagnosis_view,
     observer,
     outcome_judge,
     path_executor,
@@ -279,9 +281,176 @@ def _load_target_bounding_box(project_root: Path, path_run_id: str, step_no: int
     return None
 
 
+def _diag_runtime():
+    return diagnosis.runtime(PROJECT_ROOT)
+
+
+DIAG_URLS = {
+    "screenshot": lambda pid, filename: url_for("screenshot", path_run_id=pid, filename=filename),
+    "observation": lambda run_id: url_for("observation_screenshot", run_id=run_id),
+    "task": lambda did, tid: url_for("diagnosis_task", diagnosis_id=did, task_id=tid),
+    "diagnosis": lambda did: url_for("diagnosis_page", diagnosis_id=did),
+}
+
+
+@app.template_filter("validation_text")
+def validation_text(code):
+    return diagnosis_view.VALIDATION_TEXT.get(code, code)
+
+
+def _home(form_error=None, prefill_url=None, status=200):
+    store, _ = _diag_runtime()
+    cards = diagnosis_view.home_cards(PROJECT_ROOT, store.list(limit=30), DIAG_URLS)
+    quality = diagnosis.review_agreement(PROJECT_ROOT)
+    return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
+                           prefill_url=prefill_url), status
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return _home()
+
+
+@app.route("/about")
+def about():
+    return render_template("about.html", max_tasks=diagnosis.MAX_TASKS, max_calls=diagnosis.max_calls())
+
+
+@app.route("/diagnoses", methods=["POST"])
+def create_diagnosis():
+    """새 진단: 주소 확인 후 즉시 진단 화면으로 보낸다. 관찰·과제 찾기는 작업 스레드가 한다(AC-1)."""
+    url = (request.form.get("url") or "").strip()
+    try:
+        url = observer.validate_url(url)
+    except observer.ObserverError:
+        return _home("올바른 주소가 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요.", url, 400)
+    if _unsafe_url_reason(url):
+        return _home(UNSAFE_URL_MESSAGE, url, 400)
+    store, worker = _diag_runtime()
+    diag = store.create(url)
+    worker.submit("prepare", diag["diagnosis_id"])
+    return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
+
+
+def _load_diag_or_404(diagnosis_id):
+    store, worker = _diag_runtime()
+    diag = store.load(diagnosis_id)
+    if diag is None:
+        abort(404)
+    return store, worker, diag
+
+
+def _diagnosis_view(diag, worker):
+    return diagnosis_view.build(PROJECT_ROOT, diag, DIAG_URLS, worker.position(diag["diagnosis_id"]))
+
+
+@app.route("/d/<diagnosis_id>")
+def diagnosis_page(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    v = _diagnosis_view(diag, worker)
+    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT}
+    if request.headers.get("X-Partial") == "body":
+        return render_template("_diagnosis_body.html", **ctx)
+    return render_template("diagnosis.html", **ctx)
+
+
+@app.route("/api/diagnoses/<diagnosis_id>")
+def diagnosis_api(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    return jsonify(diagnosis_id=diagnosis_id, status=diag["status"], revision=diag["revision"],
+                   active=diag["status"] in diagnosis.ACTIVE)
+
+
+@app.route("/d/<diagnosis_id>/start", methods=["POST"])
+def start_diagnosis(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    form = {
+        "enabled": request.form.getlist("enabled"),
+        "goal": {t["task_id"]: request.form.get(f"goal_{t['task_id']}", t["goal"]) for t in diag["tasks"]},
+        "new_goals": request.form.getlist("new_goal"),
+    }
+    errors = []
+
+    def apply(d):
+        try:
+            diagnosis.apply_task_review(d, form)
+        except diagnosis.ReviewError as e:
+            errors.append(str(e))
+
+    store.update(diagnosis_id, apply)
+    if errors:
+        v = _diagnosis_view(store.load(diagnosis_id), worker)
+        return render_template("diagnosis.html", v=v, kind_text=diagnosis.KIND_TEXT, form_error=errors[0]), 400
+    worker.submit("run", diagnosis_id)
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
+
+
+@app.route("/d/<diagnosis_id>/resume", methods=["POST"])
+def resume_diagnosis(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    errors = []
+
+    def apply(d):
+        try:
+            diagnosis.resume(d)
+        except diagnosis.ReviewError as e:
+            errors.append(str(e))
+
+    store.update(diagnosis_id, apply)
+    if not errors:
+        worker.submit("run", diagnosis_id)
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
+
+
+def _diag_task_or_404(diagnosis_id, task_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if not diagnosis.valid_task_id(task_id):
+        abort(404)
+    task = next((t for t in diag["tasks"] if t["task_id"] == task_id), None)
+    if task is None or task["status"] != "done":
+        abort(404)
+    run = result_view.load_run(PROJECT_ROOT, task.get("path_run_id") or "")
+    if run is None:
+        abort(404)
+    return diag, task, run
+
+
+@app.route("/d/<diagnosis_id>/t/<task_id>")
+def diagnosis_task(diagnosis_id, task_id):
+    diag, task, run = _diag_task_or_404(diagnosis_id, task_id)
+    path_run_id = run["path_result"]["path_run_id"]
+    run = {**run, "click_targets": result_view.load_click_targets(PROJECT_ROOT, run["path_result"])}
+    view = result_view.build_result_view(
+        run, lambda filename: url_for("screenshot", path_run_id=path_run_id, filename=filename))
+    others = [t for t in diag["tasks"] if t["status"] == "done"]
+    idx = next(i for i, t in enumerate(others) if t["task_id"] == task_id)
+    return render_template(
+        "diagnosis_task.html", r=view, metric_labels=METRIC_LABELS, diag=diag, task=task,
+        review=diagnosis.load_review(PROJECT_ROOT, path_run_id), review_choices=diagnosis.REVIEW_CHOICES,
+        prev_task=others[idx - 1] if idx > 0 else None, next_task=others[idx + 1] if idx + 1 < len(others) else None,
+        saved=request.args.get("saved") == "1")
+
+
+@app.route("/d/<diagnosis_id>/t/<task_id>/review", methods=["POST"])
+def review_diagnosis_task(diagnosis_id, task_id):
+    diag, task, run = _diag_task_or_404(diagnosis_id, task_id)
+    verdict = ((run.get("judgement") or {}).get("judgement") or {}).get("verdict")
+    try:
+        diagnosis.save_review(PROJECT_ROOT, run["path_result"]["path_run_id"], request.form.get("choice") or "",
+                              request.form.get("reason") or "", verdict)
+    except diagnosis.ReviewError:
+        abort(400)
+    return redirect(url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id, saved=1) + "#review", code=303)
+
+
+@app.route("/observations/<run_id>/screenshot.png")
+def observation_screenshot(run_id):
+    if not _SAFE_ID_RE.fullmatch(run_id):
+        abort(404)
+    directory = PROJECT_ROOT / "data" / "runs" / run_id
+    if not (directory / "screenshot.png").exists():
+        abort(404)
+    return send_from_directory(directory, "screenshot.png")
 
 
 @app.route("/analyze", methods=["POST"])

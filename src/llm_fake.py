@@ -103,11 +103,13 @@ def _decide_step(user: str) -> dict:
 
 def _success_criteria(user: str) -> dict:
     label = _label(_goal(user))
+    title_m = re.search(r'"title":\s*"([^"]*)"', user.split("<<<PAGE_DATA", 1)[-1])
+    start_title = title_m.group(1) if title_m else ""
     return {"success_criteria": [{
         "criterion": f"'{label}' 관련 페이지가 열려 있다",
         "observable_signal": label,
         "evidence_ids": [],
-    }]}
+    }], "already_met_on_start_page": bool(label) and label.lower() in start_title.lower()}
 
 
 def _judge(user: str) -> dict:

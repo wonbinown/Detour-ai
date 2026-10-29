@@ -5,13 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}DETOUR AI{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='diagnosis.css') }}">
 </head>
 <body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
-      <a href="{{ url_for('runs') }}">분석 기록</a>
-      <a class="btn line sm" href="{{ url_for('index') }}">새 분석</a>
+      {% set here = request.endpoint %}
+      <a href="{{ url_for('index') }}"{% if here in ('index', 'diagnosis_page', 'diagnosis_task') %} aria-current="page"{% endif %}>진단</a>
+      <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
+      <a href="{{ url_for('about') }}"{% if here == 'about' %} aria-current="page"{% endif %}>방법과 한계</a>
+      <a class="btn line sm" href="{{ url_for('index') }}#new">새 진단</a>
     </nav>
   </header>
   {% if llm_provider == 'fake' %}
@@ -19,18 +24,20 @@
     MOCK 모드(DETOUR_LLM_PROVIDER=fake): Task·판정·점수는 규칙으로 만든 가짜 결과입니다. 화면·흐름 검증용이며 분석 결과로 쓰면 안 됩니다.
   </div>
   {% endif %}
-  <main class="page">
+  <main class="page" id="main">
     {% if flow_step %}
-    {% set FLOW = ['주소 입력', '과제 선택', '수행·판정', '결과'] %}
-    <ol class="flow" aria-label="분석 단계">
+    {% set FLOW = flow_labels or ['주소 입력', '과제 선택', '수행·판정', '결과'] %}
+    <ol class="flow" aria-label="진행 단계">
       {% for name in FLOW %}<li class="{{ 'done' if loop.index < flow_step else ('now' if loop.index == flow_step else '') }}"{% if loop.index == flow_step %} aria-current="step"{% endif %}><span>{{ '%02d'|format(loop.index) }}</span>{{ name }}</li>{% endfor %}
     </ol>
     {% endif %}
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">
-    <p>성공 여부는 실행한 에이전트와 분리된 독립 판정입니다. 점수는 사람 데이터로 검증되지 않은 휴리스틱이며, 에이전트의 실패는 확인 전까지 UX 문제 ‘후보’입니다.</p>
+    <p>DETOUR AI는 AI 에이전트가 사이트를 직접 사용해 본 기록을 보여 줍니다. 실제 사용자 테스트를 대신하지 않습니다.
+      <a href="{{ url_for('about') }}">방법과 한계</a></p>
   </footer>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

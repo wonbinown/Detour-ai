@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}DETOUR AI — 사이트 진단{% endblock %}
+{% block content %}
+<section class="hero home-hero" aria-labelledby="hero-title">
+  <h1 id="hero-title"><span>사용자는 당신의 화면에서</span> <span>무엇을 하려 할까요?</span></h1>
+  <p class="answer"><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
+    고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
+  <p class="who"><b>UX 리서처·기획자를 위해:</b> 테스트 과제를 빈 문서에서 쓰지 않고, 화면에서 찾은 후보를 검토하는 데서 시작하세요.</p>
+
+  <form method="post" action="{{ url_for('create_diagnosis') }}" id="new" class="analyze" data-testid="new-diagnosis">
+    <label class="field-label" for="url">진단할 사이트 주소</label>
+    <div class="field">
+      <input type="url" id="url" name="url" placeholder="https://www.python.org/" required
+        inputmode="url" autocomplete="url" spellcheck="false" value="{{ prefill_url or '' }}">
+      <button class="btn solid" type="submit">진단 시작</button>
+    </div>
+    {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
+    <p class="field-note">사이트 첫 화면 주소를 넣으세요. 과제 후보를 먼저 보여 드리고, 고른 과제만 수행합니다(과제당 1~2분).
+      로그인·결제·제출은 하지 않습니다. 결과는 AI 에이전트의 실행 기록이며, 실제 사용자 시험을 대신하지 않습니다.</p>
+  </form>
+</section>
+
+<section class="home-list" aria-labelledby="recent-title">
+  <div class="section-head">
+    <h2 class="section-title" id="recent-title">최근 진단</h2>
+    {% if quality.agree or quality.disagree or quality.unsure %}
+    <p class="section-meta" data-testid="review-quality">판정 검수 {{ quality.agree + quality.disagree + quality.unsure }}건
+      {% if quality.rate is not none %}· 판정과 같음 {{ quality.rate }}%{% endif %}{% if quality.unsure %} · 판단 보류 {{ quality.unsure }}건{% endif %}</p>
+    {% endif %}
+  </div>
+  {% if cards %}
+  <ul class="diag-cards" data-testid="diagnosis-list">
+    {% for c in cards %}
+    <li>
+      <a class="diag-card" href="{{ c.url }}">
+        <span class="diag-thumb">{% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">{% else %}<span class="diag-thumb-empty" aria-hidden="true">{{ c.d.site[:1]|upper }}</span>{% endif %}</span>
+        <span class="diag-card-body">
+          <span class="diag-card-top">
+            <span class="diag-site">{{ c.d.site }}</span>
+            <span class="chip chip-{{ c.tone }}">{{ c.status_text }}{% if c.progress %} {{ c.progress }}{% endif %}</span>
+          </span>
+          {% if c.headline %}<span class="diag-headline">{{ c.headline }}</span>{% endif %}
+          {% if c.top_issue %}<span class="diag-issue">먼저 볼 문제: {{ c.top_issue }}</span>{% endif %}
+          {% if c.error %}<span class="diag-issue">{{ c.error }}</span>{% endif %}
+          <span class="diag-meta">{{ c.created }}</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-block" data-testid="home-empty">
+    <p class="strong">아직 진단한 사이트가 없습니다.</p>
+    <p>주소를 넣으면 이렇게 진행됩니다.</p>
+    <ol class="how-steps compact">
+      <li><span class="num">01</span><strong>관찰</strong><p>첫 화면의 링크·버튼·본문을 기록합니다.</p></li>
+      <li><span class="num">02</span><strong>과제 검토</strong><p>사용자가 하려 할 과제 후보를 보고 켜고 끄거나 고칩니다.</p></li>
+      <li><span class="num">03</span><strong>수행</strong><p>에이전트가 과제 문장만 들고 실제 브라우저로 길을 찾습니다.</p></li>
+      <li><span class="num">04</span><strong>리포트</strong><p>도달 여부와 먼저 볼 문제를 화면 기록과 함께 정리합니다.</p></li>
+    </ol>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

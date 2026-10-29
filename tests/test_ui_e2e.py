@@ -52,12 +52,15 @@ class UiE2ETest(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def _analyze(self, page):
+        # R1부터 첫 화면은 사이트 진단을 시작한다(tests/test_diagnosis_e2e.py). 과제 1개 흐름(/analyze)은 화면 진입점이
+        # 없는 내부 경로로 남았으므로(D-021) 같은 폼 제출을 직접 만들어 결과 화면 세부를 계속 검증한다.
         page.goto(self.app_url + "/")
         page.screenshot(path=str(self.shots / "01_index.png"), full_page=True)
         self.assertIn("무엇을 하려 할까요", page.inner_text("h1"))
         self.assertIn("MOCK 모드", page.inner_text("[data-testid=mock-banner]"))
-        page.fill("#url", self.site_url)
-        page.click("button[type=submit]")
+        page.evaluate("""(u) => { const f = document.createElement('form'); f.method = 'post'; f.action = '/analyze';
+            const i = document.createElement('input'); i.name = 'url'; i.value = u; f.appendChild(i);
+            document.body.appendChild(f); f.submit(); }""", self.site_url)
         page.wait_for_selector("#run-task-form", timeout=60000)
         page.screenshot(path=str(self.shots / "02_tasks.png"), full_page=True)
 

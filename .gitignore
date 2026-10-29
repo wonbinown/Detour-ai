@@ -19,3 +19,5 @@ frontend_preview/dist/
 data/task_specs/
 data/reports/
 data/llm_usage.jsonl
+data/diagnoses/
+data/human_reviews/

@@ -505,6 +505,17 @@ def make_path_run_id() -> str:
     return f"{ts}_{suffix}"
 
 
+def _notify_step(on_step, step_entry: dict) -> None:
+    """진행 화면용 알림(사이트 진단의 실시간 진행). 알림 실패가 실행을 멈추지 않게 한다."""
+    if on_step is None:
+        return
+    try:
+        on_step({k: step_entry.get(k) for k in ("step_no", "url", "title", "action", "element_text")}
+                | {"action_effect": (step_entry.get("outcome") or {}).get("action_effect")})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _write_json_atomic(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_name(path.name + ".tmp")
@@ -555,6 +566,7 @@ def execute_path(
     max_steps: int = MAX_STEPS,
     policy=None,
     max_run_seconds: float = MAX_RUN_SECONDS,
+    on_step: Callable[[dict], None] | None = None,
 ) -> dict:
     """브라우저를 열어 Step을 반복하며 Path를 실행하고, 매 Step 결과를 즉시
     디스크에 저장한다(중간에 중단돼도 이미 진행된 Step은 남아있게 하기 위함).
@@ -792,6 +804,7 @@ def execute_path(
                 }
                 steps_record.append(step_entry)
                 prior_steps_for_prompt.append(step_entry)
+                _notify_step(on_step, step_entry)
 
                 if action == "finish_success":
                     status, success, stop_reason = "success", True, reason

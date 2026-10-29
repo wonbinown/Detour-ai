@@ -21,10 +21,11 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src import result_view  # noqa: E402
+from src import diagnosis, diagnosis_view, result_view  # noqa: E402
 
 INTERNAL_TERMS = ["Primary target", "Goal candidates", "goal_completion", "llm_with_code_quote_check",
-                  "composite_status", "navigation_effort_detail"]
+                  "composite_status", "navigation_effort_detail", "likely_met_on_start_page", "label_leakage_risk",
+                  "skipped_budget", "requires_restricted_action", "휴리스틱"]
 BROKEN_PARTICLE = re.compile(r"[’'\"][다]\s*[.(]")
 
 VISIBLE_TEXT_JS = """() => {
@@ -80,6 +81,39 @@ def check_consistency(run, issues, label):
     return view
 
 
+def check_diagnoses(page, base, issues, shots):
+    """사이트 진단 화면(R1): 진단마다 진단 화면, 끝난 과제마다 과제 상세. 화면의 상태·결론을 저장 데이터와 대조한다."""
+    store = diagnosis.DiagnosisStore(ROOT)
+    out = []
+    for diag in store.list(limit=200):
+        did = diag["diagnosis_id"]
+        label = f"diagnosis {did} ({diag['site']})"
+        check_page(page, f"{base}/d/{did}", issues, label, shot=shots / f"diag_{did}.png")
+        shown_status = page.inner_text("[data-testid=diagnosis-status]")
+        expected_status = diagnosis_view.STATUS_TEXT[diag["status"]]
+        if not shown_status.strip().startswith(expected_status):
+            issues.append(f"{label}: 화면 상태 '{shown_status}' != 저장 상태 '{expected_status}'")
+        task_pages = []
+        if diag["status"] in ("completed", "interrupted"):
+            report = diagnosis.build_report(ROOT, diag)
+            shown = page.inner_text(".report-headline").strip()
+            if shown != report["headline"]:
+                issues.append(f"{label}: 화면 결론 '{shown}' != 저장 데이터 '{report['headline']}'")
+            shown_issues = page.eval_on_selector_all("[data-testid=top-issues] .issue-title", "els => els.map(e => e.innerText)")
+            if shown_issues != [f["title"] for f in report["top_issues"]]:
+                issues.append(f"{label}: 먼저 볼 문제가 저장 데이터와 다름 {shown_issues}")
+            for t in diag["tasks"]:
+                if t["status"] != "done":
+                    continue
+                url = f"{base}/d/{did}/t/{t['task_id']}"
+                check_page(page, url, issues, f"{label} {t['task_id']}")
+                if page.locator("[data-testid=review-panel]").count() != 1:
+                    issues.append(f"{label} {t['task_id']}: 판정 검수 영역 없음")
+                task_pages.append(t["task_id"])
+        out.append({"diagnosis_id": did, "site": diag["site"], "status": diag["status"], "task_pages": task_pages})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:5000")
@@ -129,9 +163,15 @@ def main():
         resp = page.goto(args.base + "/runs/does_not_exist")
         if resp.status != 404:
             issues.append(f"없는 실행 ID가 {resp.status}")
+        check_page(page, args.base + "/about", issues, "about", shot=shots / "about.png")
+        diagnoses = check_diagnoses(page, args.base, issues, shots)
+        if page.goto(args.base + "/d/D20990101T000000_abcdef").status != 404:
+            issues.append("없는 진단 ID가 404가 아님")
         browser.close()
 
-    print(json.dumps({"pages_checked": len(checked) + 2, "runs": checked, "issues": issues}, ensure_ascii=False, indent=1))
+    pages = len(checked) + 3 + sum(1 + len(d["task_pages"]) for d in diagnoses)
+    print(json.dumps({"pages_checked": pages, "runs": checked, "diagnoses": diagnoses, "issues": issues},
+                     ensure_ascii=False, indent=1))
     return 1 if issues else 0
 
 

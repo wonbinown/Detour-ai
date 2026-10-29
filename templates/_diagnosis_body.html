@@ -1,0 +1,171 @@
+{% set d = v.d %}
+<header class="diag-head">
+  <div>
+    <p class="eyebrow">사이트 진단 · {{ v.created }}</p>
+    <h1 class="page-title">{{ d.site }}</h1>
+    <p class="meta"><a href="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a>
+      {% if v.duration %}<span>소요 {{ v.duration }}</span>{% endif %}
+      {% if d.llm_calls %}<span>LLM 호출 {{ d.llm_calls }}회</span>{% endif %}</p>
+  </div>
+  <span class="chip chip-{{ v.tone }} chip-lg" data-testid="diagnosis-status">{{ v.status_text }}{% if d.status in ('queued', 'running') %} {{ v.progress.done }}/{{ v.progress.total }}{% endif %}</span>
+</header>
+
+{# ───────────── 준비 중: 관찰 → 과제 찾기 → 성공 기준 ───────────── #}
+{% if d.status == 'preparing' %}
+<section class="panel prep" aria-live="polite">
+  {% if v.queue_position %}<p class="notice">앞에 진행 중인 진단이 {{ v.queue_position }}개 있습니다. 차례가 되면 바로 시작합니다.</p>{% endif %}
+  <ol class="stage-list">
+    {% for s in v.stages %}
+    <li class="stage stage-{{ s.state }}"><span class="stage-mark" aria-hidden="true"></span>{{ s.label }}
+      {% if s.state == 'now' %}<span class="sr">(진행 중)</span>{% elif s.state == 'done' %}<span class="sr">(완료)</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <p class="small">{{ v.stage_text }}… 보통 30초~1분 걸립니다. 이 화면을 닫아도 준비는 계속되고, 진단 목록에서 다시 열 수 있습니다.</p>
+  {% if v.observation_url %}
+  <figure class="start-shot"><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면"><figcaption>관찰한 첫 화면</figcaption></figure>
+  {% endif %}
+</section>
+
+{# ───────────── 실패 ───────────── #}
+{% elif d.status == 'failed' %}
+<section class="panel error-panel" role="alert">
+  <h2>진단을 준비하지 못했습니다</h2>
+  <p>{{ d.error or '예상하지 못한 오류로 중단됐습니다.' }}</p>
+  <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
+    <input type="hidden" name="url" value="{{ d.url }}">
+    <button class="btn solid" type="submit">같은 주소로 다시 진단</button>
+    <a class="btn line" href="{{ url_for('index') }}#new">다른 주소 입력</a>
+  </form>
+</section>
+
+{# ───────────── 과제 검토 ───────────── #}
+{% elif d.status == 'ready' %}
+<section class="review-layout" aria-labelledby="review-title">
+  <div class="review-side">
+    {% if v.observation_url %}
+    <figure class="start-shot sticky"><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면"><figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %} · {{ d.start_title }}{% endif %}</figcaption></figure>
+    {% endif %}
+  </div>
+  <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="review-main" id="task-review" data-max="{{ v.max_tasks }}">
+    <h2 class="section-title" id="review-title">수행할 과제를 고르세요</h2>
+    <p class="lede">첫 화면에서 찾은 근거로 짐작한 과제입니다. 문장을 사용자의 말로 고쳐도 되고, 직접 추가해도 됩니다. 한 번에 최대 {{ v.max_tasks }}개.</p>
+    {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
+    {% if not v.rows %}
+    <p class="notice">첫 화면에서 뚜렷한 과제 후보를 찾지 못했습니다. 아래에 직접 과제를 적어 시작할 수 있습니다.</p>
+    {% endif %}
+    <ul class="task-edit-list">
+      {% for r in v.rows %}{% set t = r.task %}
+      <li class="task-edit{% if not r.editable %} is-disabled{% endif %}">
+        <label class="switch">
+          <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not r.editable %}disabled{% endif %}
+            aria-label="이 과제 수행">
+          <span class="switch-ui" aria-hidden="true"></span>
+        </label>
+        <div class="task-edit-body">
+          <input class="task-goal" type="text" name="goal_{{ t.task_id }}" value="{{ t.goal }}" maxlength="120"
+            aria-label="과제 문장" {% if not r.editable %}disabled{% endif %}>
+          {% if r.reasons %}
+          <ul class="task-reasons">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if not r.editable %}<p class="task-reasons-note">검증에서 제외된 과제입니다.</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="task-add">
+      <label class="field-label" for="new_goal_1">직접 추가할 과제 <span class="sub">선택 · 사용자가 이 사이트에서 하려는 일을 한 문장으로</span></label>
+      <input class="task-goal" type="text" id="new_goal_1" name="new_goal" maxlength="120" placeholder="예: 환불 규정을 확인한다">
+      <input class="task-goal" type="text" name="new_goal" maxlength="120" aria-label="직접 추가할 과제 2">
+    </div>
+    <div class="review-footer">
+      <p class="small" data-testid="run-estimate"><span data-count>{{ v.rows|selectattr('task.enabled')|list|length }}</span>개 수행 · 과제당 1~2분 · 수행 중에는 이 화면을 닫아도 됩니다.</p>
+      <button class="btn solid" type="submit">진단 시작</button>
+    </div>
+  </form>
+</section>
+
+{# ───────────── 수행 중 / 대기 ───────────── #}
+{% elif d.status in ('queued', 'running') %}
+<section class="panel" aria-labelledby="progress-title">
+  <h2 class="section-title" id="progress-title">과제 수행</h2>
+  {% if v.queue_position %}<p class="notice">앞에 진행 중인 진단이 {{ v.queue_position }}개 있습니다. 차례가 되면 바로 시작합니다.</p>{% endif %}
+  <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ v.progress.total }}" aria-valuenow="{{ v.progress.done }}"
+    aria-label="끝난 과제 {{ v.progress.done }}개 / {{ v.progress.total }}개"><span style="width: {{ (100 * v.progress.done / v.progress.total)|round|int if v.progress.total else 0 }}%"></span></div>
+  <ol class="run-tasks" aria-live="polite">
+    {% for r in v.rows if r.task.status not in ('off', 'rejected') %}{% set t = r.task %}
+    <li class="run-task tone-{{ r.tone }}">
+      <span class="run-dot" aria-hidden="true"></span>
+      <div class="run-task-body">
+        <p class="run-task-goal">{{ t.goal }}</p>
+        <p class="run-task-status">{{ r.status_text }}{% if r.phase_text %} · {{ r.phase_text }}{% endif %}{% if r.duration %} · {{ r.duration }}{% endif %}{% if t.error %} · {{ t.error }}{% endif %}</p>
+        {% if r.live %}
+        <p class="run-live">{{ r.live.step_no }}단계 · {{ r.live.title }} · {{ r.live.label }}{% if r.live.effect %} → {{ r.live.effect }}{% endif %}</p>
+        {% endif %}
+        {% if r.detail_url %}<a class="text-link" href="{{ r.detail_url }}">결과 보기</a>{% endif %}
+      </div>
+      {% if r.screenshot %}<img class="run-shot" src="{{ r.screenshot }}" alt="지금 에이전트가 보고 있는 화면">{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="small">이 화면은 자동으로 새로 고쳐집니다. 닫아도 진단은 계속되며, 진단 목록에서 다시 열 수 있습니다.</p>
+</section>
+
+{# ───────────── 리포트 ───────────── #}
+{% else %}{% set rep = v.report %}
+{% if d.status == 'interrupted' %}
+<section class="notice" role="status">
+  <strong>진단이 중간에 멈췄습니다.</strong> 서버가 다시 시작되어 수행 중이던 과제가 중단됐습니다. 끝난 과제 결과는 그대로 있습니다.
+  <form method="post" action="{{ url_for('resume_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
+    <button class="btn solid sm" type="submit">남은 과제 이어서 수행</button>
+  </form>
+</section>
+{% endif %}
+<section class="report-head" data-testid="report">
+  <p class="eyebrow">결론</p>
+  <p class="report-headline">{{ rep.headline }}</p>
+  <ul class="kind-chips">
+    {% for kind, n in rep.counts.items() if n %}<li class="chip chip-kind-{{ kind }}">{{ kind_text[kind] }} {{ n }}</li>{% endfor %}
+  </ul>
+  <p class="small">도달 여부는 과제를 수행한 에이전트가 아니라, 성공 기준을 따로 받은 판정자가 정했습니다. 판정 검수 {{ rep.reviewed }}/{{ rep.judged }}{% if rep.reviewed %} · 판정과 같음 {{ rep.agreed }} · 다름 {{ rep.disagreed }}{% endif %}.</p>
+</section>
+
+<section aria-labelledby="issues-title">
+  <h2 class="section-title" id="issues-title">먼저 볼 문제</h2>
+  {% if rep.top_issues %}
+  <ol class="issue-list" data-testid="top-issues">
+    {% for f in rep.top_issues %}
+    <li class="issue basis-{{ f.basis }}">
+      <a href="{{ f.url }}">
+        <span class="issue-top"><span class="basis">{{ f.basis_text }}</span><span class="issue-title">{{ f.title }}</span></span>
+        <span class="issue-evidence">{{ f.evidence }}</span>
+        <span class="issue-task">과제: {{ f.goal }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if rep.more_issues %}<p class="small">이 밖에 {{ rep.more_issues }}개 항목은 과제별 결과에 있습니다.</p>{% endif %}
+  {% else %}
+  <p class="empty-state">기록에서 걸림돌 신호가 나오지 않았습니다. 에이전트 한 번의 실행이므로 사람에게도 쉽다고 단정할 수는 없습니다.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="tasks-title">
+  <h2 class="section-title" id="tasks-title">과제별 결과</h2>
+  <ul class="result-rows" data-testid="task-results">
+    {% for r in rep.rows if r.task.status not in ('off',) %}{% set t = r.task %}{% set out = r.outcome %}
+    <li class="result-row tone-{{ r.tone }}">
+      {% if r.detail_url %}<a class="result-row-link" href="{{ r.detail_url }}">{% else %}<div class="result-row-link">{% endif %}
+        <span class="result-kind">{{ r.kind_text or r.status_text }}</span>
+        <span class="result-goal">{{ t.goal }}{% if t.source == 'user' or t.goal != t.original_goal %} <span class="tag">직접 작성</span>{% endif %}</span>
+        <span class="result-meta">
+          {% if out and out.behavior %}클릭 {{ out.behavior.clicks }} · {{ out.behavior.steps }}단계{% endif %}
+          {% if r.review_text %} · 검수: {{ r.review_text }}{% endif %}
+          {% if t.error %}{{ t.error }}{% endif %}
+          {% if t.status == 'rejected' %}{{ (t.validation.issues|map('validation_text')|join(', ')) }}{% endif %}
+        </span>
+      {% if r.detail_url %}</a>{% else %}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

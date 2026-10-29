@@ -237,12 +237,14 @@ class WebAppTestCase(unittest.TestCase):
     # ---- 1. index page GET ----
 
     def test_index_page_get(self):
-        resp = self.client.get("/")
+        with patch("src.web_app.PROJECT_ROOT", self.tmp_dir):
+            resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
         self.assertIn("무엇을 하려 할까요?", body)  # v3 시안에서 고른 H1
-        self.assertIn("분석하기", body)
-        self.assertIn('action="/analyze"', body)
+        self.assertIn("진단 시작", body)
+        self.assertIn('action="/diagnoses"', body)  # R1: 첫 화면은 사이트 진단을 시작한다
+        self.assertIn('data-testid="home-empty"', body)  # 진단 기록이 없을 때의 안내
 
     # ---- 2. invalid URL 거부 ----
 

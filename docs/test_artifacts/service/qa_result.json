@@ -1,6 +1,28 @@
 {
- "pages_checked": 25,
+ "pages_checked": 31,
  "runs": [
+  {
+   "path_run_id": "20261029T134730921477Z_4a1e4c33",
+   "site": "www.python.org",
+   "model": "gpt-6-luna",
+   "mock": false,
+   "verdict": "SUCCESS",
+   "navigation_required": true,
+   "findings": [
+    "측정: 이번 실행에서는 눈에 띄는 걸림돌이 없었습니다"
+   ]
+  },
+  {
+   "path_run_id": "20261029T134658864681Z_d2976de8",
+   "site": "www.python.org",
+   "model": "gpt-6-luna",
+   "mock": false,
+   "verdict": "SUCCESS",
+   "navigation_required": true,
+   "findings": [
+    "측정: 이번 실행에서는 눈에 띄는 걸림돌이 없었습니다"
+   ]
+  },
   {
    "path_run_id": "20261029T123927522656Z_1daae645",
    "site": "news.naver.com",
@@ -105,7 +127,7 @@
    "navigation_required": true,
    "findings": [
     "평가 방법: 독립 판정이 없는 실행입니다",
-    "측정: 눌러도 반응이 없는 요소가 있었습니다"
+    "측정: 눌러도 변화가 관측되지 않은 요소가 있었습니다"
    ]
   },
   {
@@ -267,6 +289,17 @@
    "navigation_required": true,
    "findings": [
     "평가 방법: 독립 판정이 없는 실행입니다"
+   ]
+  }
+ ],
+ "diagnoses": [
+  {
+   "diagnosis_id": "D20261029T134630_23ba20",
+   "site": "www.python.org",
+   "status": "completed",
+   "task_pages": [
+    "T-002",
+    "T-003"
    ]
   }
  ],

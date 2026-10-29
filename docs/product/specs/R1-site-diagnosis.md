@@ -21,20 +21,20 @@
 `SERVICE_MAP.md` 3절 "첫 진단", "문제 확인", "판정 검수".
 
 ## 수용 기준
-| ID | 기준 | 자동 테스트(예정) |
+| ID | 기준 | 자동 테스트 |
 |---|---|---|
-| AC-1 | 진단 시작 직후 진행 화면으로 이동하고, 요청은 1초 안에 응답한다 | `test_diagnosis_flow::test_start_returns_immediately` |
-| AC-2 | 진행 화면에서 과제마다 대기/수행 중/완료/실패가 보이고, 새로고침해도 이어서 보인다 | `test_ui_diagnosis_e2e` |
-| AC-3 | 수행 중인 과제의 최근 단계 화면이 진행 화면에 보인다(실제 저장된 스크린샷) | `test_ui_diagnosis_e2e` |
-| AC-4 | 모든 과제가 끝나면 같은 주소가 사이트 리포트가 되고, 과제 성공 수는 독립 판정 SUCCESS + 이동 필요만 센다 | `test_diagnosis_report::test_success_count_rules` |
-| AC-5 | 리포트의 "먼저 볼 문제"는 과제들의 발견 항목에서 측정 > 추정 > 평가 방법 순으로 고르고, 누르면 해당 과제 상세로 간다 | `test_diagnosis_report::test_top_issues_order` |
-| AC-6 | 과제 후보를 끄면 실행하지 않고, 문장을 고치면 고친 문장으로 실행·판정한다(성공 기준은 고친 문장으로 다시 만든다) | `test_diagnosis_flow::test_edited_task` |
-| AC-7 | 과제 하나가 실패·오류여도 나머지 과제는 계속 수행하고, 리포트에 그 과제의 상태가 보인다 | `test_diagnosis_flow::test_one_task_error` |
-| AC-8 | 서버가 진단 중에 재시작되면 그 진단은 "중단됨"으로 보이고, 완료된 과제 결과는 남는다 | `test_diagnosis_flow::test_interrupted` |
-| AC-9 | 판정 맞음/틀림/판단 보류를 누르면 저장되고, 리포트에 "검수 n/m"이 보인다. 원본 판정은 바뀌지 않는다 | `test_human_review` |
-| AC-10 | 진단 1회의 LLM 호출 수에 상한이 있고(기본 120회), 넘으면 남은 과제를 "비용 상한으로 건너뜀"으로 표시한다 | `test_diagnosis_flow::test_budget` |
-| AC-11 | 시작 화면에서 이미 달성될 것으로 보이는 후보는 표시되고 기본으로 꺼진다 | `test_task_discovery_*` |
-| AC-12 | 1280px·375px에서 가로 넘침 없음, JS 오류 없음, 내부 용어 노출 없음 | `tools/qa_service.py` 확장 |
+| AC-1 | 진단 시작 직후 진행 화면으로 이동하고, 요청은 1초 안에 응답한다 | `test_diagnosis_flow::test_start_is_queued_and_returns_before_work`, `test_diagnosis_e2e`(5초 안에 진단 화면) |
+| AC-2 | 진행 화면에서 과제마다 대기/수행 중/완료/실패가 보이고, 새로고침해도 이어서 보인다 | `test_diagnosis_e2e`(진행 중 새로고침) |
+| AC-3 | 수행 중인 과제의 최근 단계 화면이 진행 화면에 보인다(실제 저장된 스크린샷) | `test_diagnosis_flow::test_live_progress_and_phase_are_saved`, `test_diagnosis_e2e`, 실제 진단 `docs/test_artifacts/live/03_progress.png` |
+| AC-4 | 모든 과제가 끝나면 같은 주소가 사이트 리포트가 되고, 과제 성공 수는 독립 판정 SUCCESS + 이동 필요만 센다 | `test_diagnosis_flow::ReportTest::test_success_count_rules` |
+| AC-5 | 리포트의 "먼저 볼 문제"는 과제들의 발견 항목에서 측정 > 추정 > 평가 방법 순으로 고르고, 누르면 해당 과제 상세로 간다 | `test_diagnosis_flow::ReportTest::test_top_issues_order_measured_first`, `test_diagnosis_e2e`(문제 → 과제 상세 #findings) |
+| AC-6 | 과제 후보를 끄면 실행하지 않고, 문장을 고치면 고친 문장으로 실행·판정한다(성공 기준은 고친 문장으로 다시 만든다) | `test_diagnosis_flow::test_off_tasks_not_run_and_edited_goal_is_revalidated`, `test_user_task_rejected_by_validator_is_not_run` |
+| AC-7 | 과제 하나가 실패·오류여도 나머지 과제는 계속 수행하고, 리포트에 그 과제의 상태가 보인다 | `test_diagnosis_flow::test_one_task_error_does_not_stop_others` |
+| AC-8 | 서버가 진단 중에 재시작되면 그 진단은 "중단됨"으로 보이고, 완료된 과제 결과는 남는다 | `test_diagnosis_flow::test_interrupted_on_restart_keeps_finished_results`(이어서 수행 포함) |
+| AC-9 | 판정 맞음/틀림/판단 보류를 누르면 저장되고, 리포트에 "검수 n/m"이 보인다. 원본 판정은 바뀌지 않는다 | `test_diagnosis_flow::ReportTest::test_human_review_is_separate_and_counted`, `test_diagnosis_e2e` |
+| AC-10 | 진단 1회의 LLM 호출 수에 상한이 있고(기본 120회), 넘으면 남은 과제를 "비용 상한으로 건너뜀"으로 표시한다 | `test_diagnosis_flow::test_budget_skips_remaining_tasks` |
+| AC-11 | 시작 화면에서 이미 달성될 것으로 보이는 후보는 표시되고 기본으로 꺼진다 | `test_diagnosis_flow::test_prepare_defaults_rejected_and_met_on_start_off`, 실제 진단(python.org T-001 기본 꺼짐) |
+| AC-12 | 1280px·375px에서 가로 넘침 없음, JS 오류 없음, 내부 용어 노출 없음 | `test_diagnosis_e2e`(375px), `tools/qa_service.py`(진단·과제 상세 대조) |
 
 ## 실패·빈 상태
 | 상태 | 사용자가 보는 것 | 다음 행동 |
@@ -64,3 +64,10 @@
 
 ## 결정
 D-019(제품 계획 체계), 신규 D-020(진단 실행 방식: 프로세스 내 단일 작업 스레드)은 구현 시작 전에 기록한다.
+
+## 구현 결과 (2026-10-29)
+- 코드: `src/diagnosis.py`(저장소·작업 스레드·과제 검토 반영·검수·리포트 집계), `src/diagnosis_view.py`(화면 값),
+  `templates/home.html`·`diagnosis.html`·`_diagnosis_body.html`·`diagnosis_task.html`·`about.html`, `static/diagnosis.css`·`diagnosis.js`,
+  `src/path_executor.py`(`on_step` 알림), `src/task_validator.py`(직접 쓴 과제, 시작 화면 충족 예측), `src/task_discovery_prompts.py`(사이트 중립·규칙 5·6).
+- 사람 검수는 정의서의 `judgement.json human_review` 대신 `data/human_reviews/<path_run_id>.json`에 저장한다(원본 판정 파일 불변, D-021).
+- 실제 진단 1회(python.org, gpt-6-luna): 후보 3개 중 1개를 시작 화면 충족 예상으로 기본 끔, 2개 수행 → 2개 도달. LLM 20회, 입력 23.5만·출력 0.4만 토큰, 소요 1분 3초(수행).

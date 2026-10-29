@@ -1,0 +1,681 @@
+"""사이트 진단(R1, docs/product/specs/R1-site-diagnosis.md).
+
+주소 하나로 과제 여러 개를 수행하고 사이트 리포트로 묶는다. 요청은 즉시 응답하고, 실제 작업은
+웹 앱 프로세스 안의 작업 스레드 하나가 대기열 순서대로 처리한다(D-021). 진단 상태는
+data/diagnoses/<id>/diagnosis.json에 매 변화마다 저장하므로, 화면은 새로고침해도 이어서 보이고
+서버가 중간에 꺼져도 끝난 과제 결과는 남는다.
+
+진단 상태: preparing(관찰·과제 찾기) → ready(과제 검토 대기) → queued → running → completed
+          실패: failed(준비 실패), interrupted(서버 재시작 등으로 중단)
+과제 상태: pending(켜짐, 아직 안 함) · off(꺼짐) · queued · running · done · error · rejected(검증 거절)
+          · skipped_budget(비용 상한) · interrupted
+
+기존 파일은 그대로 쓴다(data/runs, task_candidates, task_specs, path_runs, judgements, friction_analysis).
+사용자가 고치거나 추가한 과제의 성공 기준은 data/diagnoses/<id>/task_specs.json에 둔다 — Judge 전용이며
+Executor는 읽지 않는다(정보 분리, CLAUDE.md 원칙 2).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import re
+import secrets
+import threading
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import result_view
+
+MAX_TASKS = 5
+MAX_GOAL_CHARS = 120
+DEFAULT_MAX_CALLS = 120          # 진단 1회 LLM 호출 상한(AC-10). DETOUR_DIAGNOSIS_MAX_CALLS로 조정
+PER_TASK_CALL_RESERVE = 35       # 과제 1개가 쓸 수 있는 최대 호출 추정(수행 8 + 판정 1 + 마찰 3×8 + 여유)
+_ID_RE = re.compile(r"^D[0-9]{8}T[0-9]{6}_[0-9a-f]{6}$")
+_TASK_ID_RE = re.compile(r"^[TU]-[0-9]{3}$")
+
+ACTIVE = ("preparing", "queued", "running")
+TASK_FINAL = ("done", "error", "rejected", "skipped_budget", "interrupted", "off")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def new_id() -> str:
+    return "D" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "_" + secrets.token_hex(3)
+
+
+def valid_id(diagnosis_id: str) -> bool:
+    return bool(_ID_RE.fullmatch(diagnosis_id or ""))
+
+
+def valid_task_id(task_id: str) -> bool:
+    return bool(_TASK_ID_RE.fullmatch(task_id or ""))
+
+
+def max_calls() -> int:
+    try:
+        return int(os.environ.get("DETOUR_DIAGNOSIS_MAX_CALLS") or DEFAULT_MAX_CALLS)
+    except ValueError:
+        return DEFAULT_MAX_CALLS
+
+
+# ---------------------------------------------------------------------------
+# 저장소
+# ---------------------------------------------------------------------------
+
+
+class DiagnosisStore:
+    """진단 파일 읽기·쓰기. 모든 쓰기는 잠금 + 임시 파일 교체로 한다(작업 스레드와 웹 요청이 함께 쓴다)."""
+
+    def __init__(self, project_root: Path):
+        self.root = Path(project_root)
+        self._lock = threading.RLock()
+
+    def dir(self, diagnosis_id: str) -> Path:
+        return self.root / "data" / "diagnoses" / diagnosis_id
+
+    def _path(self, diagnosis_id: str) -> Path:
+        return self.dir(diagnosis_id) / "diagnosis.json"
+
+    def create(self, url: str) -> dict:
+        diag = {
+            "diagnosis_id": new_id(),
+            "url": url,
+            "site": urlparse(url).netloc,
+            "status": "preparing",
+            "stage": "observe",
+            "created_at": _now(),
+            "updated_at": _now(),
+            "revision": 0,
+            "observation_run_id": None,
+            "tasks": [],
+            "error": None,
+            "llm_calls": 0,
+            "max_calls": max_calls(),
+        }
+        self.save(diag)
+        return diag
+
+    def load(self, diagnosis_id: str) -> dict | None:
+        if not valid_id(diagnosis_id):
+            return None
+        with self._lock:
+            try:
+                return json.loads(self._path(diagnosis_id).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                return None
+
+    def save(self, diag: dict) -> None:
+        with self._lock:
+            diag["updated_at"] = _now()
+            diag["revision"] = int(diag.get("revision") or 0) + 1
+            path = self._path(diag["diagnosis_id"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(diag, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+
+    def update(self, diagnosis_id: str, fn) -> dict | None:
+        """읽기-수정-쓰기를 잠금 안에서 한 번에 한다."""
+        with self._lock:
+            diag = self.load(diagnosis_id)
+            if diag is None:
+                return None
+            fn(diag)
+            self.save(diag)
+            return diag
+
+    def list(self, limit: int = 50) -> list:
+        base = self.root / "data" / "diagnoses"
+        if not base.exists():
+            return []
+        out = []
+        for d in sorted((p for p in base.iterdir() if p.is_dir() and valid_id(p.name)), key=lambda p: p.name, reverse=True):
+            diag = self.load(d.name)
+            if diag:
+                out.append(diag)
+            if len(out) >= limit:
+                break
+        return out
+
+    def recover_interrupted(self) -> int:
+        """프로세스 시작 시 호출: 진행 중이던 진단은 이어서 실행할 주체가 없으므로 '중단됨'으로 바꾼다(AC-8)."""
+        count = 0
+        for diag in self.list(limit=1000):
+            if diag["status"] not in ACTIVE:
+                continue
+
+            def mark(d):
+                if d["status"] == "preparing":
+                    d["status"], d["error"] = "failed", "준비 중에 서버가 다시 시작되어 중단됐습니다. 새로 진단해 주세요."
+                else:
+                    d["status"] = "interrupted"
+                for t in d["tasks"]:
+                    if t["status"] in ("queued", "running"):
+                        t["status"] = "interrupted"
+                        t.pop("live", None)
+
+            self.update(diag["diagnosis_id"], mark)
+            count += 1
+        return count
+
+    # --- 사용자가 고친·추가한 과제의 성공 기준(Judge 전용) ---
+    def save_specs(self, diagnosis_id: str, specs: dict) -> None:
+        path = self.dir(diagnosis_id) / "task_specs.json"
+        path.write_text(json.dumps(specs, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def load_spec(self, diagnosis_id: str, task_id: str) -> dict | None:
+        path = self.dir(diagnosis_id) / "task_specs.json"
+        if not path.exists():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return next((s for s in data.get("task_specs", []) if s.get("task_id") == task_id), None)
+
+
+# ---------------------------------------------------------------------------
+# 실제 파이프라인 연결 (테스트에서는 같은 메서드를 가진 객체로 바꿔 끼운다)
+# ---------------------------------------------------------------------------
+
+
+class Engine:
+    def __init__(self, project_root: Path, headless: bool = True):
+        self.root = Path(project_root)
+        self.headless = headless
+
+    def calls_made(self) -> int:
+        from . import llm_client
+
+        return llm_client._call_count
+
+    def prepare(self, diag: dict, set_stage) -> None:
+        """관찰 → 과제 발견 → 검증. diag["tasks"]를 채운다."""
+        from . import browser_safety, observer, task_discovery, task_validator
+
+        policy = browser_safety.default_policy()
+        obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root, policy=policy)
+        diag["observation_run_id"] = obs["run_id"]
+        set_stage("discover")
+        td = task_discovery.run_for_run_id(self.root, obs["run_id"])["result"]
+        set_stage("validate")
+        evidence = task_discovery.load_evidence(self.root / "data" / "runs" / obs["run_id"] / "evidence.json")
+        specs = task_validator.validate_tasks(td, task_discovery.trim_evidence(evidence))
+        task_validator.save_task_specs(self.root, obs["run_id"], specs)
+        diag["start_url"] = evidence["page"]["url"]
+        diag["start_title"] = evidence["page"].get("title")
+        diag["tasks"] = [_task_from_spec(s) for s in specs["task_specs"][:MAX_TASKS]]
+
+    def validate_user_tasks(self, diag: dict, tasks: list) -> dict:
+        """고친·추가한 과제를 다시 검증하고 성공 기준을 만든다(AC-6). 결과는 진단 폴더에만 저장."""
+        from . import task_discovery, task_validator
+
+        evidence = task_discovery.load_evidence(self.root / "data" / "runs" / diag["observation_run_id"] / "evidence.json")
+        candidates = [{"task_id": t["task_id"], "task": t["goal"], "source": "user",
+                       "evidence_ids": t.get("evidence_ids") or [], "confidence": "medium"} for t in tasks]
+        return task_validator.validate_tasks({"run_id": diag["observation_run_id"], "task_candidates": candidates},
+                                             task_discovery.trim_evidence(evidence))
+
+    def load_original_spec(self, diag: dict, task_id: str) -> dict | None:
+        from . import task_validator
+
+        return task_validator.load_task_spec(self.root, diag["observation_run_id"], task_id)
+
+    def run_task(self, diag: dict, task: dict, spec: dict, path_run_id: str, on_step, set_phase) -> dict:
+        from . import browser_safety, outcome_judge, path_executor, step_friction_analyzer
+
+        task_info = {"task_method": "diagnosis", "task_id": task["task_id"], "task": task["goal"],
+                     "start_url": diag.get("start_url") or diag["url"],
+                     "source_observation_run_id": diag["observation_run_id"]}
+        pr = path_executor.execute_path(self.root, path_run_id, task_info, headless=self.headless,
+                                        policy=browser_safety.default_policy(), on_step=on_step)
+        set_phase("judge")
+        judgement = outcome_judge.judge_and_classify(self.root, path_run_id, spec)
+        verdict = judgement["judgement"]["verdict"]
+        set_phase("analyze")
+        friction = step_friction_analyzer.analyze_path_run(self.root, path_run_id, judge_verdict=verdict)
+        step_friction_analyzer.save_friction_result(self.root, path_run_id, friction)
+        return {"executor_status": pr["status"], "verdict": verdict, "steps": pr["total_steps"]}
+
+
+def _task_from_spec(spec: dict) -> dict:
+    warnings = spec["validation"].get("warnings") or []
+    predicted_met = "likely_met_on_start_page" in warnings
+    runnable = spec["status"] != "rejected"
+    return {
+        "task_id": spec["task_id"],
+        "goal": spec["goal"],
+        "original_goal": spec["goal"],
+        "source": spec.get("source") or "discovery",
+        "evidence_ids": [],
+        "validation": {"status": spec["status"], "issues": spec["validation"].get("issues") or [], "warnings": warnings},
+        "predicted_met_on_start": predicted_met,
+        # 실행 가능하고, 시작 화면에서 이미 끝날 것으로 보이지 않는 과제만 기본으로 켠다(AC-11)
+        "enabled": runnable and not predicted_met,
+        "status": "pending" if runnable and not predicted_met else ("rejected" if not runnable else "off"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 작업 스레드
+# ---------------------------------------------------------------------------
+
+
+STAGE_TEXT = {"observe": "사이트 첫 화면을 관찰하는 중", "discover": "사용자가 하려 할 과제를 찾는 중",
+              "validate": "과제마다 성공 기준을 만드는 중"}
+PHASE_TEXT = {"execute": "에이전트가 길을 찾는 중", "judge": "독립 판정자가 도착 화면을 확인하는 중",
+              "analyze": "단계별 마찰 지표를 계산하는 중"}
+
+
+class Worker:
+    """진단 작업을 한 번에 하나씩 처리하는 daemon 스레드. 동시에 브라우저 하나만 띄운다."""
+
+    def __init__(self, store: DiagnosisStore, engine: Engine):
+        self.store = store
+        self.engine = engine
+        self.queue: queue.Queue = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self.pending_ids: list = []
+
+    def start(self) -> None:
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return
+            self._thread = threading.Thread(target=self._loop, name="diagnosis-worker", daemon=True)
+            self._thread.start()
+
+    def submit(self, kind: str, diagnosis_id: str) -> None:
+        self.start()
+        with self._lock:
+            self.pending_ids.append(diagnosis_id)
+        self.queue.put((kind, diagnosis_id))
+
+    def position(self, diagnosis_id: str) -> int:
+        """대기열에서 앞에 있는 진단 수(0이면 지금 처리 중이거나 다음 차례)."""
+        with self._lock:
+            return self.pending_ids.index(diagnosis_id) if diagnosis_id in self.pending_ids else 0
+
+    def join_idle(self, timeout: float) -> bool:
+        """테스트용: 대기열이 빌 때까지 기다린다."""
+        done = threading.Event()
+
+        def waiter():
+            self.queue.join()
+            done.set()
+
+        threading.Thread(target=waiter, daemon=True).start()
+        return done.wait(timeout)
+
+    def _loop(self) -> None:
+        while True:
+            kind, diagnosis_id = self.queue.get()
+            try:
+                if kind == "prepare":
+                    self._prepare(diagnosis_id)
+                elif kind == "run":
+                    self._run(diagnosis_id)
+            except Exception:  # noqa: BLE001 - 작업 하나의 예외가 스레드를 죽이지 않게
+                detail = traceback.format_exc(limit=3)
+                self.store.update(diagnosis_id, lambda d: d.update(
+                    status="failed" if d["status"] == "preparing" else "interrupted",
+                    error="예상하지 못한 오류로 중단됐습니다.", error_detail=detail[-800:]))
+            finally:
+                with self._lock:
+                    if diagnosis_id in self.pending_ids:
+                        self.pending_ids.remove(diagnosis_id)
+                self.queue.task_done()
+
+    # --- 준비: 관찰 → 과제 찾기 → 검증 ---
+    def _prepare(self, diagnosis_id: str) -> None:
+        diag = self.store.load(diagnosis_id)
+        if not diag or diag["status"] != "preparing":
+            return
+
+        def set_stage(stage):
+            diag["stage"] = stage
+            self.store.save(diag)
+
+        start_calls = self.engine.calls_made()
+        try:
+            self.engine.prepare(diag, set_stage)
+        except Exception as e:  # noqa: BLE001
+            diag["status"], diag["error"] = "failed", friendly_error(e)
+            diag["llm_calls"] = self.engine.calls_made() - start_calls
+            self.store.save(diag)
+            return
+        diag["llm_calls"] = self.engine.calls_made() - start_calls
+        diag["status"], diag["stage"] = "ready", None
+        self.store.save(diag)
+
+    # --- 실행: 켠 과제를 차례로 ---
+    def _run(self, diagnosis_id: str) -> None:
+        diag = self.store.load(diagnosis_id)
+        if not diag or diag["status"] != "queued":
+            return
+        diag["status"] = "running"
+        diag["started_at"] = _now()
+        self.store.save(diag)
+
+        # 1) 고친·추가한 과제를 다시 검증(성공 기준을 고친 문장으로 새로 만든다)
+        user_tasks = [t for t in diag["tasks"] if t["status"] == "queued" and
+                      (t["source"] == "user" or t["goal"] != t["original_goal"])]
+        user_specs = {}
+        if user_tasks:
+            start = self.engine.calls_made()
+            try:
+                specs = self.engine.validate_user_tasks(diag, user_tasks)
+            except Exception as e:  # noqa: BLE001
+                specs = {"task_specs": []}
+                for t in user_tasks:
+                    t["status"], t["error"] = "error", "과제 검증 실패: " + friendly_error(e)
+            diag["llm_calls"] += self.engine.calls_made() - start
+            self.store.save_specs(diagnosis_id, specs)
+            for s in specs.get("task_specs", []):
+                user_specs[s["task_id"]] = s
+                t = next(x for x in diag["tasks"] if x["task_id"] == s["task_id"])
+                t["validation"] = {"status": s["status"], "issues": s["validation"]["issues"],
+                                   "warnings": s["validation"]["warnings"]}
+                if s["status"] == "rejected":
+                    t["status"] = "rejected"
+            self.store.save(diag)
+
+        # 2) 과제 수행
+        for task in diag["tasks"]:
+            if task["status"] != "queued":
+                continue
+            if diag["llm_calls"] + PER_TASK_CALL_RESERVE > diag["max_calls"]:
+                task["status"] = "skipped_budget"
+                self.store.save(diag)
+                continue
+            spec = user_specs.get(task["task_id"]) or self.engine.load_original_spec(diag, task["task_id"])
+            if not spec:
+                task["status"], task["error"] = "error", "성공 기준을 찾을 수 없어 판정할 수 없습니다."
+                self.store.save(diag)
+                continue
+            self._run_one(diag, task, spec)
+
+        diag["status"] = "completed"
+        diag["finished_at"] = _now()
+        self.store.save(diag)
+
+    def _run_one(self, diag: dict, task: dict, spec: dict) -> None:
+        from . import path_executor
+
+        path_run_id = path_executor.make_path_run_id()
+        task.update(status="running", path_run_id=path_run_id, started_at=_now(), phase="execute", live=None)
+        self.store.save(diag)
+
+        def on_step(step):
+            task["live"] = {
+                "step_no": step.get("step_no"),
+                "title": step.get("title"),
+                "label": _live_label(step),
+                "effect": result_view.EFFECT_TEXT.get(step.get("action_effect") or "", ""),
+            }
+            self.store.save(diag)
+
+        def set_phase(phase):
+            task["phase"] = phase
+            self.store.save(diag)
+
+        start = self.engine.calls_made()
+        try:
+            outcome = self.engine.run_task(diag, task, spec, path_run_id, on_step, set_phase)
+            task.update(status="done", **outcome)
+        except Exception as e:  # noqa: BLE001 - 과제 하나의 실패가 진단 전체를 멈추지 않게(AC-7)
+            task.update(status="error", error=friendly_error(e))
+        finally:
+            diag["llm_calls"] += self.engine.calls_made() - start
+            task["finished_at"] = _now()
+            task.pop("phase", None)
+            self.store.save(diag)
+
+
+def _live_label(step: dict) -> str:
+    action = step.get("action")
+    if action == "click":
+        return f"{result_view.element_ref(step.get('element_text'))} 클릭"
+    if action == "finish_success":
+        return "목표를 이룰 수 있다고 판단"
+    if action == "finish_failure":
+        return "더 갈 곳이 없다고 판단"
+    return "다음 행동을 고르는 중"
+
+
+def friendly_error(e: Exception) -> str:
+    """사용자에게 보여 줄 한 문장. LLM 오류는 이미 원인이 보이는 한국어 문장이다(llm_client)."""
+    name = type(e).__name__
+    if name == "LLMClientError" or name == "LLMDeadlineError":
+        return str(e).split("\n")[0][:200]
+    if name in ("ObserverError", "PathExecutorError"):
+        return "사이트에 접속하거나 화면을 읽지 못했습니다. 사이트가 자동 접속을 막았거나 일시적으로 응답하지 않을 수 있습니다."
+    if name == "TaskDiscoveryError":
+        return "과제 후보를 만들지 못했습니다. 잠시 후 다시 시도해 주세요."
+    if name == "UnsafeUrlError":
+        return "공개 인터넷 주소만 분석할 수 있습니다."
+    return "예상하지 못한 오류로 중단됐습니다."
+
+
+# ---------------------------------------------------------------------------
+# 과제 검토 화면에서 보낸 값 반영
+# ---------------------------------------------------------------------------
+
+
+class ReviewError(ValueError):
+    pass
+
+
+def apply_task_review(diag: dict, form: dict) -> None:
+    """form: {"enabled": set(task_id), "goal": {task_id: str}, "new_goals": [str]}.
+    켜진 과제를 queued로, 꺼진 과제를 off로. 고친 문장과 새 과제를 반영한다."""
+    if diag["status"] != "ready":
+        raise ReviewError("이미 시작했거나 준비가 끝나지 않은 진단입니다.")
+    enabled = set(form.get("enabled") or [])
+    goals = form.get("goal") or {}
+    for t in diag["tasks"]:
+        if t["status"] == "rejected" and t["source"] != "user":
+            continue
+        new_goal = " ".join(str(goals.get(t["task_id"], t["goal"])).split())[:MAX_GOAL_CHARS]
+        if new_goal:
+            t["goal"] = new_goal
+        t["status"] = "queued" if t["task_id"] in enabled else "off"
+        t["enabled"] = t["task_id"] in enabled
+    used = {t["task_id"] for t in diag["tasks"]}
+    n = 1
+    for goal in form.get("new_goals") or []:
+        goal = " ".join(str(goal).split())[:MAX_GOAL_CHARS]
+        if not goal:
+            continue
+        while f"U-{n:03d}" in used:
+            n += 1
+        task_id = f"U-{n:03d}"
+        used.add(task_id)
+        diag["tasks"].append({"task_id": task_id, "goal": goal, "original_goal": goal, "source": "user",
+                              "evidence_ids": [], "validation": {"status": "unvalidated", "issues": [], "warnings": []},
+                              "predicted_met_on_start": False, "enabled": True, "status": "queued"})
+    queued = [t for t in diag["tasks"] if t["status"] == "queued"]
+    if not queued:
+        raise ReviewError("수행할 과제를 하나 이상 켜 주세요.")
+    if len(queued) > MAX_TASKS:
+        raise ReviewError(f"한 번에 최대 {MAX_TASKS}개까지 수행할 수 있습니다. 과제를 줄여 주세요.")
+    diag["status"] = "queued"
+
+
+def resume(diag: dict) -> None:
+    """중단된 진단의 남은 과제를 다시 대기열에 넣는다(끝난 과제는 그대로)."""
+    if diag["status"] != "interrupted":
+        raise ReviewError("중단된 진단만 이어서 진행할 수 있습니다.")
+    left = [t for t in diag["tasks"] if t["status"] in ("interrupted", "pending", "queued", "skipped_budget")
+            and t.get("enabled", True)]
+    if not left:
+        raise ReviewError("이어서 수행할 과제가 없습니다.")
+    for t in left:
+        t["status"] = "queued"
+        t.pop("live", None)
+    diag["status"] = "queued"
+
+
+# ---------------------------------------------------------------------------
+# 사람 검수(B-06) — 원 판정 파일은 바꾸지 않고 별도 파일에 둔다(D-021)
+# ---------------------------------------------------------------------------
+
+REVIEW_CHOICES = {"agree": "판정이 맞음", "disagree": "판정이 틀림", "unsure": "판단 보류"}
+
+
+def review_path(project_root: Path, path_run_id: str) -> Path:
+    return Path(project_root) / "data" / "human_reviews" / f"{path_run_id}.json"
+
+
+def load_review(project_root: Path, path_run_id: str | None) -> dict | None:
+    if not path_run_id:
+        return None
+    try:
+        return json.loads(review_path(project_root, path_run_id).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def save_review(project_root: Path, path_run_id: str, choice: str, reason: str, judge_verdict: str | None) -> dict:
+    if choice not in REVIEW_CHOICES:
+        raise ReviewError("검수 선택지가 올바르지 않습니다.")
+    review = {"path_run_id": path_run_id, "choice": choice, "reason": " ".join((reason or "").split())[:300],
+              "judge_verdict_at_review": judge_verdict, "reviewed_at": _now(),
+              "note": "검수자 1명의 의견이며 실제 사용자 검증이 아니다."}
+    path = review_path(project_root, path_run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8")
+    return review
+
+
+# ---------------------------------------------------------------------------
+# 사이트 리포트
+# ---------------------------------------------------------------------------
+
+TASK_STATUS_TEXT = {"pending": "대기", "off": "끔", "queued": "대기", "running": "수행 중", "done": "완료",
+                    "error": "오류", "rejected": "검증 거절", "skipped_budget": "비용 상한으로 건너뜀",
+                    "interrupted": "중단됨"}
+BASIS_ORDER = {"measured": 0, "estimated": 1, "method": 2}
+NOT_A_PROBLEM = ("이번 실행에서는 눈에 띄는 걸림돌이 없었습니다", "추가로 측정된 걸림돌은 없습니다")
+
+
+def task_outcome(project_root: Path, task: dict) -> dict:
+    """완료된 과제 하나의 판정·발견 요약(저장 파일 기준, 결과 화면과 같은 함수 사용)."""
+    run = result_view.load_run(Path(project_root), task.get("path_run_id") or "")
+    if not run:
+        return {"kind": "missing"}
+    view = result_view.build_result_view(run, lambda f: f)
+    v = view["verdict"]
+    if not v["navigation_required"]:
+        kind = "no_navigation"
+    else:
+        kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(v["code"], "undetermined")
+    return {"kind": kind, "verdict": v, "findings": view["findings"], "behavior": view["behavior"],
+            "review": load_review(project_root, task.get("path_run_id"))}
+
+
+KIND_TEXT = {"reached": "도달", "not_reached": "도달 못 함", "blocked": "제한으로 멈춤",
+             "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음"}
+
+
+def build_report(project_root: Path, diag: dict) -> dict:
+    rows, issues = [], []
+    counts = {k: 0 for k in KIND_TEXT}
+    reviewed = agreed = disagreed = 0
+    for t in diag["tasks"]:
+        row = {"task": t, "status_text": TASK_STATUS_TEXT.get(t["status"], t["status"]), "outcome": None}
+        if t["status"] == "done":
+            out = task_outcome(project_root, t)
+            row["outcome"] = out
+            row["kind_text"] = KIND_TEXT[out["kind"]]
+            counts[out["kind"]] += 1
+            if out.get("review"):
+                reviewed += 1
+                agreed += out["review"]["choice"] == "agree"
+                disagreed += out["review"]["choice"] == "disagree"
+            for f in out.get("findings") or []:
+                if f["title"] in NOT_A_PROBLEM:
+                    continue
+                issues.append({**f, "task_id": t["task_id"], "goal": t["goal"]})
+        rows.append(row)
+
+    seen, top = set(), []
+    for f in sorted(issues, key=lambda f: (BASIS_ORDER.get(f["basis"], 9), f["task_id"])):
+        key = f["title"]
+        if key in seen:
+            continue
+        seen.add(key)
+        top.append(f)
+    judged = sum(counts[k] for k in ("reached", "not_reached", "blocked", "no_navigation", "undetermined"))
+    return {
+        "rows": rows,
+        "counts": counts,
+        "judged": judged,
+        "attempted": sum(1 for t in diag["tasks"] if t["status"] in ("done", "error")),
+        "headline": _headline(counts, judged, diag),
+        "top_issues": top[:3],
+        "more_issues": max(0, len(top) - 3),
+        "reviewed": reviewed,
+        "agreed": agreed,
+        "disagreed": disagreed,
+        "errors": [r for r in rows if r["task"]["status"] == "error"],
+        "skipped": [r for r in rows if r["task"]["status"] in ("skipped_budget", "interrupted")],
+    }
+
+
+def _headline(counts: dict, judged: int, diag: dict) -> str:
+    if judged == 0:
+        return "판정까지 끝난 과제가 없습니다."
+    parts = [f"과제 {judged}개 중 {counts['reached']}개 도달"]
+    for kind in ("not_reached", "blocked", "no_navigation", "undetermined"):
+        if counts[kind]:
+            parts.append(f"{KIND_TEXT[kind]} {counts[kind]}개")
+    return " · ".join(parts)
+
+
+def home_summary(project_root: Path, diag: dict) -> dict:
+    """홈 목록 한 줄 요약(파일을 많이 읽지 않도록 완료된 진단만 리포트를 계산)."""
+    if diag["status"] in ("completed", "interrupted"):
+        report = build_report(project_root, diag)
+        return {"headline": report["headline"], "top_issue": report["top_issues"][0]["title"] if report["top_issues"] else None}
+    return {"headline": None, "top_issue": None}
+
+
+def review_agreement(project_root: Path) -> dict:
+    """전체 검수 집계: 판정 일치율(PRODUCT_STRATEGY 품질 지표). 판단 보류는 분모에서 뺀다."""
+    base = Path(project_root) / "data" / "human_reviews"
+    agree = disagree = unsure = 0
+    if base.exists():
+        for p in base.glob("*.json"):
+            try:
+                c = json.loads(p.read_text(encoding="utf-8")).get("choice")
+            except (OSError, json.JSONDecodeError):
+                continue
+            agree += c == "agree"
+            disagree += c == "disagree"
+            unsure += c == "unsure"
+    decided = agree + disagree
+    return {"agree": agree, "disagree": disagree, "unsure": unsure,
+            "rate": round(100 * agree / decided) if decided else None}
+
+
+# ---------------------------------------------------------------------------
+# 프로세스 단위 싱글턴(웹 앱이 쓴다)
+# ---------------------------------------------------------------------------
+
+_singleton: dict = {}
+_singleton_lock = threading.Lock()
+
+
+def runtime(project_root: Path) -> tuple:
+    """(store, worker). 프로젝트 경로마다 하나. 처음 만들 때 중단된 진단을 정리한다."""
+    key = str(Path(project_root).resolve())
+    with _singleton_lock:
+        if key not in _singleton:
+            store = DiagnosisStore(project_root)
+            store.recover_interrupted()
+            _singleton[key] = (store, Worker(store, Engine(project_root)))
+        return _singleton[key]

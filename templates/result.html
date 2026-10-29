@@ -3,6 +3,7 @@
 {% block title %}{{ r.verdict.title }} — {{ r.site }}{% endblock %}
 {% block content %}
 {% set v = r.verdict %}
+{% block result_top %}{% endblock %}
 <header class="result-head">
   <p class="eyebrow">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행 · 가짜 결과</span>{% endif %}</p>
   <h1 class="page-title goal">{{ r.goal }}</h1>
@@ -43,6 +44,8 @@
   {% endif %}
   {% for n in v.notes %}<p class="small verdict-note">{{ n }}</p>{% endfor %}
 </section>
+
+{% block result_review %}{% endblock %}
 
 {# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
@@ -129,7 +132,7 @@
     </li>
     {% endfor %}
   </ol>
-  <p class="small">측정: 실행 기록에서 직접 센 사실 · 추정: 휴리스틱·LLM 판단 · 평가 방법: 결과를 해석할 때의 주의점.
+  <p class="small">측정: 실행 기록에서 직접 센 사실 · 추정: 계산 규칙이나 LLM의 판단 · 평가 방법: 결과를 해석할 때의 주의점.
     에이전트 한 번의 실행이므로 모든 항목은 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
 </section>
 
@@ -176,5 +179,5 @@
   </details>
 </section>
 
-<p class="actions"><a class="btn solid" href="{{ url_for('index') }}">새 분석</a> <a class="btn line" href="{{ url_for('runs') }}">분석 기록</a></p>
+{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('index') }}#new">새 진단</a> <a class="btn line" href="{{ url_for('runs') }}">과제 기록</a></p>{% endblock %}
 {% endblock %}

@@ -1,0 +1,173 @@
+"""사이트 진단 화면용 view model. 저장된 진단 파일과 실행 파일을 읽어 화면에 그릴 값만 만든다.
+
+새 판정·점수를 만들지 않는다. 숫자는 모두 저장된 기록(diagnosis.json, path_runs, judgements)에서 나온다.
+URL은 호출하는 쪽(web_app)이 넘긴 함수로 만든다 — 이 모듈은 Flask를 모른다.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import diagnosis, result_view
+
+STATUS_TEXT = {
+    "preparing": "준비 중",
+    "ready": "과제 검토 대기",
+    "queued": "수행 대기",
+    "running": "수행 중",
+    "completed": "완료",
+    "interrupted": "중단됨",
+    "failed": "실패",
+}
+STATUS_TONE = {"preparing": "active", "ready": "attention", "queued": "active", "running": "active",
+               "completed": "done", "interrupted": "warn", "failed": "error"}
+
+STAGES = [("observe", "첫 화면 관찰"), ("discover", "과제 후보 찾기"), ("validate", "성공 기준 만들기")]
+
+VALIDATION_TEXT = {
+    **result_view.VALIDATION_TEXT,
+    "likely_met_on_start_page": "시작 화면에서 이미 이룰 수 있어 보입니다. 켜면 길찾기 평가가 되지 않을 수 있습니다",
+}
+
+TASK_TONE = {"pending": "idle", "queued": "idle", "running": "active", "done": "done", "error": "error",
+             "rejected": "muted", "off": "muted", "skipped_budget": "warn", "interrupted": "warn"}
+KIND_TONE = {"reached": "ok", "not_reached": "no", "blocked": "warn", "no_navigation": "muted",
+             "undetermined": "muted", "missing": "muted"}
+
+_STEP_PNG = re.compile(r"^step_(\d{3})\.png$")
+
+
+def relative_time(iso: str | None, now: datetime | None = None) -> str:
+    if not iso:
+        return ""
+    try:
+        t = datetime.fromisoformat(iso)
+    except ValueError:
+        return ""
+    now = now or datetime.now(timezone.utc)
+    sec = int((now - t).total_seconds())
+    if sec < 60:
+        return "방금"
+    if sec < 3600:
+        return f"{sec // 60}분 전"
+    if sec < 86400:
+        return f"{sec // 3600}시간 전"
+    if sec < 86400 * 7:
+        return f"{sec // 86400}일 전"
+    return t.astimezone().strftime("%Y-%m-%d")
+
+
+def duration_text(start: str | None, end: str | None) -> str:
+    if not start or not end:
+        return ""
+    try:
+        sec = int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
+    except ValueError:
+        return ""
+    return f"{sec // 60}분 {sec % 60}초" if sec >= 60 else f"{sec}초"
+
+
+def latest_step_png(project_root: Path, path_run_id: str | None) -> str | None:
+    """실행 중 과제의 가장 최근 단계 화면 파일 이름(실제로 저장된 파일만)."""
+    if not path_run_id:
+        return None
+    d = Path(project_root) / "data" / "path_runs" / path_run_id
+    if not d.exists():
+        return None
+    names = sorted(p.name for p in d.iterdir() if _STEP_PNG.match(p.name))
+    return names[-1] if names else None
+
+
+def observation_screenshot_exists(project_root: Path, run_id: str | None) -> bool:
+    return bool(run_id) and (Path(project_root) / "data" / "runs" / run_id / "screenshot.png").exists()
+
+
+def task_rows(project_root: Path, diag: dict, urls) -> list:
+    rows = []
+    for t in diag["tasks"]:
+        v = t.get("validation") or {}
+        reasons = [VALIDATION_TEXT.get(c, c) for c in (v.get("issues") or []) + (v.get("warnings") or [])]
+        row = {
+            "task": t,
+            "status_text": diagnosis.TASK_STATUS_TEXT.get(t["status"], t["status"]),
+            "tone": TASK_TONE.get(t["status"], "idle"),
+            "reasons": reasons,
+            "editable": t["status"] != "rejected",
+            "user_written": t.get("source") == "user",
+            "phase_text": diagnosis.PHASE_TEXT.get(t.get("phase") or "", ""),
+            "live": t.get("live"),
+            "screenshot": None,
+            "detail_url": None,
+            "duration": duration_text(t.get("started_at"), t.get("finished_at")),
+        }
+        if t["status"] == "running":
+            png = latest_step_png(project_root, t.get("path_run_id"))
+            row["screenshot"] = urls["screenshot"](t["path_run_id"], png) if png else None
+        if t["status"] == "done":
+            row["detail_url"] = urls["task"](diag["diagnosis_id"], t["task_id"])
+        rows.append(row)
+    return rows
+
+
+def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict:
+    """진단 화면 전체 값. urls: {"screenshot": f(pid, file), "observation": f(run_id), "task": f(did, tid)}."""
+    status = diag["status"]
+    stage_index = next((i for i, (k, _) in enumerate(STAGES) if k == diag.get("stage")), len(STAGES))
+    stages = [{"label": label, "state": "done" if i < stage_index else ("now" if i == stage_index and status == "preparing" else "todo")}
+              for i, (_, label) in enumerate(STAGES)]
+    rows = task_rows(project_root, diag, urls)
+    to_run = [r for r in rows if r["task"]["status"] not in ("off", "rejected")]
+    finished = [r for r in to_run if r["task"]["status"] in ("done", "error", "skipped_budget", "interrupted")]
+    view = {
+        "d": diag,
+        "status_text": STATUS_TEXT.get(status, status),
+        "tone": STATUS_TONE.get(status, "idle"),
+        "active": status in diagnosis.ACTIVE,
+        "stages": stages,
+        "stage_text": diagnosis.STAGE_TEXT.get(diag.get("stage") or "", ""),
+        "queue_position": queue_position,
+        "rows": rows,
+        "progress": {"done": len(finished), "total": len(to_run)},
+        "observation_url": urls["observation"](diag["observation_run_id"])
+        if observation_screenshot_exists(project_root, diag.get("observation_run_id")) else None,
+        "created": relative_time(diag.get("created_at")),
+        "duration": duration_text(diag.get("started_at"), diag.get("finished_at")),
+        "max_tasks": diagnosis.MAX_TASKS,
+        "report": None,
+        "flow_step": {"preparing": 1, "failed": 1, "ready": 2, "queued": 3, "running": 3}.get(status, 4),
+    }
+    if status in ("completed", "interrupted"):
+        report = diagnosis.build_report(project_root, diag)
+        for r in report["rows"]:
+            out = r.get("outcome")
+            r["tone"] = KIND_TONE.get(out["kind"], "muted") if out else TASK_TONE.get(r["task"]["status"], "idle")
+            r["detail_url"] = urls["task"](diag["diagnosis_id"], r["task"]["task_id"]) if out and out["kind"] != "missing" else None
+            r["review_text"] = diagnosis.REVIEW_CHOICES.get((out or {}).get("review", {}).get("choice") if out and out.get("review") else "", "")
+        for f in report["top_issues"]:
+            f["url"] = urls["task"](diag["diagnosis_id"], f["task_id"]) + "#findings"
+        view["report"] = report
+    return view
+
+
+def home_cards(project_root: Path, diags: list, urls) -> list:
+    cards = []
+    for d in diags:
+        tasks_to_run = [t for t in d["tasks"] if t["status"] not in ("off", "rejected")]
+        done = sum(1 for t in tasks_to_run if t["status"] in ("done", "error", "skipped_budget", "interrupted"))
+        summary = diagnosis.home_summary(project_root, d)
+        cards.append({
+            "d": d,
+            "url": urls["diagnosis"](d["diagnosis_id"]),
+            "thumb": urls["observation"](d["observation_run_id"])
+            if observation_screenshot_exists(project_root, d.get("observation_run_id")) else None,
+            "status_text": STATUS_TEXT.get(d["status"], d["status"]),
+            "tone": STATUS_TONE.get(d["status"], "idle"),
+            "progress": f"{done}/{len(tasks_to_run)}" if d["status"] in ("queued", "running") else None,
+            "created": relative_time(d.get("created_at")),
+            "headline": summary["headline"],
+            "top_issue": summary["top_issue"],
+            "error": d.get("error") if d["status"] == "failed" else None,
+        })
+    return cards
