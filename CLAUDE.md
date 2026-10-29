@@ -18,8 +18,8 @@ AI 에이전트는 탐색을 실험하는 **도구**이며 사람을 대변하�
 8. Mock(`DETOUR_LLM_PROVIDER=fake`, model=`fake-deterministic`) 결과를 실제 결과로 표시하지 않는다.
 9. 큰 변경 전 `docs/DECISIONS.md`에서 충돌하는 결정을 확인하고, 바꾸면 새 D-번호로 이유를 남긴다. 요구사항 진행은 `docs/TRACEABILITY.md`.
 10. 디자인 시안을 만들면 같은 작업에서 서비스(`templates/`, `static/`)에 반영한다. 시안만 따로 남기지 않는다(D-012, D-018).
-12. 새 기능은 `docs/product/BACKLOG.md`에 있고 `docs/product/specs/`에 수용 기준이 있는 것만 만든다(절차: `docs/product/PROCESS.md`, D-019).
-11. 화면 변경은 `tools/qa_service.py`(실행 중인 서버 + 실제 저장 기록, 화면↔데이터 대조)로 확인한다. 서버는 코드 변경 후 재시작해야 반영된다.
+11. 새 기능은 `docs/product/BACKLOG.md`에 있고 `docs/product/specs/`에 수용 기준이 있는 것만 만든다(절차: `docs/product/PROCESS.md`, D-019).
+12. 화면 변경은 `tools/qa_service.py`(실행 중인 서버 + 실제 저장 기록, 화면↔데이터 대조)로 확인한다. 서버는 코드 변경 후 재시작해야 반영된다.
 
 ## 아키텍처 경계 (현재 코드)
 `observer` → `task_discovery` → `task_validator` → (사용자 선택) → `path_executor` → `outcome_judge`(판정+실패 분류)
