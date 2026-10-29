@@ -210,6 +210,15 @@ def _partial_friction_result():
     return result
 
 
+SUCCESS_JUDGEMENT = {
+    "judgement": {"verdict": "SUCCESS", "verification_level": "llm_with_code_quote_check",
+                  "criteria_results": [{"criterion": "다운로드 페이지가 열려 있다", "met": "yes", "evidence_quote": "Download"}],
+                  "notes": []},
+    "failure_classification": {"category": None},
+    "human_review": {"status": "not_reviewed"},
+}
+
+
 class WebAppTestCase(unittest.TestCase):
     def setUp(self):
         self.client = web_app.app.test_client()
@@ -299,20 +308,20 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/analyze", data={"url": "https://example.org/"})
 
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("뚜렷한 대표 Task를 찾지 못했습니다".encode("utf-8"), resp.data)
+        self.assertIn("뚜렷한 과제 후보를 찾지 못했습니다".encode("utf-8"), resp.data)
 
     # ---- 4. Task 선택 validation ----
 
     def test_run_task_requires_task_selection(self):
         resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": ""})
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("Task를 선택해주세요".encode("utf-8"), resp.data)
+        self.assertIn("과제를 선택해 주세요".encode("utf-8"), resp.data)
 
     def test_run_task_rejects_path_traversal_ids(self):
         with patch("src.web_app.load_web_task_candidate") as mock_load:
             resp = self.client.post("/run-task", data={"run_id": "../../etc", "task_id": "T-001"})
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("Task를 선택해주세요".encode("utf-8"), resp.data)
+        self.assertIn("과제를 선택해 주세요".encode("utf-8"), resp.data)
         mock_load.assert_not_called()
 
     # ---- Task Discovery 연결 버그 회귀 테스트 ----
@@ -396,7 +405,7 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": "T-999"})
 
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("선택한 Task를 찾을 수 없습니다".encode("utf-8"), resp.data)
+        self.assertIn("선택한 과제를 찾을 수 없습니다".encode("utf-8"), resp.data)
         mock_execute.assert_not_called()
 
     def test_run_task_rejects_missing_run_directory_via_route(self):
@@ -405,7 +414,7 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/run-task", data={"run_id": "NOSUCHRUN1", "task_id": "T-001"})
 
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("선택한 Task를 찾을 수 없습니다".encode("utf-8"), resp.data)
+        self.assertIn("선택한 과제를 찾을 수 없습니다".encode("utf-8"), resp.data)
         mock_execute.assert_not_called()
 
     def test_run_task_rejects_corrupted_task_candidates_json_via_route(self):
@@ -418,7 +427,7 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": "T-001"})
 
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("선택한 Task를 찾을 수 없습니다".encode("utf-8"), resp.data)
+        self.assertIn("선택한 과제를 찾을 수 없습니다".encode("utf-8"), resp.data)
         mock_execute.assert_not_called()
 
     # ---- 5. result page에서 5개 metric 표시 ----
@@ -430,18 +439,34 @@ class WebAppTestCase(unittest.TestCase):
              patch("src.path_executor.make_path_run_id", return_value="PATHRUN1"), \
              patch("src.path_executor.execute_path", return_value=PATH_RESULT_FIXTURE), \
              patch("src.step_friction_analyzer.analyze_path_run", return_value=_complete_friction_result()), \
-             patch("src.step_friction_analyzer.save_friction_result"):
+             patch("src.step_friction_analyzer.save_friction_result"), \
+             patch("src.web_app._run_judgement", return_value=SUCCESS_JUDGEMENT):
             resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": "T-001"})
 
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
-        for label in ("Target Findability", "Label Clarity", "Choice Clarity", "Visual Clarity", "Navigation Effort"):
+        # 지표 이름은 사용자 문구(한국어)로, 점수는 접힌 '마찰 지표' 한 곳에만 표시한다(독립 검토 2026-10-29).
+        for label in ("찾기 쉬움", "이름의 명확성", "주변 선택지와의 구분", "시각적 구분", "이동 부담"):
             self.assertIn(label, body)
-        self.assertIn("Estimated UX Ease", body)
-        self.assertIn("Estimated UX Friction", body)
-        self.assertIn("76", body)
-        self.assertIn("24", body)
+        self.assertIn("종합 마찰 추정", body)
+        self.assertIn('<span class="big-score">24</span>', body)
+        self.assertNotIn("Estimated UX Ease", body)  # Ease는 Friction의 보수(100-x)라 중복 표시하지 않는다
         self.assertIn("heuristic_v0.1", body)
+
+    def test_result_page_withholds_composite_without_independent_verdict(self):
+        """판정이 없는 실행(판정 단계 실패·이전 버전)에는 종합 점수를 내지 않는다(독립 검토: v0.1 실패 실행에 Ease 80 표시)."""
+        _write_task_candidates_file(self.tmp_dir, "RUN1", DEFAULT_TASK_CANDIDATES)
+
+        with patch("src.web_app.PROJECT_ROOT", self.tmp_dir), \
+             patch("src.path_executor.make_path_run_id", return_value="PATHRUN1"), \
+             patch("src.path_executor.execute_path", return_value=PATH_RESULT_FIXTURE), \
+             patch("src.step_friction_analyzer.analyze_path_run", return_value=_complete_friction_result()), \
+             patch("src.step_friction_analyzer.save_friction_result"):
+            resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": "T-001"})
+
+        body = resp.data.decode("utf-8")
+        self.assertIn("독립 판정이 없는 실행이라 종합 점수를 내지 않았습니다", body)
+        self.assertNotIn("big-score", body)
 
     # ---- 6. partial analysis 처리 ----
 
@@ -452,17 +477,17 @@ class WebAppTestCase(unittest.TestCase):
              patch("src.path_executor.make_path_run_id", return_value="PATHRUN1"), \
              patch("src.path_executor.execute_path", return_value=PATH_RESULT_FIXTURE), \
              patch("src.step_friction_analyzer.analyze_path_run", return_value=_partial_friction_result()), \
-             patch("src.step_friction_analyzer.save_friction_result"):
+             patch("src.step_friction_analyzer.save_friction_result"), \
+             patch("src.web_app._run_judgement", return_value=SUCCESS_JUDGEMENT):
             resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": "T-001"})
 
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
-        self.assertIn("Analysis incomplete", body)
-        self.assertIn("Label Clarity", body)
-        self.assertIn("Visual Clarity", body)
-        # analysis_complete=false이면 종합 점수 블록 자체를 렌더링하지 않는다.
-        self.assertNotIn("Estimated UX Ease", body)
-        self.assertNotIn("Estimated UX Friction", body)
+        self.assertIn("일부 지표를 계산하지 못해 종합 점수를 내지 않았습니다", body)
+        self.assertIn("이름의 명확성", body)
+        self.assertIn("시각적 구분", body)
+        # 종합 점수 블록 자체를 렌더링하지 않는다.
+        self.assertNotIn("big-score", body)
 
     # ---- 7. goal_candidates 표시 ----
 
@@ -478,7 +503,7 @@ class WebAppTestCase(unittest.TestCase):
 
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
-        self.assertIn("Download Python install manager", body)
+        self.assertIn("‘Download Python install…’", body)  # 긴 이름은 24자로 자른다
         self.assertIn("Python 3.14.7", body)
         self.assertIn("분석기가 본 목표 후보", body)  # 내부 용어 'Primary target' 대신 사용자 문구
         # Jinja가 작은따옴표를 &#39;로 escape하므로, 따옴표가 없는 부분만 확인한다.
@@ -496,7 +521,7 @@ class WebAppTestCase(unittest.TestCase):
 
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
-        self.assertIn("경로 실행(Path Executor)", body)
+        self.assertIn("과제 수행", body)
         self.assertIn("브라우저 자동화 또는 AI 응답 단계", body)
         # 원본 예외 메시지(내부 정보)를 화면에 그대로 노출하지 않는다.
         self.assertNotIn("내부 스택트레이스 비밀 정보 XYZ", body)
@@ -511,7 +536,7 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/run-task", data={"run_id": "RUN1", "task_id": "T-001"})
 
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("UX 분석(Step Friction Analyzer)".encode("utf-8"), resp.data)
+        self.assertIn("마찰 분석".encode("utf-8"), resp.data)
 
     def test_task_discovery_failure_shows_friendly_error(self):
         with patch("src.observer.run_observer") as mock_run_observer, \
@@ -520,7 +545,7 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/analyze", data={"url": "https://www.python.org/"})
 
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("Task 발견(Task Discovery)".encode("utf-8"), resp.data)
+        self.assertIn("과제 찾기".encode("utf-8"), resp.data)
 
     # ---- 9. screenshot 경로 처리 ----
 
@@ -592,7 +617,7 @@ class WebAppTestCase(unittest.TestCase):
         with patch("src.observer.run_observer", side_effect=observer.ObserverError("x")):
             resp = self.client.post("/api/analyze", json={"url": "https://www.python.org/"})
         self.assertEqual(resp.status_code, 500)
-        self.assertEqual(resp.get_json()["stage"], "사이트 분석(Observer)")
+        self.assertEqual(resp.get_json()["stage"], "사이트 관찰")
 
     def test_api_analyze_task_discovery_failure_returns_500_json(self):
         with patch("src.observer.run_observer") as mock_run_observer, \
@@ -600,7 +625,7 @@ class WebAppTestCase(unittest.TestCase):
             mock_run_observer.return_value = {"run_id": "RUN1", "run_dir": Path("x"), "element_count": 1, "excluded_count": 0, "content_block_count": 1}
             resp = self.client.post("/api/analyze", json={"url": "https://www.python.org/"})
         self.assertEqual(resp.status_code, 500)
-        self.assertEqual(resp.get_json()["stage"], "Task 발견(Task Discovery)")
+        self.assertEqual(resp.get_json()["stage"], "과제 찾기")
 
     # ---- 11. /api/run-task (frontend_preview용 JSON API) ----
 
@@ -668,7 +693,7 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.post("/api/run-task", json={"run_id": "RUN1", "task_id": "T-001"})
         self.assertEqual(resp.status_code, 500)
         body = resp.get_json()
-        self.assertEqual(body["stage"], "경로 실행(Path Executor)")
+        self.assertEqual(body["stage"], "과제 수행")
         self.assertNotIn("XYZ", body["message"])
 
     def test_api_run_task_loads_target_bounding_box_from_step_evidence(self):

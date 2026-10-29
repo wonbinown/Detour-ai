@@ -66,11 +66,12 @@ def check_consistency(run, issues, label):
     """화면 view model이 판정과 모순되지 않는지(저장 파일 기준)."""
     view = result_view.build_result_view(run, lambda f: f)
     v, h = view["verdict"], view["heuristics"]
-    if h and h["ease"] is not None and h["status"] == "computed_heuristic_unvalidated":
-        if v["code"] in ("FAILURE", "BLOCKED", "INDETERMINATE"):
-            issues.append(f"{label}: {v['code']} 실행에 종합 점수 표시")
-        if not v["navigation_required"]:
-            issues.append(f"{label}: 이동 불필요 실행에 종합 점수 표시")
+    if h and h["friction"] is not None and (v["code"] != "SUCCESS" or not v["navigation_required"]):
+        issues.append(f"{label}: 판정 {v['code']}·이동 필요 {v['navigation_required']} 실행에 종합 점수 표시")
+    if h and not v["navigation_required"] and (h["navigation_effort"] is not None or h["per_step"]):
+        issues.append(f"{label}: 이동 불필요 실행에 마찰 지표 표시")
+    if not view["findings"]:
+        issues.append(f"{label}: 발견 항목이 비어 있음")
     final_text = ((run["path_result"].get("final_state") or {}).get("visible_text_excerpt") or "")
     norm = lambda t: re.sub(r"\s+", " ", t or "").strip()  # noqa: E731
     for c in v["criteria"]:
@@ -111,6 +112,12 @@ def main():
                 issues.append(f"{label}: 화면 판정 '{shown_verdict}' != 저장 데이터 '{view['verdict']['title']}'")
             if [re.sub(r"\s+", "", x) for x in shown_findings] != [re.sub(r"\s+", "", x) for x in expected]:
                 issues.append(f"{label}: 화면의 발견 항목이 저장 데이터와 다름 {shown_findings} != {expected}")
+            html = page.content()
+            if (page.locator(".big-score").count() > 0) != (bool(view["heuristics"]) and view["heuristics"]["friction"] is not None):
+                issues.append(f"{label}: 화면의 종합 점수 표시가 저장 데이터 규칙과 다름")
+            for stale in ("Estimated UX Ease", "Navigation Effort", "첫 번째로 평가한 행동 대상"):
+                if stale in html:  # 접힌 영역까지 포함한 전체 HTML
+                    issues.append(f"{label}: 이전 표현/저장 요약 노출 '{stale}'")
             for t in shown_findings:
                 if "‘’" in t or len(t) > 80:
                     issues.append(f"{label}: 발견 항목 제목 이상(빈 이름 또는 {len(t)}자) '{t[:60]}'")

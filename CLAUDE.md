@@ -16,6 +16,9 @@ AI 에이전트는 탐색을 실험하는 **도구**이며 사람을 대변하�
 7. 안전은 코드로 강제한다(`src/browser_safety.py`): SSRF 정책, 네트워크 가드(쓰기 요청 차단·리다이렉트 체인 검사),
    Action Gateway. 프롬프트 금지 문구만으로 안전하다고 주장하지 않는다.
 8. Mock(`DETOUR_LLM_PROVIDER=fake`, model=`fake-deterministic`) 결과를 실제 결과로 표시하지 않는다.
+9. 큰 변경 전 `docs/DECISIONS.md`에서 충돌하는 결정을 확인하고, 바꾸면 새 D-번호로 이유를 남긴다. 요구사항 진행은 `docs/TRACEABILITY.md`.
+10. 디자인 시안을 만들면 같은 작업에서 서비스(`templates/`, `static/`)에 반영한다. 시안만 따로 남기지 않는다(D-012, D-018).
+11. 화면 변경은 `tools/qa_service.py`(실행 중인 서버 + 실제 저장 기록, 화면↔데이터 대조)로 확인한다. 서버는 코드 변경 후 재시작해야 반영된다.
 
 ## 아키텍처 경계 (현재 코드)
 `observer` → `task_discovery` → `task_validator` → (사용자 선택) → `path_executor` → `outcome_judge`(판정+실패 분류)
@@ -29,6 +32,7 @@ python -m venv .venv && .venv\Scripts\pip install -r requirements-dev.txt && .ve
 .venv\Scripts\python -m pytest -q -m unit              # 빠른 단위 테스트
 set DETOUR_LIVE=1 && .venv\Scripts\python -m pytest -m live   # 실제 사이트/LLM (기본 skip, 비용·외부 접속 주의)
 set DETOUR_LLM_PROVIDER=fake && .venv\Scripts\python -m src.web_app   # 키 없이 화면 확인(MOCK 표시)
+.venv\Scripts\python tools/qa_service.py                # 실행 중인 서버를 Playwright로 점검(LLM 호출 없음)
 ```
 
 ## 금지

@@ -214,6 +214,11 @@ class LLMDeadlineExceeded(Exception):
     pass
 
 
+class LLMDeadlineError(LLMClientError):
+    """전체 시간 상한 초과. 호출자는 이 오류를 재시도하지 않는다 — 버려진 호출이 아직 돌고 있어
+    재시도하면 같은 요청이 겹친다(독립 검토 2026-10-29)."""
+
+
 def hard_deadline_seconds(timeout: float) -> float:
     """호출 하나에 허용하는 전체 시간. SDK timeout은 응답 바이트 사이의 대기 한도라서, 응답이 조금씩
     흘러오거나 재시도가 겹치면 전체 시간은 끝없이 길어질 수 있다(실측: 2,194초 걸린 호출 1건,
@@ -224,19 +229,34 @@ def hard_deadline_seconds(timeout: float) -> float:
     return timeout * (DEFAULT_SDK_MAX_RETRIES + 1) + 15.0
 
 
-def _call_with_deadline(fn, deadline: float):
-    """fn을 별도 스레드에서 실행하고 deadline 초가 지나면 기다리지 않고 실패로 처리한다.
-    늦게 끝난 스레드의 응답은 버린다(사용량은 OpenAI 쪽에서 과금될 수 있다)."""
-    import concurrent.futures
+def _call_with_deadline(fn, deadline: float, on_late=None):
+    """fn을 daemon 스레드에서 실행하고 deadline 초가 지나면 기다리지 않고 실패로 처리한다.
+    daemon이라 버려진 호출이 프로세스 종료를 막지 않는다(ThreadPoolExecutor는 종료 시 join했다).
+    늦게 끝난 응답은 버리되, on_late(response)로 사용량은 기록한다(OpenAI는 그 호출도 과금한다)."""
+    done = threading.Event()
+    box: dict = {}
+    abandoned = threading.Event()
 
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="llm-call")
-    future = pool.submit(fn)
-    try:
-        return future.result(timeout=deadline)
-    except concurrent.futures.TimeoutError as e:
-        raise LLMDeadlineExceeded(f"{deadline:.0f}초 안에 응답이 끝나지 않았습니다") from e
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+    def run():
+        try:
+            box["value"] = fn()
+        except BaseException as e:  # noqa: BLE001 - 호출 스레드로 그대로 전달
+            box["error"] = e
+        done.set()
+        if abandoned.is_set() and on_late and "value" in box:
+            try:
+                on_late(box["value"])
+            except Exception:  # noqa: BLE001 - 기록 실패가 다른 실행을 방해하지 않게
+                pass
+
+    threading.Thread(target=run, name="llm-call", daemon=True).start()
+    if not done.wait(deadline):
+        abandoned.set()
+        if not done.is_set():
+            raise LLMDeadlineExceeded(f"{deadline:.0f}초 안에 응답이 끝나지 않았습니다")
+    if "error" in box:
+        raise box["error"]
+    return box["value"]
 
 
 def _create_response(model_name: str, purpose: str, **kwargs):
@@ -253,11 +273,17 @@ def _create_response(model_name: str, purpose: str, **kwargs):
     t0 = time.perf_counter()
     try:
         response = _call_with_deadline(
-            lambda: client.responses.create(model=model_name, **kwargs), hard_deadline_seconds(timeout)
+            lambda: client.responses.create(model=model_name, **kwargs),
+            hard_deadline_seconds(timeout),
+            on_late=lambda late: _record_usage(model_name, purpose + ":late_discarded", late,
+                                               (time.perf_counter() - t0) * 1000, ok=False,
+                                               error="시간 상한 이후 도착해 버린 응답(과금됨)"),
         )
     except Exception as e:  # noqa: BLE001 - SDK 예외를 원인이 보이는 LLMClientError로 바꾼다
         message = _explain_openai_error(e, model_name)
         _record_usage(model_name, purpose, None, (time.perf_counter() - t0) * 1000, ok=False, error=message[:200])
+        if isinstance(e, LLMDeadlineExceeded):
+            raise LLMDeadlineError(message) from e
         raise LLMClientError(message) from e
     _record_usage(model_name, purpose, response, (time.perf_counter() - t0) * 1000, ok=True)
     return response

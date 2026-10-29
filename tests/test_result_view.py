@@ -96,7 +96,7 @@ class ResultViewTest(unittest.TestCase):
         _write_run(self.root, "20261029T000000Z_zero", clicks=0)
         body = self.client.get("/runs/20261029T000000Z_zero").data.decode("utf-8")
         self.assertIn('data-testid="no-navigation"', body)
-        self.assertIn("이동이 필요 없는 과제", body)
+        self.assertIn("시작 화면에서 이미 목표 상태", body)
         self.assertNotIn("big-score", body)
 
     def test_unknown_or_unsafe_run_id_is_404(self):
@@ -110,7 +110,7 @@ class FindingsTest(unittest.TestCase):
     """발견한 점은 판정·측정값을 규칙으로 문장화할 뿐이다. basis로 측정/추정/평가 방법을 구분한다."""
 
     def _verdict(self, code="SUCCESS", nav=True):
-        return {"code": code, "navigation_required": nav}
+        return {"code": code, "navigation_required": nav, "zero_click_confirmed": (not nav) and code == "SUCCESS"}
 
     def test_zero_click_gives_only_method_note(self):
         f = result_view.build_findings({"steps": []}, self._verdict(nav=False), None, {"steps": []})
@@ -163,7 +163,8 @@ class FindingsTest(unittest.TestCase):
         self.assertIn("단정할 수는 없습니다", f[0]["why"])
 
     def test_environment_failure_is_not_reported_as_ux(self):
-        cause = {"code": "environment_failure", "rationale": "LLM API 호출 실패", "is_ux_candidate": False}
+        cause = {"code": "environment_failure", "title": "환경 문제", "confidence": "높음",
+                 "rationale": "LLM API 호출 실패", "is_ux_candidate": False}
         f = result_view.build_findings({"steps": []}, self._verdict("FAILURE"), cause, {"steps": []})
         self.assertIn("실행 환경 문제", f[0]["title"])
         self.assertFalse(any("길을 찾지 못했" in x["title"] for x in f))
@@ -179,7 +180,8 @@ class FindingsTest(unittest.TestCase):
                          "outcome": {"action_effect": "navigation"}},
                         {"step_no": 4, "url": "https://a/", "action": "finish_failure"}]}
         f = result_view.build_findings(pr, self._verdict("FAILURE"),
-                                       {"code": "potential_ux_friction", "rationale": "r", "is_ux_candidate": True},
+                                       {"code": "potential_ux_friction", "title": "UX 문제 후보", "confidence": "낮음",
+                                        "rationale": "r", "is_ux_candidate": True},
                                        {"steps": []})
         self.assertEqual(len(f), 4)
         text = " ".join(" ".join((x["title"], x["evidence"], x["why"], x["suggestion"])) for x in f)

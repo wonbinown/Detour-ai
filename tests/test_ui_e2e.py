@@ -72,7 +72,9 @@ class UiE2ETest(unittest.TestCase):
             self._analyze(page)
             options = page.locator(".task-option")
             self.assertEqual(options.count(), 2)
-            self.assertIn("needs_review", page.inner_text("#run-task-form"))
+            self.assertEqual(page.locator(".task-option[data-status=needs_review]").count(), 2)
+            self.assertIn("검토 필요", page.inner_text("#run-task-form"))
+            self.assertNotIn("label_leakage_risk", page.inner_text("#run-task-form"))  # 코드 대신 사용자 문구
             page.check("input[value='T-002']")
             page.click("#run-task-form button[type=submit]")
             page.wait_for_selector("[data-testid=verdict]", timeout=120000)
@@ -80,12 +82,15 @@ class UiE2ETest(unittest.TestCase):
 
             self.assertEqual(page.locator("[data-testid=mock-banner]").count(), 1, "결과 화면에도 Mock 표시")
             verdict = page.inner_text("[data-testid=verdict]")
-            self.assertIn("FAILURE", verdict)
-            self.assertIn("finished_failure", verdict)
+            self.assertIn("도달하지 못함", verdict)
+            self.assertIn("실패를 선언함", verdict)
             cause = page.inner_text("[data-testid=failure-cause]")
-            self.assertIn("potential_ux_friction", cause)
+            self.assertIn("UX 문제 후보", cause)
             self.assertIn("다른 가능한 설명", cause)
-            self.assertIn("후보", cause)
+            # 내부 코드는 본문이 아니라 접힌 '실행 기록'에만 있다(원 데이터 대조용).
+            self.assertNotIn("potential_ux_friction", cause)
+            self.assertIn("potential_ux_friction", page.content())
+            self.assertGreaterEqual(page.locator("[data-testid=findings] .finding").count(), 1)
             # 휴리스틱 영역은 접혀 있고, 실패 실행에는 종합 점수가 없다.
             self.assertFalse(page.locator("[data-testid=heuristics]").evaluate("e => e.open"))
             self.assertEqual(page.locator(".big-score").count(), 0)
@@ -100,11 +105,16 @@ class UiE2ETest(unittest.TestCase):
             page.check("input[value='T-001']")
             page.click("#run-task-form button[type=submit]")
             page.wait_for_selector("[data-testid=verdict]", timeout=120000)
-            self.assertIn("SUCCESS", page.inner_text("[data-testid=verdict]"))
+            self.assertIn("목표 도달", page.inner_text("[data-testid=verdict]"))
             self.assertEqual(page.locator("[data-testid=failure-cause]").count(), 0)
             page.click("[data-testid=heuristics] summary")
             page.screenshot(path=str(self.shots / "04_result_success_heuristics_open.png"), full_page=True)
             self.assertIn("검증되지 않은", page.inner_text("[data-testid=heuristics]"))
+            # 키보드 초점 표시가 보인다(WCAG 1.4.11: 초점 표시 대비 3:1, 독립 검토 R-26)
+            page.keyboard.press("Tab")
+            outline = page.evaluate("getComputedStyle(document.activeElement).outlineColor + ' ' + "
+                                    "getComputedStyle(document.activeElement).outlineStyle")
+            self.assertEqual(outline, "rgb(135, 87, 0) solid")
 
             # 지난 실행 다시 보기: 기록 목록 -> 상세(새로 실행하지 않음)
             page.click("a[href='/runs']")
@@ -114,7 +124,7 @@ class UiE2ETest(unittest.TestCase):
             page.screenshot(path=str(self.shots / "06_runs.png"), full_page=True)
             page.locator(".run-row").first.click()
             page.wait_for_selector("[data-testid=verdict]")
-            self.assertIn("SUCCESS", page.inner_text("[data-testid=verdict]"))
+            self.assertIn("목표 도달", page.inner_text("[data-testid=verdict]"))
 
             # 좁은 화면(375px): 가로 스크롤이 생기지 않는다.
             page.set_viewport_size({"width": 375, "height": 800})

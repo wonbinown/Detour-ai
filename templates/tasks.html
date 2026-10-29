@@ -26,9 +26,9 @@
         {% if selectable and not ns.checked %}checked{% set ns.checked = true %}{% endif %}
         {% if not selectable %}disabled{% endif %} required>
       <span class="task-text">{{ t.task }}</span>
-      {% if v.status %}<span class="tag status-{{ v.status }}" title="{{ v.status }}">{{ STATUS.get(v.status, v.status) }} <code>{{ v.status }}</code></span>{% endif %}
-      {% if v.issues %}<small class="task-note">실행 불가 사유: {{ v.issues|join(", ") }}</small>{% endif %}
-      {% if v.warnings %}<small class="task-note">검토 사유: {{ v.warnings|join(", ") }}</small>{% endif %}
+      {% if v.status %}<span class="tag status-{{ v.status }}" data-status-code="{{ v.status }}">{{ STATUS.get(v.status, v.status) }}</span>{% endif %}
+      {% for code in v.issues %}<small class="task-note" data-code="{{ code }}">사유: {{ validation_text.get(code, code) }}</small>{% endfor %}
+      {% for code in v.warnings %}<small class="task-note" data-code="{{ code }}">사유: {{ validation_text.get(code, code) }}</small>{% endfor %}
     </label>
     {% endfor %}
   </fieldset>
@@ -36,7 +36,7 @@
 </form>
 <div id="processing-panel" class="processing hidden" aria-live="polite"></div>
 {% else %}
-<p class="empty-state">이 페이지에서 뚜렷한 대표 Task를 찾지 못했습니다.</p>
+<p class="empty-state">이 화면에서 뚜렷한 과제 후보를 찾지 못했습니다.</p>
 <a class="btn line" href="{{ url_for('index') }}">다시 시도</a>
 {% endif %}
 {% endblock %}

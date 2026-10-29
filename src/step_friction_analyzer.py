@@ -32,6 +32,7 @@ from typing import Callable
 
 from .llm_client import (
     LLMClientError,
+    LLMDeadlineError,
     call_llm_multimodal_json,
     call_llm_structured_json,
 )
@@ -219,6 +220,8 @@ def _with_retry(call_fn: Callable[[], dict], validate_fn: Callable[[dict], list]
     for attempt in range(MAX_DECISION_RETRIES + 1):
         try:
             raw = call_fn()
+        except LLMDeadlineError as e:  # 버려진 호출이 아직 돌고 있으므로 겹치는 재시도를 하지 않는다
+            return None, [f"LLM 호출 실패: {e}"]
         except Exception as e:  # noqa: BLE001
             last_errors = [f"LLM 호출 실패: {e}"]
             if attempt < MAX_DECISION_RETRIES:
@@ -627,10 +630,13 @@ def compute_overall(
         "label_clarity": _avg("label_clarity"),
         "choice_clarity": _avg_choice_clarity(),
         "visual_clarity": _avg("visual_clarity"),
-        "navigation_effort": navigation_effort["score"],
+        # 이동이 없었던 실행의 Navigation Effort 100은 '쉽다'가 아니라 '측정 대상 없음'이다(독립 검토 2026-10-29).
+        "navigation_effort": navigation_effort["score"] if navigation_required else None,
     }
 
-    missing_metrics = [k for k, v in components.items() if v is None]
+    missing_metrics = [
+        k for k, v in components.items() if v is None and (k != "navigation_effort" or navigation_required)
+    ]
     analysis_complete = not missing_metrics
 
     # v0.2: 과업이 완료되지 않은 실행에는 종합 점수를 내지 않는다. Step 지표는 "에이전트가 실제로
@@ -694,8 +700,10 @@ def build_summary(
     parts.append(OUTCOME_SENTENCE.get(executor_status or "", f"실행 상태: {executor_status}."))
 
     if overall.get("composite_status") == "withheld_no_navigation_required":
+        state = ("시작 화면에서 이미 목표 상태였다(클릭 0회, 독립 판정 확인)." if judge_verdict == "SUCCESS"
+                 else "에이전트가 클릭 없이 시작 화면에서 완료를 선언했다(독립 확인 전).")
         parts.append(
-            "시작 화면에서 이미 목표 상태였다(클릭 0회). 이동이 필요 없는 과제라 경로 마찰은 측정하지 않았다. "
+            f"{state} 이동이 없었으므로 경로 마찰은 측정하지 않았다. "
             "탐색 과제로 쓰려면 시작 화면에서 바로 보이지 않는 목표를 골라야 한다."
         )
         return " ".join(parts)

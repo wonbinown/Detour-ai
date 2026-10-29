@@ -4,7 +4,7 @@
 {% block content %}
 {% set v = r.verdict %}
 <header class="result-head">
-  <p class="eyebrow">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행</span>{% endif %}</p>
+  <p class="eyebrow">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행 · 가짜 결과</span>{% endif %}</p>
   <h1 class="page-title goal">{{ r.goal }}</h1>
   <p class="meta">
     <span>{{ r.started_at }} UTC</span><span>{{ r.duration_s }}초</span><span>모델 {{ r.model }}</span>
@@ -12,36 +12,39 @@
   </p>
 </header>
 
-{# 1. 결론: 독립 판정 #}
+{# 1. 무엇을 분석했고 결과는: 독립 판정 / 2. 근거 #}
 <section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title">
   <div class="verdict-main">
     <p class="eyebrow">독립 판정</p>
     <p class="verdict-title" id="verdict-title">{{ v.title }}</p>
     <p class="verdict-explain">{{ v.explain }}</p>
-    {% if not v.navigation_required %}<p class="verdict-flag" data-testid="no-navigation">시작 화면에서 이미 목표 상태였습니다(클릭 0회). 길찾기를 시험한 결과가 아니므로 마찰 점수를 내지 않았습니다.</p>{% endif %}
-    <p class="verdict-code"><code>{{ v.code }}</code> · 에이전트 자기 판정: {{ r.executor.status_text }} <code>{{ r.executor.status }}</code></p>
+    {% if not v.navigation_required %}
+    <p class="verdict-flag" data-testid="no-navigation">{% if v.zero_click_confirmed %}시작 화면에서 이미 목표 상태였습니다(클릭 0회).{% else %}에이전트가 클릭 없이 시작 화면에서 완료를 선언했습니다(독립 확인 전).{% endif %} 길찾기를 시험한 결과가 아니므로 마찰 점수를 내지 않았습니다.</p>
+    {% endif %}
+    <p class="verdict-sub">에이전트 자기 판정: {{ r.executor.status_text }}</p>
   </div>
   {% if v.criteria %}
   <div class="criteria-wrap">
-  <p class="eyebrow">판정 근거 · 도착 화면에서 찾은 문구</p>
-  <ul class="criteria" aria-label="성공 기준 확인 결과">
-    {% for c in v.criteria %}
-    <li class="criterion met-{{ c.met }}">
-      <span class="badge">{{ c.met_text }}</span>
-      <div>
-        <p class="criterion-text">{{ c.text }}</p>
-        {% if c.quote %}<blockquote class="quote">{{ c.quote }}</blockquote>{% endif %}
-        {% if c.downgraded %}<p class="small">판정자가 인용한 문구가 화면에 없어 ‘불확실’로 낮췄습니다.</p>{% endif %}
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
+    <p class="eyebrow">판정 근거 · 성공 기준별 확인 결과</p>
+    <ul class="criteria" aria-label="성공 기준 확인 결과">
+      {% for c in v.criteria %}
+      <li class="criterion met-{{ c.met }}">
+        <span class="badge">{{ c.met_text }}</span>
+        <div>
+          <p class="criterion-text">{{ c.text }}</p>
+          {% if c.quote %}<blockquote class="quote" aria-label="판정자가 인용한 도착 화면 문구">{{ c.quote }}</blockquote>{% endif %}
+          {% if c.downgraded %}<p class="small">판정자가 인용한 문구가 화면 기록에 없어 ‘불확실’로 낮췄습니다.</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="small">판정은 LLM이 도착 화면의 글자 기록을 보고 내렸고, 인용문이 실제 화면 기록에 있는지는 코드로 대조했습니다.</p>
   </div>
   {% endif %}
-  {% for n in v.notes %}<p class="small">{{ n }}</p>{% endfor %}
+  {% for n in v.notes %}<p class="small verdict-note">{{ n }}</p>{% endfor %}
 </section>
 
-{# 3. 실제로 지나간 길 #}
+{# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
   <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
   <ol class="journey">
@@ -67,43 +70,36 @@
       <div class="leg-body">
         <p class="leg-no">도착</p>
         <p class="leg-page">{{ r.arrival.title }}</p>
-        <p class="small">독립 판정자가 본 화면입니다.</p>
+        <p class="small">독립 판정자는 이 화면의 글자 기록을 봤습니다.</p>
       </div>
     </li>
     {% endif %}
   </ol>
-</section>
 
-{# 3-2. 직접 센 행동 기록 #}
-{% if r.behavior %}
-{% set b = r.behavior %}
-<section aria-labelledby="behavior-title">
-  <h2 class="section-title" id="behavior-title">행동 기록 <span class="sub">직접 센 값</span></h2>
-  <dl class="counts" data-testid="behavior">
-    <div><dt>단계</dt><dd>{{ b.steps|score_or_dash }}</dd></div>
-    <div><dt>클릭</dt><dd>{{ b.clicks|score_or_dash }}</dd></div>
-    <div class="{{ 'warn' if b.no_effect }}"><dt>반응 없는 클릭</dt><dd>{{ b.no_effect|score_or_dash }}</dd></div>
-    <div class="{{ 'warn' if b.backtracking }}"><dt>되돌아감</dt><dd>{{ b.backtracking|score_or_dash }}</dd></div>
-    <div class="{{ 'warn' if b.repeated }}"><dt>같은 행동 반복</dt><dd>{{ b.repeated|score_or_dash }}</dd></div>
-    <div><dt>안전 정책 차단</dt><dd>{{ b.blocked|score_or_dash }}</dd></div>
+  {% set b = r.behavior %}
+  <h3 class="sub-title" id="behavior-title">행동 기록 <span class="sub">실행 기록에서 직접 센 값</span></h3>
+  <dl class="counts" data-testid="behavior" aria-labelledby="behavior-title">
+    <div><dt>단계</dt><dd>{{ b.steps }}</dd></div>
+    <div><dt>클릭</dt><dd>{{ b.clicks }}</dd></div>
+    <div class="{{ 'warn' if b.no_effect }}"><dt>반응 없는 클릭</dt><dd>{{ b.no_effect }}</dd></div>
+    <div class="{{ 'warn' if b.backtracking }}"><dt>되돌아감</dt><dd>{{ b.backtracking }}</dd></div>
+    <div class="{{ 'warn' if b.repeated }}"><dt>같은 행동 반복</dt><dd>{{ b.repeated }}</dd></div>
+    <div><dt>안전 정책 차단</dt><dd>{{ b.blocked }}</dd></div>
   </dl>
 </section>
-{% endif %}
 
-
-{# 4~5. 발견한 점과 개선 방향 #}
+{# 4. 발견한 점과 왜 중요한가 / 5. 개선 방향 #}
 <section aria-labelledby="findings-title" data-testid="findings">
   <h2 class="section-title" id="findings-title">발견한 점과 개선 방향</h2>
   {% if r.cause %}
   <div class="cause" data-testid="failure-cause">
-    <p class="eyebrow">실패 원인 후보 · 규칙 기반 · 확신도 {{ r.cause.confidence }}</p>
-    <p class="cause-title">{{ r.cause.title }} <code>{{ r.cause.code }}</code></p>
+    <p class="eyebrow">실패 원인 후보 · 규칙 기반 분류 · 확신도 {{ r.cause.confidence }}</p>
+    <p class="cause-title">{{ r.cause.title }}</p>
     <p>{{ r.cause.rationale }}</p>
     {% if r.cause.alternatives %}
     <p class="small strong">다른 가능한 설명</p>
     <ul class="plain">{% for a in r.cause.alternatives %}<li>{{ a }}</li>{% endfor %}</ul>
     {% endif %}
-    <p class="small">에이전트가 실패했다고 사이트에 UX 문제가 있다는 뜻은 아닙니다. 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
   </div>
   {% endif %}
   <ol class="findings">
@@ -118,39 +114,36 @@
     </li>
     {% endfor %}
   </ol>
-  <p class="small">측정 = 실행 기록에서 직접 센 사실 · 추정 = 휴리스틱·LLM 판단 · 평가 방법 = 결과를 해석할 때의 주의점</p>
+  <p class="small">측정: 실행 기록에서 직접 센 사실 · 추정: 휴리스틱·LLM 판단 · 평가 방법: 결과를 해석할 때의 주의점.
+    에이전트 한 번의 실행이므로 모든 항목은 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
 </section>
 
-{# 참고 자료: 접어 둔다 #}
+{# 참고 자료: 접어 둔다. 점수는 이 한 곳에만 있다. #}
 <section class="more" aria-label="참고 자료">
   {% set h = r.heuristics %}
   {% if h %}
   <details class="heuristics" data-testid="heuristics">
-    <summary>마찰 지표 <span class="sub">검증되지 않은 휴리스틱 · {{ h.version }}</span></summary>
-    <p class="small">사람을 대상으로 검증한 UX 조사 결과가 아니라 {{ h.version }} 기준의 추정값입니다. 가중치는 임의로 정했고 문헌이나 사람 데이터로 보정하지 않았습니다.</p>
-    {% if h.status == 'withheld_task_not_completed' %}
-    <p class="incomplete">과제를 끝내지 못한 실행이라 종합 점수를 내지 않았습니다.</p>
-    {% elif h.status == 'withheld_no_navigation_required' %}
-    <p class="incomplete">이동이 필요 없는 과제라 종합 점수를 내지 않았습니다.</p>
-    {% elif h.ease is not none %}
-    <div class="ease-friction">
-      <p><span class="small">Estimated UX Ease</span><span class="big-score">{{ h.ease }}</span></p>
-      <p><span class="small">Estimated UX Friction</span><span class="big-score">{{ h.friction }}</span></p>
-    </div>
-    {% else %}
-    <p class="incomplete">Analysis incomplete — 일부 지표를 계산하지 못했습니다: {% for m in h.missing %}{{ metric_labels.get(m, m) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    <summary>마찰 지표 <span class="sub">검증되지 않은 추정값 · {{ h.version }}</span></summary>
+    <p class="small">사람을 대상으로 검증한 값이 아니며, 가중치는 임의로 정했습니다. 단계별 지표는 높을수록 쉽다는 뜻입니다.</p>
+    {% if h.withheld %}
+    <p class="incomplete">{{ h.withheld }}</p>
+    {% elif h.friction is not none %}
+    <p class="composite"><span class="small">종합 마찰 추정(낮을수록 마찰이 적음)</span><span class="big-score">{{ h.friction }}</span></p>
     {% endif %}
-    <dl class="bars">
-      {% for en, ko, value in h.rows %}
-      <div><dt>{{ en }} <span class="sub">{{ ko }}</span></dt>
-        <dd><span class="bar"><span style="width: {{ value or 0 }}%"></span></span><span class="num">{{ value|score_or_dash }}</span></dd></div>
-      {% endfor %}
-    </dl>
+    {% if h.navigation_effort is not none %}
+    <p class="small strong">이동 부담 {{ h.navigation_effort }} <span class="sub">행동 기록으로 계산, 높을수록 부담이 적음</span></p>
+    {% endif %}
     {% for s in h.per_step %}
     <div class="step-reasons">
-      <p class="small strong">{{ s.no }}단계 · ‘{{ s.target }}’</p>
-      {% if s.candidates %}<p class="small">분석기가 본 목표 후보: {% for c in s.candidates %}‘{{ c }}’{% if not loop.last %}, {% endif %}{% endfor %}{% if s.selection_reason %} — {{ s.selection_reason }}{% endif %}</p>{% endif %}
-      <ul class="plain">{% for name, score, reason in s.reasons %}<li><b>{{ name }} {{ score|score_or_dash }}</b> {{ reason }}</li>{% endfor %}</ul>
+      <p class="small strong">{{ s.no }}단계 · {{ s.target }}</p>
+      {% if s.candidates %}<p class="small">분석기가 본 목표 후보: {{ s.candidates|join(', ') }}{% if s.selection_reason %} — {{ s.selection_reason }}{% endif %}</p>{% endif %}
+      <dl class="bars">
+        {% for name, score, reason in s.rows %}
+        <div><dt>{{ name }}</dt>
+          <dd><span class="bar"><span style="width: {{ score or 0 }}%"></span></span><span class="num">{{ score|score_or_dash }}</span></dd>
+          {% if reason %}<dd class="bar-reason">{{ reason }}</dd>{% endif %}</div>
+        {% endfor %}
+      </dl>
     </div>
     {% endfor %}
   </details>
@@ -159,11 +152,12 @@
     <summary>실행 기록</summary>
     <dl class="kv">
       <div><dt>실행 ID</dt><dd><code>{{ r.path_run_id }}</code></dd></div>
-      <div><dt>판정 방식</dt><dd><code>{{ v.method or '—' }}</code></dd></div>
+      <div><dt>판정 코드</dt><dd><code>{{ v.code }}</code>{% if v.method %} · <code>{{ v.method }}</code>{% endif %}</dd></div>
+      <div><dt>에이전트 상태</dt><dd><code>{{ r.executor.status }}</code></dd></div>
+      {% if r.cause %}<div><dt>원인 분류 코드</dt><dd><code>{{ r.cause.code }}</code></dd></div>{% endif %}
       <div><dt>에이전트 종료 사유</dt><dd>{{ r.executor.stop_reason or '—' }}</dd></div>
       <div><dt>사람 검수</dt><dd>{{ '아직 안 함' if r.human_review == 'not_reviewed' else (r.human_review or '—') }}</dd></div>
     </dl>
-    {% if r.summary %}<p class="small">{{ r.summary }}</p>{% endif %}
   </details>
 </section>
 

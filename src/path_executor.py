@@ -43,7 +43,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 from . import browser_safety
-from .llm_client import DEFAULT_MODEL, LLMClientError, call_llm_structured_json
+from .llm_client import DEFAULT_MODEL, LLMClientError, LLMDeadlineError, call_llm_structured_json
 from .path_executor_prompts import SYSTEM_PROMPT, build_step_user_prompt
 
 # ---------------------------------------------------------------------------
@@ -478,6 +478,8 @@ def _decide_step(
     for attempt in range(MAX_DECISION_RETRIES + 1):
         try:
             raw = llm_call(system_prompt, user_prompt, schema)
+        except LLMDeadlineError as e:  # 버려진 호출이 아직 돌고 있으므로 겹치는 재시도를 하지 않는다
+            return None, [f"LLM 호출 실패: {e}"]
         except Exception as e:  # noqa: BLE001 - LLM 호출 자체 실패(예: 일시적 API 오류)
             last_errors = [f"LLM 호출 실패: {e}"]
             if attempt < MAX_DECISION_RETRIES:

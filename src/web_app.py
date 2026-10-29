@@ -306,14 +306,14 @@ def analyze():
         app.logger.exception("Observer 실패: url=%s", url)
         return render_template(
             "error.html",
-            stage="사이트 분석(Observer)",
+            stage="사이트 관찰",
             message="사이트를 분석하지 못했습니다. 페이지 접근 또는 렌더링 단계에서 문제가 발생했습니다.",
         )
     except Exception:  # noqa: BLE001
         app.logger.exception("Observer 단계에서 예상하지 못한 오류: url=%s", url)
         return render_template(
             "error.html",
-            stage="사이트 분석(Observer)",
+            stage="사이트 관찰",
             message="사이트를 분석하는 중 예상하지 못한 오류가 발생했습니다.",
         )
 
@@ -325,15 +325,15 @@ def analyze():
         app.logger.exception("Task Discovery 실패: run_id=%s", run_id)
         return render_template(
             "error.html",
-            stage="Task 발견(Task Discovery)",
-            message="대표 Task를 찾지 못했습니다. 잠시 후 다시 시도해주세요.",
+            stage="과제 찾기",
+            message="과제 후보를 찾지 못했습니다. 잠시 후 다시 시도해 주세요.",
         )
     except Exception:  # noqa: BLE001
         app.logger.exception("Task Discovery 단계에서 예상하지 못한 오류: run_id=%s", run_id)
         return render_template(
             "error.html",
-            stage="Task 발견(Task Discovery)",
-            message="Task를 찾는 중 예상하지 못한 오류가 발생했습니다.",
+            stage="과제 찾기",
+            message="과제를 찾는 중 예상하지 못한 오류가 발생했습니다.",
         )
 
     result = td_outcome["result"]
@@ -348,6 +348,7 @@ def analyze():
         site_label=(result.get("page") or {}).get("title") or _site_label(url),
         tasks=_merge_validation(result.get("task_candidates") or [], specs),
         deep_link=urlparse(url).path not in ("", "/"),
+        validation_text=result_view.VALIDATION_TEXT,
     )
 
 
@@ -360,7 +361,7 @@ def run_task():
         return render_template(
             "error.html",
             stage="입력 확인",
-            message="Task를 선택해주세요. 처음부터 다시 시작해주세요.",
+            message="과제를 선택해 주세요. 처음부터 다시 시작해 주세요.",
         )
 
     try:
@@ -370,13 +371,13 @@ def run_task():
         return render_template(
             "error.html",
             stage="입력 확인",
-            message="선택한 Task를 찾을 수 없습니다. 처음부터 다시 시작해주세요.",
+            message="선택한 과제를 찾을 수 없습니다. 처음부터 다시 시작해 주세요.",
         )
 
     if _task_rejected(run_id, task_id):
         return render_template(
             "error.html", stage="입력 확인",
-            message="이 Task는 검증(Task Validator)을 통과하지 못해 실행할 수 없습니다.",
+            message="이 과제는 검증을 통과하지 못해 실행할 수 없습니다.",
         )
 
     path_run_id = path_executor.make_path_run_id()
@@ -387,9 +388,9 @@ def run_task():
         app.logger.exception("Path Executor 실패: path_run_id=%s", path_run_id)
         return render_template(
             "error.html",
-            stage="경로 실행(Path Executor)",
+            stage="과제 수행",
             message=(
-                "선택한 Task의 경로를 실행하지 못했습니다. "
+                "선택한 과제를 수행하지 못했습니다. "
                 "브라우저 자동화 또는 AI 응답 단계에서 문제가 발생했습니다."
             ),
         )
@@ -397,8 +398,8 @@ def run_task():
         app.logger.exception("Path Executor 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
         return render_template(
             "error.html",
-            stage="경로 실행(Path Executor)",
-            message="경로를 실행하는 중 예상하지 못한 오류가 발생했습니다.",
+            stage="과제 수행",
+            message="과제를 수행하는 중 예상하지 못한 오류가 발생했습니다.",
         )
 
     judgement = _judge_safely(path_run_id, run_id, task_id)
@@ -411,8 +412,8 @@ def run_task():
         app.logger.exception("Friction Analysis 실패: path_run_id=%s", path_run_id)
         return render_template(
             "error.html",
-            stage="UX 분석(Step Friction Analyzer)",
-            message="UX Friction 분석을 완료하지 못했습니다.",
+            stage="마찰 분석",
+            message="마찰 분석을 완료하지 못했습니다.",
         )
     except Exception:  # noqa: BLE001
         app.logger.exception(
@@ -420,8 +421,8 @@ def run_task():
         )
         return render_template(
             "error.html",
-            stage="UX 분석(Step Friction Analyzer)",
-            message="UX Friction 분석 중 예상하지 못한 오류가 발생했습니다.",
+            stage="마찰 분석",
+            message="마찰 분석 중 예상하지 못한 오류가 발생했습니다.",
         )
 
     run = {"path_result": path_result, "judgement": judgement, "friction": friction_result}
@@ -483,14 +484,14 @@ def api_analyze():
         app.logger.exception("Observer 실패: url=%s", url)
         return (
             jsonify(
-                stage="사이트 분석(Observer)",
+                stage="사이트 관찰",
                 message="사이트를 분석하지 못했습니다. 페이지 접근 또는 렌더링 단계에서 문제가 발생했습니다.",
             ),
             500,
         )
     except Exception:  # noqa: BLE001
         app.logger.exception("Observer 단계에서 예상하지 못한 오류: url=%s", url)
-        return jsonify(stage="사이트 분석(Observer)", message="사이트를 분석하는 중 예상하지 못한 오류가 발생했습니다."), 500
+        return jsonify(stage="사이트 관찰", message="사이트를 분석하는 중 예상하지 못한 오류가 발생했습니다."), 500
 
     run_id = observation["run_id"]
 
@@ -506,8 +507,8 @@ def api_analyze():
         app.logger.exception("Task Discovery 실패(LLM 클라이언트 오류): run_id=%s", run_id)
         return (
             jsonify(
-                stage="Task 발견(Task Discovery)",
-                message="대표 Task를 찾지 못했습니다. 잠시 후 다시 시도해주세요.",
+                stage="과제 찾기",
+                message="과제 후보를 찾지 못했습니다. 잠시 후 다시 시도해 주세요.",
                 error_type="llm_client_error",
             ),
             500,
@@ -516,8 +517,8 @@ def api_analyze():
         app.logger.exception("Task Discovery 실패: run_id=%s", run_id)
         return (
             jsonify(
-                stage="Task 발견(Task Discovery)",
-                message="대표 Task를 찾지 못했습니다. 잠시 후 다시 시도해주세요.",
+                stage="과제 찾기",
+                message="과제 후보를 찾지 못했습니다. 잠시 후 다시 시도해 주세요.",
                 error_type="task_discovery_failed",
             ),
             500,
@@ -526,8 +527,8 @@ def api_analyze():
         app.logger.exception("Task Discovery 단계에서 예상하지 못한 오류: run_id=%s", run_id)
         return (
             jsonify(
-                stage="Task 발견(Task Discovery)",
-                message="Task를 찾는 중 예상하지 못한 오류가 발생했습니다.",
+                stage="과제 찾기",
+                message="과제를 찾는 중 예상하지 못한 오류가 발생했습니다.",
                 error_type="unexpected_error",
             ),
             500,
@@ -561,16 +562,16 @@ def api_run_task():
     task_id = (payload.get("task_id") or "").strip()
 
     if not run_id or not task_id or not _SAFE_ID_RE.fullmatch(run_id) or not _SAFE_TASK_ID_RE.fullmatch(task_id):
-        return jsonify(stage="입력 확인", message="Task를 선택해주세요. 처음부터 다시 시작해주세요."), 400
+        return jsonify(stage="입력 확인", message="과제를 선택해 주세요. 처음부터 다시 시작해 주세요."), 400
 
     try:
         task_info = load_web_task_candidate(PROJECT_ROOT, run_id, task_id)
     except path_executor.PathExecutorError:
         app.logger.exception("Task 정보 로드 실패: run_id=%s task_id=%s", run_id, task_id)
-        return jsonify(stage="입력 확인", message="선택한 Task를 찾을 수 없습니다. 처음부터 다시 시작해주세요."), 400
+        return jsonify(stage="입력 확인", message="선택한 과제를 찾을 수 없습니다. 처음부터 다시 시작해 주세요."), 400
 
     if _task_rejected(run_id, task_id):
-        return jsonify(stage="입력 확인", message="이 Task는 검증(Task Validator)을 통과하지 못해 실행할 수 없습니다.",
+        return jsonify(stage="입력 확인", message="이 과제는 검증을 통과하지 못해 실행할 수 없습니다.",
                        error_type="task_rejected"), 400
 
     path_run_id = path_executor.make_path_run_id()
@@ -581,14 +582,14 @@ def api_run_task():
         app.logger.exception("Path Executor 실패: path_run_id=%s", path_run_id)
         return (
             jsonify(
-                stage="경로 실행(Path Executor)",
+                stage="과제 수행",
                 message="선택한 Task의 경로를 실행하지 못했습니다. 브라우저 자동화 또는 AI 응답 단계에서 문제가 발생했습니다.",
             ),
             500,
         )
     except Exception:  # noqa: BLE001
         app.logger.exception("Path Executor 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
-        return jsonify(stage="경로 실행(Path Executor)", message="경로를 실행하는 중 예상하지 못한 오류가 발생했습니다."), 500
+        return jsonify(stage="과제 수행", message="과제를 수행하는 중 예상하지 못한 오류가 발생했습니다."), 500
 
     judgement = _judge_safely(path_run_id, run_id, task_id)
     verdict = (judgement or {}).get("judgement", {}).get("verdict")
@@ -598,11 +599,11 @@ def api_run_task():
         step_friction_analyzer.save_friction_result(PROJECT_ROOT, path_run_id, friction_result)
     except (step_friction_analyzer.StepFrictionAnalyzerError, LLMClientError):
         app.logger.exception("Friction Analysis 실패: path_run_id=%s", path_run_id)
-        return jsonify(stage="UX 분석(Step Friction Analyzer)", message="UX Friction 분석을 완료하지 못했습니다."), 500
+        return jsonify(stage="마찰 분석", message="마찰 분석을 완료하지 못했습니다."), 500
     except Exception:  # noqa: BLE001
         app.logger.exception("Friction Analysis 단계에서 예상하지 못한 오류: path_run_id=%s", path_run_id)
         return (
-            jsonify(stage="UX 분석(Step Friction Analyzer)", message="UX Friction 분석 중 예상하지 못한 오류가 발생했습니다."),
+            jsonify(stage="마찰 분석", message="마찰 분석 중 예상하지 못한 오류가 발생했습니다."),
             500,
         )
 

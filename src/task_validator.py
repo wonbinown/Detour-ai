@@ -79,32 +79,40 @@ def _norm(text: str) -> str:
 
 
 def _is_home_link(href: str | None, start_url: str | None) -> bool:
-    """로고·홈 링크(사이트 루트를 가리키는 링크)인지. 이런 라벨은 보통 사이트 이름이다."""
-    if not href:
+    """로고·홈 링크(같은 사이트의 루트를 가리키는 링크)인지. 이런 라벨은 보통 사이트 이름이다.
+    앵커(#pricing)는 원페이지 사이트의 메뉴이므로 홈 링크가 아니다. 시작 주소를 모르면 면제하지 않는다."""
+    if not href or not start_url:
         return False
     target = urlparse(href)
-    if target.path not in ("", "/") or target.query:
+    if target.path not in ("", "/") or target.query or target.fragment:
         return False
-    return not start_url or target.netloc == urlparse(start_url).netloc
+    return target.netloc == urlparse(start_url).netloc
+
+
+def _in_hostname(label: str, start_url: str | None) -> bool:
+    """라벨이 사이트 주소 이름에 들어 있는지(예: 'Python' ⊂ www.python.org)."""
+    host = re.sub(r"[^a-z0-9가-힣]", "", (urlparse(start_url or "").netloc or "").lower())
+    key = re.sub(r"[^a-z0-9가-힣]", "", label.lower())
+    return bool(host and key and key in host)
 
 
 def find_label_leakage(goal: str, elements: list, page: dict | None = None) -> list:
     """목표 문장 안에 화면의 링크·버튼 라벨이 그대로 들어 있으면, Executor가 문장만 보고 정답
     요소를 문자열 일치로 찾을 수 있다(정답 경로 유출 위험). 그 라벨 목록을 반환한다.
 
-    사이트 이름은 제외한다: 홈·로고 링크 라벨이나 페이지 제목에 들어 있는 라벨(예: python.org의
-    'Python')은 과제의 주제어일 뿐 경로 단서가 아니다. 실제 실행에서 이 둘 때문에 Task 5개가
-    전부 needs_review가 되었다(2026-10-26 python.org).
+    사이트 이름은 제외한다: 홈·로고 링크 라벨이나 주소 이름에 들어 있는 라벨(예: python.org의
+    'Python')은 과제의 주제어일 뿐 경로 단서가 아니다. 실제 실행에서 이 때문에 Task 5개가
+    전부 needs_review가 되었다(2026-10-26 python.org). 페이지 제목 부분 일치는 면제하지 않는다 —
+    SEO형 제목에는 메뉴 이름이 나열되어 진짜 유출까지 놓친다(독립 검토 2026-10-29).
     """
     page = page or {}
-    title = _norm(page.get("title") or "")
     g = _norm(goal)
     leaks = []
     for e in elements:
         label = _norm(e.get("text") or e.get("aria_label") or "")
         if len(label) < LEAK_LABEL_MIN_CHARS or label not in g:
             continue
-        if _is_home_link(e.get("href"), page.get("url")) or (title and label in title):
+        if _is_home_link(e.get("href"), page.get("url")) or _in_hostname(label, page.get("url")):
             continue
         leaks.append(e.get("text") or e.get("aria_label"))
     return sorted(set(leaks))
