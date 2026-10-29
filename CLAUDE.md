@@ -18,6 +18,7 @@ AI 에이전트는 탐색을 실험하는 **도구**이며 사람을 대변하�
 8. Mock(`DETOUR_LLM_PROVIDER=fake`, model=`fake-deterministic`) 결과를 실제 결과로 표시하지 않는다.
 9. 큰 변경 전 `docs/DECISIONS.md`에서 충돌하는 결정을 확인하고, 바꾸면 새 D-번호로 이유를 남긴다. 요구사항 진행은 `docs/TRACEABILITY.md`.
 10. 디자인 시안을 만들면 같은 작업에서 서비스(`templates/`, `static/`)에 반영한다. 시안만 따로 남기지 않는다(D-012, D-018).
+12. 새 기능은 `docs/product/BACKLOG.md`에 있고 `docs/product/specs/`에 수용 기준이 있는 것만 만든다(절차: `docs/product/PROCESS.md`, D-019).
 11. 화면 변경은 `tools/qa_service.py`(실행 중인 서버 + 실제 저장 기록, 화면↔데이터 대조)로 확인한다. 서버는 코드 변경 후 재시작해야 반영된다.
 
 ## 아키텍처 경계 (현재 코드)
@@ -42,6 +43,7 @@ set DETOUR_LLM_PROVIDER=fake && .venv\Scripts\python -m src.web_app   # 키 없�
 - 원격 push·배포
 
 ## 유효한 문서
+제품: `docs/product/PRODUCT_STRATEGY.md`(사용자·일·지표) · `SERVICE_MAP.md` · `BACKLOG.md` · `PROCESS.md` · `specs/`.
 `docs/IMPLEMENTATION_STATUS.md`(현재 상태, 다음 작업) · `docs/TEST_REPORT.md` · `docs/SECURITY.md` · `docs/LIMITATIONS.md`
 · `docs/DEVELOPMENT_ROADMAP.md` · `docs/RESEARCH_QUESTIONS.md` · `docs/DECISIONS.md`.
 `README.md`의 모듈별 상세 설명은 v0.1 기준 내용이 섞여 있다 — 상태는 IMPLEMENTATION_STATUS를 우선한다.

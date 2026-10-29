@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .step_friction_analyzer import compute_navigation_effort
+from .step_friction_analyzer import compute_navigation_effort, navigation_signal_steps
 
 FAKE_MODELS = {"fake-deterministic"}
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
@@ -55,7 +55,7 @@ CRITERION_TEXT = {"yes": "충족", "no": "미충족", "unclear": "불확실"}
 EFFECT_TEXT = {
     "navigation": "페이지 이동",
     "dom_changed": "화면 변화",
-    "no_observable_change": "변화 없음",
+    "no_observable_change": "변화 미관측",
     "popup_blocked": "새 창(따라가지 않음)",
     "blocked_by_policy": "안전 정책이 차단",
     "error": "클릭 실패",
@@ -105,6 +105,56 @@ def load_run(project_root: Path, path_run_id: str) -> dict | None:
         "judgement": _load_json(data / "judgements" / path_run_id / "judgement.json"),
         "friction": _load_json(data / "friction_analysis" / path_run_id / "friction_result.json"),
     }
+
+
+def _png_size(path: Path) -> tuple[int, int] | None:
+    try:
+        with path.open("rb") as f:
+            head = f.read(24)
+    except OSError:
+        return None
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    w, h = int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+    return (w, h) if w and h else None
+
+
+def load_click_targets(project_root: Path, path_result: dict) -> dict:
+    """step_no -> 클릭한 요소의 영역(단계 스크린숏 대비 %). 단계 스크린숏과 steps/step_NNN.json의 요소 목록은
+    같은 관찰 시점(행동을 고르기 직전)에 함께 저장된다(path_executor). 좌표는 요소 영역이지 실제 클릭 점이 아니다.
+    관찰 파일이 없거나 요소를 못 찾으면 그 단계는 빠진다 — 위치를 추정해 그리지 않는다(D-019)."""
+    pid = path_result.get("path_run_id") or ""
+    if not _SAFE_ID_RE.fullmatch(pid):
+        return {}
+    run_dir = project_root / "data" / "path_runs" / pid
+    targets = {}
+    for s in path_result.get("steps") or []:
+        no, eid = s.get("step_no"), s.get("element_id")
+        if s.get("action") != "click" or not isinstance(no, int) or not eid:
+            continue
+        obs = _load_json(run_dir / "steps" / f"step_{no:03d}.json") or {}
+        el = next((e for e in obs.get("elements") or [] if e.get("element_id") == eid), None)
+        size = _png_size(run_dir / f"step_{no:03d}.png")
+        box = (el or {}).get("bounding_box") or {}
+        if not el or not size or not box.get("width") or not box.get("height"):
+            continue
+        if not el.get("in_viewport"):
+            targets[no] = {"offscreen": True, "ratio": f"{size[0]} / {size[1]}"}
+            continue
+        w, h = size
+
+        def pct(v, total):
+            return round(min(max(v / total * 100, 0), 100), 2)
+
+        left, top = pct(box["x"], w), pct(box["y"], h)
+        targets[no] = {
+            "offscreen": False,
+            "ratio": f"{w} / {h}",
+            "left": left, "top": top,
+            "width": round(min(pct(box["x"] + box["width"], w) - left, 100), 2),
+            "height": round(min(pct(box["y"] + box["height"], h) - top, 100), 2),
+        }
+    return targets
 
 
 NAME_MAX_CHARS = 24
@@ -198,9 +248,17 @@ def build_cause(judgement: dict | None) -> dict | None:
     }
 
 
-def build_journey(path_result: dict, screenshot_url) -> tuple:
+SIGNAL_TEXT = {
+    "backtracking": "이전 주소 재방문",
+    "repeated": "같은 선택 반복",
+}
+
+
+def build_journey(path_result: dict, screenshot_url, targets: dict | None = None) -> tuple:
     """(에이전트가 실제로 한 행동 목록, 도착 화면). screenshot_url(filename) -> URL.
     클릭·완료 판단이 아닌 단계(결정 실패 등)의 reason에는 API 오류 원문이 들어 있어 화면에 내지 않는다."""
+    targets = targets or {}
+    signals = navigation_signal_steps(path_result.get("steps") or [])
     steps = []
     for s in path_result.get("steps") or []:
         action = s.get("action")
@@ -226,6 +284,8 @@ def build_journey(path_result: dict, screenshot_url) -> tuple:
             "policy_reason": s.get("policy_reason"),
             "reason": s.get("reason") if show_reason else None,
             "screenshot": screenshot_url(f"step_{s.get('step_no', 0):03d}.png"),
+            "signals": [text for key, text in SIGNAL_TEXT.items() if s.get("step_no") in signals[key]],
+            "target": targets.get(s.get("step_no")),
         })
     final = path_result.get("final_state") or {}
     arrival = None
@@ -340,9 +400,10 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
     if dead:
         names = ", ".join(element_ref(s.get("element_text")) for s in dead[:3])
         findings.append(_finding(
-            "눌러도 반응이 없는 요소가 있었습니다",
-            f"{names} 클릭 후 주소·제목·화면 내용에 변화가 없었습니다({len(dead)}회).",
-            "클릭할 수 있어 보이는데 반응이 없으면 사용자는 같은 곳을 다시 누르거나 다른 길을 찾느라 시간을 씁니다.",
+            "눌러도 변화가 관측되지 않은 요소가 있었습니다",
+            f"{names} 클릭 후 주소·제목·화면 요소 목록에 변화가 관측되지 않았습니다({len(dead)}회).",
+            "클릭할 수 있어 보이는데 반응이 없으면 사용자는 같은 곳을 다시 누르거나 다른 길을 찾느라 시간을 씁니다. "
+            "다만 기다린 시간 뒤에 바뀌었거나, 이 서비스가 보지 않는 부분(스크롤 아래 등)만 바뀌었을 수도 있습니다.",
             "이 요소가 실제로 무엇을 하는지 확인하고, 동작한다면 결과가 화면에 보이게, 아니라면 클릭할 수 있어 보이지 않게 바꾸세요.",
             "measured"))
     failed_clicks = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "error"]
@@ -364,9 +425,10 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "method"))
     if ne["backtracking_count"]:
         findings.append(_finding(
-            "에이전트가 이전 페이지로 되돌아갔습니다",
+            "이미 방문한 주소로 다시 돌아왔습니다",
             f"다른 페이지를 거쳐 이미 지나온 주소로 돌아온 횟수 {ne['backtracking_count']}회.",
-            "첫 선택이 목적지로 이어지지 않았다는 신호입니다. 메뉴 이름이 내용과 어긋날 때 흔히 생깁니다.",
+            "앞선 선택이 목적지로 이어지지 않았을 수 있습니다. 메뉴 이름이 내용과 어긋날 때 흔히 생기지만, "
+            "여러 곳을 비교하려고 돌아온 것일 수도 있어 불필요한 우회였는지는 이 기록만으로 알 수 없습니다.",
             "되돌아오기 직전에 고른 메뉴의 이름이 그 페이지 내용을 정확히 설명하는지 확인하세요.",
             "measured"))
     if ne["repeated_count"]:
@@ -455,8 +517,9 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
 
 def build_result_view(run: dict, screenshot_url) -> dict:
     pr, judgement, friction = run["path_result"], run.get("judgement"), run.get("friction")
-    journey, arrival = build_journey(pr, screenshot_url)
+    journey, arrival = build_journey(pr, screenshot_url, run.get("click_targets"))
     ne = measured_effort(pr)
+    signal_steps = navigation_signal_steps(pr.get("steps") or [])
     verdict, cause = build_verdict(judgement, pr), build_cause(judgement)
     stop_reason = pr.get("stop_reason")
     if pr.get("status") == "error":
@@ -487,6 +550,13 @@ def build_result_view(run: dict, screenshot_url) -> dict:
             "backtracking": ne["backtracking_count"],
             "repeated": ne["repeated_count"],
             "blocked": ne["blocked_by_policy_count"],
+            # 숫자 → 해당 단계 링크(D-019). 같은 단계가 여러 신호에 들어갈 수 있어 합산하지 않는다.
+            "steps_of": {
+                "no_effect": signal_steps["no_effect"],
+                "backtracking": signal_steps["backtracking"],
+                "repeated": signal_steps["repeated"],
+                "blocked": signal_steps["blocked_by_policy"],
+            },
         },
         "heuristics": build_heuristics(friction, verdict, ne),
         "human_review": ((judgement or {}).get("human_review") or {}).get("status"),

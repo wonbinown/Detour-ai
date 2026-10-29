@@ -47,16 +47,20 @@
 {# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
   <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
+  <p class="small journey-legend">단계 화면은 에이전트가 행동을 고르기 직전에 본 화면입니다. 테두리는 그 화면에서 클릭한 요소의 영역이며, 실제로 누른 지점은 아닙니다.</p>
   <ol class="journey">
     {% for s in r.journey %}
-    <li class="leg effect-{{ s.effect or s.action }}">
-      <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener">
+    {% set t = s.target %}
+    <li class="leg effect-{{ s.effect or s.action }}" id="step-{{ s.no }}" tabindex="-1">
+      <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener"{% if t %} style="aspect-ratio: {{ t.ratio }}"{% endif %}>
         <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 화면: {{ s.title }}" loading="lazy">
+        {% if t and not t.offscreen %}<span class="target-box" aria-hidden="true" style="left: {{ t.left }}%; top: {{ t.top }}%; width: {{ t.width }}%; height: {{ t.height }}%"></span>{% endif %}
       </a>
       <div class="leg-body">
         <p class="leg-no">{{ '%02d'|format(s.no) }}</p>
         <p class="leg-page">{{ s.title }}</p>
-        <p class="leg-action">{{ s.label }}{% if s.effect_text %} <span class="tag">{{ s.effect_text }}</span>{% endif %}</p>
+        <p class="leg-action">{{ s.label }}{% if s.effect_text %} <span class="tag">{{ s.effect_text }}</span>{% endif %}{% for sig in s.signals %} <span class="tag tag-signal">{{ sig }}</span>{% endfor %}</p>
+        {% if t and t.offscreen %}<p class="small" data-testid="offscreen-target">클릭한 요소는 이 화면 밖(스크롤해야 보이는 곳)에 있었습니다. 에이전트는 화면 밖 요소 목록도 받습니다.</p>{% endif %}
         {% if s.policy_reason %}<p class="small">차단 사유: {{ s.policy_reason }}</p>{% endif %}
         {% if s.reason %}<details class="reason"><summary>에이전트가 적은 이유</summary><p>{{ s.reason }}</p></details>{% endif %}
       </div>
@@ -77,15 +81,26 @@
   </ol>
 
   {% set b = r.behavior %}
-  <h3 class="sub-title" id="behavior-title">행동 기록 <span class="sub">실행 기록에서 직접 센 값</span></h3>
+  {% macro step_links(nos) %}{% if nos %}<dd class="signal-steps">단계 {% for n in nos %}<a href="#step-{{ n }}">{{ n }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}{% endmacro %}
+  <h3 class="sub-title" id="behavior-title">행동 기록 <span class="sub">실행 기록에서 직접 센 값 · 단계 번호를 누르면 그 단계로 갑니다</span></h3>
   <dl class="counts" data-testid="behavior" aria-labelledby="behavior-title">
     <div><dt>단계</dt><dd>{{ b.steps }}</dd></div>
     <div><dt>클릭</dt><dd>{{ b.clicks }}</dd></div>
-    <div class="{{ 'warn' if b.no_effect }}"><dt>반응 없는 클릭</dt><dd>{{ b.no_effect }}</dd></div>
-    <div class="{{ 'warn' if b.backtracking }}"><dt>되돌아감</dt><dd>{{ b.backtracking }}</dd></div>
-    <div class="{{ 'warn' if b.repeated }}"><dt>같은 행동 반복</dt><dd>{{ b.repeated }}</dd></div>
-    <div><dt>안전 정책 차단</dt><dd>{{ b.blocked }}</dd></div>
+    <div class="{{ 'warn' if b.no_effect }}"><dt>변화 미관측</dt><dd>{{ b.no_effect }}</dd>{{ step_links(b.steps_of.no_effect) }}</div>
+    <div class="{{ 'warn' if b.backtracking }}"><dt>이전 주소 재방문</dt><dd>{{ b.backtracking }}</dd>{{ step_links(b.steps_of.backtracking) }}</div>
+    <div class="{{ 'warn' if b.repeated }}"><dt>같은 선택 반복</dt><dd>{{ b.repeated }}</dd>{{ step_links(b.steps_of.repeated) }}</div>
+    <div><dt>안전 정책 차단</dt><dd>{{ b.blocked }}</dd>{{ step_links(b.steps_of.blocked) }}</div>
   </dl>
+  <details class="signal-defs" data-testid="signal-definitions">
+    <summary>각 값은 무엇을 셌나</summary>
+    <dl class="kv">
+      <div><dt>변화 미관측</dt><dd>클릭 뒤 잠시 기다린 다음 주소·제목·화면 요소 목록이 그대로였던 단계. 기다린 시간 뒤에 바뀌었거나 보지 않는 부분만 바뀌었을 수 있어, 고장이라는 뜻은 아닙니다.</dd></div>
+      <div><dt>이전 주소 재방문</dt><dd>다른 페이지를 거친 뒤 이미 방문한 주소로 돌아온 단계. 불필요한 우회였는지, 비교하려고 돌아온 것인지는 알 수 없습니다.</dd></div>
+      <div><dt>같은 선택 반복</dt><dd>직전 단계와 같은 주소에서 같은 요소를 다시 고른 단계. 이때 실행을 멈춥니다.</dd></div>
+      <div><dt>안전 정책 차단</dt><dd>로그인·결제·제출로 보이는 클릭을 이 서비스가 막은 단계. 사이트의 문제가 아니라 이 서비스의 정책 결과입니다.</dd></div>
+    </dl>
+    <p class="small">한 단계가 여러 값에 함께 들어갈 수 있어 값을 더하지 않습니다. 사람의 감정(좌절 등)을 잰 값이 아닙니다.</p>
+  </details>
 </section>
 
 {# 4. 발견한 점과 왜 중요한가 / 5. 개선 방향 #}

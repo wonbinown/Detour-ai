@@ -431,6 +431,7 @@ def run_task():
 
 def _render_result(run: dict):
     path_run_id = run["path_result"]["path_run_id"]
+    run = {**run, "click_targets": result_view.load_click_targets(PROJECT_ROOT, run["path_result"])}
     view = result_view.build_result_view(
         run, lambda filename: url_for("screenshot", path_run_id=path_run_id, filename=filename)
     )

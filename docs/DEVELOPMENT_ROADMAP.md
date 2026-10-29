@@ -1,5 +1,7 @@
 # DEVELOPMENT_ROADMAP
 
+> 2026-10-29부터 기능 우선순위는 `docs/product/BACKLOG.md`가 정한다(D-019). 이 표는 기술 단계의 이력으로 남긴다.
+
 기준: Full System Development Master Prompt v1.0, 감사 보고서(2026-10-26). 상태는 `IMPLEMENTATION_STATUS.md`.
 원칙: 독립 성공 판정·실패 분류를 RAG·프런트 고도화보다 먼저. 실행된다 ≠ 연구 가설이 검증됐다.
 

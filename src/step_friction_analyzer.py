@@ -442,38 +442,48 @@ def compute_visual_clarity(
 # ---------------------------------------------------------------------------
 
 
-def compute_navigation_effort(path_result: dict) -> dict:
-    steps = path_result["steps"]
-    click_count = sum(1 for s in steps if s.get("action") == "click")
-    step_count = len(steps)
-    repeated_count = sum(1 for s in steps if s.get("repeated_action_detected"))
-    no_effect_count = sum(
-        1
-        for s in steps
-        if s.get("outcome") and s["outcome"].get("action_effect") == "no_observable_change"
-    )
-    failed_decision_count = sum(1 for s in steps if s.get("action") is None)
-    # 안전 정책이 막은 클릭은 사이트 UX 마찰이 아니라 DETOUR 정책의 결과다 — 감점하지 않고 따로 센다.
-    blocked_by_policy_count = sum(
-        1 for s in steps if s.get("outcome") and s["outcome"].get("action_effect") == "blocked_by_policy"
-    )
+def navigation_signal_steps(steps: list) -> dict:
+    """행동 신호마다 해당하는 step_no 목록. 결과 화면이 숫자에서 해당 단계로 연결할 때 쓰고,
+    compute_navigation_effort의 횟수도 이 목록의 길이다 — 숫자와 링크가 다른 규칙으로 세지 않게(D-019)."""
+    def effect(s):
+        return (s.get("outcome") or {}).get("action_effect")
 
     # v0.2: backtracking = "다른 페이지를 거친 뒤 이전에 방문한 URL로 돌아온 경우"만 센다.
     # v0.1은 직전 Step과 같은 URL에 머문 경우(SPA에서 DOM만 바뀐 클릭, 같은 화면에서 finish)까지
     # 되돌아감으로 세어 12점씩 감점했다(감사 2026-10-26에서 확인한 결함). 같은 URL 체류는
-    # same_url_step_count로 따로 기록하고 감점하지 않는다.
+    # same_url로 따로 기록하고 감점하지 않는다.
     seen_urls: list[str] = []
-    backtracking_count = 0
-    same_url_step_count = 0
+    backtracking, same_url = [], []
     prev_url = None
     for s in steps:
         url = s["url"]
         if url == prev_url:
-            same_url_step_count += 1
+            same_url.append(s.get("step_no"))
         elif url in seen_urls:
-            backtracking_count += 1
+            backtracking.append(s.get("step_no"))
         seen_urls.append(url)
         prev_url = url
+    return {
+        "repeated": [s.get("step_no") for s in steps if s.get("repeated_action_detected")],
+        "no_effect": [s.get("step_no") for s in steps if effect(s) == "no_observable_change"],
+        # 안전 정책이 막은 클릭은 사이트 UX 마찰이 아니라 DETOUR 정책의 결과다 — 감점하지 않고 따로 센다.
+        "blocked_by_policy": [s.get("step_no") for s in steps if effect(s) == "blocked_by_policy"],
+        "backtracking": backtracking,
+        "same_url": same_url,
+    }
+
+
+def compute_navigation_effort(path_result: dict) -> dict:
+    steps = path_result["steps"]
+    click_count = sum(1 for s in steps if s.get("action") == "click")
+    step_count = len(steps)
+    signals = navigation_signal_steps(steps)
+    repeated_count = len(signals["repeated"])
+    no_effect_count = len(signals["no_effect"])
+    failed_decision_count = sum(1 for s in steps if s.get("action") is None)
+    blocked_by_policy_count = len(signals["blocked_by_policy"])
+    backtracking_count = len(signals["backtracking"])
+    same_url_step_count = len(signals["same_url"])
 
     penalty = (
         max(0, click_count - 1) * 3
