@@ -145,12 +145,12 @@ fieldset.task-list { border: 0; margin: 0 0 20px; padding: 0; display: grid; gap
 
 /* 결과: 지나간 길 */
 .journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; counter-reset: leg; }
-.leg { background: var(--sheet); border: 1px solid var(--rule); display: flex; flex-direction: column; position: relative; }
+.leg { background: var(--sheet); border: 1px solid var(--rule); display: flex; flex-direction: column; position: relative; scroll-margin-top: 24px; }
 .leg .shot { display: block; position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-bottom: 1px solid var(--rule); background: var(--mute-bg); }
 .target-box { position: absolute; box-sizing: border-box; min-width: 6px; min-height: 6px; border: 2px solid var(--no); outline: 1px solid var(--sheet); pointer-events: none; }
 .journey-legend { margin: -4px 0 12px; }
-.leg { scroll-margin-top: 24px; }
-.leg:target, .leg:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+.leg:target, .leg:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.leg:focus:not(:focus-visible):not(:target) { outline: none; }
 .tag-signal { border-color: var(--no); color: var(--no); }
 .leg .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
 .leg-body { padding: 12px 14px 14px; }

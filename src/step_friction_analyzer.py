@@ -444,7 +444,7 @@ def compute_visual_clarity(
 
 def navigation_signal_steps(steps: list) -> dict:
     """행동 신호마다 해당하는 step_no 목록. 결과 화면이 숫자에서 해당 단계로 연결할 때 쓰고,
-    compute_navigation_effort의 횟수도 이 목록의 길이다 — 숫자와 링크가 다른 규칙으로 세지 않게(D-019)."""
+    compute_navigation_effort의 횟수도 이 목록의 길이다 — 숫자와 링크가 다른 규칙으로 세지 않게(D-020)."""
     def effect(s):
         return (s.get("outcome") or {}).get("action_effect")
 

@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .path_executor import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from .step_friction_analyzer import compute_navigation_effort, navigation_signal_steps
 
 FAKE_MODELS = {"fake-deterministic"}
@@ -119,10 +120,15 @@ def _png_size(path: Path) -> tuple[int, int] | None:
     return (w, h) if w and h else None
 
 
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def load_click_targets(project_root: Path, path_result: dict) -> dict:
-    """step_no -> 클릭한 요소의 영역(단계 스크린숏 대비 %). 단계 스크린숏과 steps/step_NNN.json의 요소 목록은
-    같은 관찰 시점(행동을 고르기 직전)에 함께 저장된다(path_executor). 좌표는 요소 영역이지 실제 클릭 점이 아니다.
-    관찰 파일이 없거나 요소를 못 찾으면 그 단계는 빠진다 — 위치를 추정해 그리지 않는다(D-019)."""
+    """step_no -> 클릭하려고 고른 요소의 영역(단계 스크린숏 대비 %). path_executor는 요소 좌표(viewport CSS px)를 읽은
+    직후 스크롤 없이 화면을 저장한다(밀리초 차이라 그 사이 레이아웃이 움직였을 가능성은 남는다).
+    좌표는 요소 영역이지 실제 클릭 점이 아니다. 클릭이 실행되지 않은 단계(반복으로 멈춤, 안전 정책 차단),
+    관찰 파일·요소가 없거나 형식이 다르거나 스크린숏 크기가 viewport와 다른 단계는 빠진다 — 위치를 추정해 그리지 않는다(D-020)."""
     pid = path_result.get("path_run_id") or ""
     if not _SAFE_ID_RE.fullmatch(pid):
         return {}
@@ -130,18 +136,24 @@ def load_click_targets(project_root: Path, path_result: dict) -> dict:
     targets = {}
     for s in path_result.get("steps") or []:
         no, eid = s.get("step_no"), s.get("element_id")
-        if s.get("action") != "click" or not isinstance(no, int) or not eid:
+        effect = (s.get("outcome") or {}).get("action_effect")
+        if (s.get("action") != "click" or not isinstance(no, int) or not eid
+                or effect in (None, "blocked_by_policy")):
             continue
-        obs = _load_json(run_dir / "steps" / f"step_{no:03d}.json") or {}
-        el = next((e for e in obs.get("elements") or [] if e.get("element_id") == eid), None)
-        size = _png_size(run_dir / f"step_{no:03d}.png")
-        box = (el or {}).get("bounding_box") or {}
-        if not el or not size or not box.get("width") or not box.get("height"):
+        obs = _load_json(run_dir / "steps" / f"step_{no:03d}.json")
+        elements = obs.get("elements") if isinstance(obs, dict) else None
+        el = next((e for e in elements if isinstance(e, dict) and e.get("element_id") == eid), None)             if isinstance(elements, list) else None
+        box = (el or {}).get("bounding_box")
+        if (not isinstance(box, dict) or not all(_num(box.get(k)) for k in ("x", "y", "width", "height"))
+                or box["width"] <= 0 or box["height"] <= 0):
+            continue
+        # 좌표는 CSS px, 스크린숏은 기기 px다. 둘이 같을 때(device scale 1)만 그린다.
+        w, h = VIEWPORT_WIDTH, VIEWPORT_HEIGHT
+        if _png_size(run_dir / f"step_{no:03d}.png") != (w, h):
             continue
         if not el.get("in_viewport"):
-            targets[no] = {"offscreen": True, "ratio": f"{size[0]} / {size[1]}"}
+            targets[no] = {"offscreen": True, "ratio": f"{w} / {h}"}
             continue
-        w, h = size
 
         def pct(v, total):
             return round(min(max(v / total * 100, 0), 100), 2)
@@ -401,9 +413,9 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
         names = ", ".join(element_ref(s.get("element_text")) for s in dead[:3])
         findings.append(_finding(
             "눌러도 변화가 관측되지 않은 요소가 있었습니다",
-            f"{names} 클릭 후 주소·제목·화면 요소 목록에 변화가 관측되지 않았습니다({len(dead)}회).",
+            f"{names} 클릭 후 주소·제목·클릭할 수 있는 요소 목록에 변화가 관측되지 않았습니다({len(dead)}회).",
             "클릭할 수 있어 보이는데 반응이 없으면 사용자는 같은 곳을 다시 누르거나 다른 길을 찾느라 시간을 씁니다. "
-            "다만 기다린 시간 뒤에 바뀌었거나, 이 서비스가 보지 않는 부분(스크롤 아래 등)만 바뀌었을 수도 있습니다.",
+            "다만 기다린 시간 뒤에 바뀌었거나, 이 서비스가 비교하지 않는 부분(본문 글·이미지·스타일·스크롤 위치)만 바뀌었을 수도 있습니다.",
             "이 요소가 실제로 무엇을 하는지 확인하고, 동작한다면 결과가 화면에 보이게, 아니라면 클릭할 수 있어 보이지 않게 바꾸세요.",
             "measured"))
     failed_clicks = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "error"]
@@ -550,7 +562,7 @@ def build_result_view(run: dict, screenshot_url) -> dict:
             "backtracking": ne["backtracking_count"],
             "repeated": ne["repeated_count"],
             "blocked": ne["blocked_by_policy_count"],
-            # 숫자 → 해당 단계 링크(D-019). 같은 단계가 여러 신호에 들어갈 수 있어 합산하지 않는다.
+            # 숫자 → 해당 단계 링크(D-020). 같은 단계가 여러 신호에 들어갈 수 있어 합산하지 않는다.
             "steps_of": {
                 "no_effect": signal_steps["no_effect"],
                 "backtracking": signal_steps["backtracking"],
@@ -583,6 +595,8 @@ def list_runs(project_root: Path, limit: int = 100) -> list:
             "verdict_title": verdict["title"],
             "navigation_required": verdict["navigation_required"],
             "steps": pr.get("total_steps"),
+            # 실행 종료 상태와 과제 판정은 다른 축이다 — '완료'가 성공으로 읽히지 않게 따로 보인다(D-020).
+            "executor_text": EXECUTOR_STATUS_TEXT.get(pr.get("status"), pr.get("status")),
             "model": pr.get("model"),
             "mock": is_mock(pr),
             "started_at": (pr.get("started_at") or "")[:16].replace("T", " "),

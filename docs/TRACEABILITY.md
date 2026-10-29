@@ -17,6 +17,7 @@
 | Q-08 | LLM 호출이 끝없이 멈추지 않음(실측 2,194초) | `llm_client` 전체 시간 상한, daemon 스레드, 늦은 응답 사용량 기록, 상한 초과는 재시도 안 함, D-017 | `test_llm_client_live_ready::test_hard_deadline…`, `test_review_regressions::DeadlineTest` | 조건부 승인 — 버려진 요청은 OpenAI 쪽에서 끝까지 처리·과금될 수 있음 |
 | Q-09 | 접근성 | 초점 표시 대비 5.9:1(검토 R-26), 이미지 alt, 단계 표시 aria-current | `test_ui_e2e`(Tab 초점 색), qa_service(375px 넘침) | 조건부 승인 — 스크린리더 실사용 점검은 하지 않음 |
 | Q-10 | Decision Log·추적 체계 | `docs/DECISIONS.md` D-012~D-018, 이 문서, CLAUDE.md 규칙 9~11 | 문서 | 승인 |
+| Q-11 | 행동 기록 숫자에서 해당 단계로, 단계 화면에 클릭 요소 위치(외부 UI 조사, D-020) | `step_friction_analyzer.navigation_signal_steps`, `result_view.load_click_targets`, `result.html` 단계 앵커·신호 정의, `runs.html` 종료 상태 | `test_result_view::SignalStepsTest`·`ClickTargetTest`, 전체 테스트 269, qa_service(실제 기록 23건, 문제 0), 독립 검토(차단 0, 지적 8건 모두 반영) | 승인 |
 
 ## 독립 검토 기록
 - 1차(워크플로 `detour-independent-review`, 5개 관점 검토자 + 관점별 반박 검증자, 읽기 전용): 제기 40건 → 확인 32건, 반려 8건.

@@ -196,3 +196,92 @@ class ElementNameTest(unittest.TestCase):
         long = "2026년 정보처리기사 시험 일정 정보 " * 20
         self.assertLessEqual(len(result_view.element_name(long)), result_view.NAME_MAX_CHARS + 1)
         self.assertTrue(result_view.element_name(long).endswith("…"))
+
+
+def _png_header(w: int, h: int) -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR" + w.to_bytes(4, "big") + h.to_bytes(4, "big") + b"0" * 16
+
+
+class SignalStepsTest(unittest.TestCase):
+    """행동 기록 숫자와 '해당 단계' 링크는 같은 규칙에서 나온다(D-020)."""
+
+    def test_signal_step_lists_match_counts(self):
+        from src.step_friction_analyzer import compute_navigation_effort, navigation_signal_steps
+        click = lambda no, url, effect, rep=False: {"step_no": no, "url": url, "action": "click",  # noqa: E731
+                                                    "repeated_action_detected": rep, "outcome": {"action_effect": effect}}
+        steps = [click(1, "https://a/", "no_observable_change"), click(2, "https://a/", "navigation"),
+                 click(3, "https://a/b", "navigation"), click(4, "https://a/", "blocked_by_policy"),
+                 click(5, "https://a/", "no_observable_change", rep=True)]
+        sig = navigation_signal_steps(steps)
+        self.assertEqual(sig["no_effect"], [1, 5])
+        self.assertEqual(sig["backtracking"], [4])
+        self.assertEqual(sig["repeated"], [5])
+        self.assertEqual(sig["blocked_by_policy"], [4])
+        ne = compute_navigation_effort({"steps": steps})
+        self.assertEqual((ne["no_effect_count"], ne["backtracking_count"], ne["repeated_count"],
+                          ne["blocked_by_policy_count"], ne["same_url_step_count"]), (2, 1, 1, 1, 2))
+
+
+class ClickTargetTest(unittest.TestCase):
+    """클릭 요소 영역은 같은 관찰 시점의 요소 좌표가 있을 때만 그린다. 위치를 추정하지 않는다(D-020)."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def _observation(self, pid, no, elements):
+        d = self.root / "data" / "path_runs" / pid / "steps"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"step_{no:03d}.json").write_text(json.dumps({"step_no": no, "elements": elements}), encoding="utf-8")
+
+    def test_box_percentages_offscreen_and_missing(self):
+        pid = "20261029T000000Z_box"
+        _write_run(self.root, pid)
+        run_dir = self.root / "data" / "path_runs" / pid
+        (run_dir / "step_001.png").write_bytes(_png_header(1280, 800))
+        self._observation(pid, 1, [{"element_id": "E-1", "in_viewport": True,
+                                    "bounding_box": {"x": 640, "y": 80, "width": 128, "height": 40}}])
+        pr = json.loads((run_dir / "path_result.json").read_text(encoding="utf-8"))
+        t = result_view.load_click_targets(self.root, pr)[1]
+        self.assertEqual((t["left"], t["top"], t["width"], t["height"]), (50.0, 10.0, 10.0, 5.0))
+        self.assertEqual(t["ratio"], "1280 / 800")
+
+        self._observation(pid, 1, [{"element_id": "E-1", "in_viewport": False,
+                                    "bounding_box": {"x": 10, "y": 2400, "width": 50, "height": 20}}])
+        self.assertTrue(result_view.load_click_targets(self.root, pr)[1]["offscreen"])
+
+        good = [{"element_id": "E-1", "in_viewport": True, "bounding_box": {"x": 640, "y": 80, "width": 128, "height": 40}}]
+        self._observation(pid, 1, good)
+        self.assertIn(1, result_view.load_click_targets(self.root, pr))
+        # 아래 각 경우는 나머지 조건이 모두 그릴 수 있는 상태에서 한 가지만 바꾼다
+        self.assertEqual(result_view.load_click_targets(self.root, {**pr, "path_run_id": "../x"}), {})
+        for effect in (None, "blocked_by_policy"):  # 클릭이 실행되지 않은 단계(반복으로 멈춤, 정책 차단)
+            step = {**pr["steps"][0], "outcome": {"action_effect": effect} if effect else None}
+            self.assertEqual(result_view.load_click_targets(self.root, {**pr, "steps": [step]}), {})
+        self._observation(pid, 1, [{"element_id": "E-1", "in_viewport": True, "bounding_box": {"width": 5}}])
+        self.assertEqual(result_view.load_click_targets(self.root, pr), {})  # 형식이 다른 좌표: 500 대신 생략
+        self._observation(pid, 1, [{"element_id": "E-9", "in_viewport": True,
+                                    "bounding_box": {"x": 1, "y": 1, "width": 5, "height": 5}}])
+        self.assertEqual(result_view.load_click_targets(self.root, pr), {})
+        self._observation(pid, 1, good)
+        for png in (PNG, _png_header(2560, 1600)):  # 크기를 모르거나 viewport와 다르면(배율) 그리지 않는다
+            (run_dir / "step_001.png").write_bytes(png)
+            self.assertEqual(result_view.load_click_targets(self.root, pr), {})
+
+    def test_result_page_links_counts_to_steps_and_draws_box(self):
+        pid = "20261029T000000Z_page"
+        _write_run(self.root, pid)
+        run_dir = self.root / "data" / "path_runs" / pid
+        pr = json.loads((run_dir / "path_result.json").read_text(encoding="utf-8"))
+        pr["steps"][0]["outcome"] = {"action_effect": "no_observable_change"}
+        (run_dir / "path_result.json").write_text(json.dumps(pr, ensure_ascii=False), encoding="utf-8")
+        (run_dir / "step_001.png").write_bytes(_png_header(1280, 800))
+        self._observation(pid, 1, [{"element_id": "E-1", "in_viewport": True,
+                                    "bounding_box": {"x": 640, "y": 80, "width": 128, "height": 40}}])
+        with patch("src.web_app.PROJECT_ROOT", self.root):
+            body = web_app.app.test_client().get(f"/runs/{pid}").data.decode("utf-8")
+        self.assertIn('id="step-1"', body)
+        self.assertIn('<a href="#step-1">1</a>', body)
+        self.assertIn('class="target-box"', body)
+        self.assertIn("변화 미관측", body)
+        self.assertNotIn("반응 없는 클릭", body)

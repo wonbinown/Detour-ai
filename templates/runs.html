@@ -10,7 +10,7 @@
     <a class="run-row" href="{{ url_for('run_detail', path_run_id=run.path_run_id) }}">
       <span class="run-verdict verdict-{{ run.verdict_code|lower }}">{{ run.verdict_title }}</span>
       <span class="run-goal">{{ run.goal }}</span>
-      <span class="run-meta">{{ run.site }} · {{ run.started_at }} · {{ run.steps }}단계 · {{ run.model }}
+      <span class="run-meta">{{ run.site }} · {{ run.started_at }} · {{ run.steps }}단계 · 에이전트: {{ run.executor_text }} · {{ run.model }}
         {% if run.mock %}<span class="tag tag-mock">MOCK</span>{% endif %}
         {% if not run.navigation_required %}<span class="tag">이동 불필요</span>{% endif %}</span>
     </a>
