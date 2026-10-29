@@ -48,7 +48,7 @@ CATEGORY_TEXT = {
     "potential_ux_friction": "UX 문제 후보",
     "unknown_ambiguous": "원인 불명",
 }
-_CATEGORY_RE = re.compile(r"\b(" + "|".join(CATEGORY_TEXT) + r")\b")
+_CATEGORY_RE_GLOSS = re.compile(r"\b(" + "|".join(CATEGORY_TEXT) + r")\b(\([^)]*\))?")
 
 CRITERION_TEXT = {"yes": "충족", "no": "미충족", "unclear": "불확실"}
 
@@ -126,8 +126,24 @@ def element_ref(text: str | None) -> str:
 
 
 def translate_codes(text: str | None) -> str:
-    """분류 코드(reasoning_error 등)를 사용자 문구로 바꾼다."""
-    return _CATEGORY_RE.sub(lambda m: CATEGORY_TEXT[m.group(1)], text or "")
+    """분류 코드(reasoning_error 등)를 사용자 문구로 바꾼다. 'perception_error(화면 내용을 잘못 읽음)'처럼
+    괄호 설명이 번역어와 같으면 한 번만 쓴다(2차 독립 검증: '화면 내용을 잘못 읽음(화면 내용을 잘못 읽음)')."""
+    def one(m):
+        name, gloss = CATEGORY_TEXT[m.group(1)], m.group(2)
+        return name if gloss is None or gloss[1:-1] == name else name + gloss
+    return _CATEGORY_RE_GLOSS.sub(one, text or "")
+
+
+# 저장된(이전 버전·LLM 생성) 설명문의 내부 영어 용어를 화면에서만 바꾼다. 원본 파일은 그대로 둔다.
+_GLOSSARY = {"viewport": "보이는 영역", "target": "대상 요소", "label": "이름"}
+_GLOSSARY_RE = re.compile(r"(?<![A-Za-z])(viewport|target|label)(?![A-Za-z])", re.IGNORECASE)
+
+
+def plain_terms(text: str | None) -> str:
+    """'Label에', 'viewport 안' 같은 내부 영어 용어만 바꾼다. 'labeled', 'targets'처럼 영어 단어의 일부는
+    건드리지 않는다(3차 독립 검증: 대문자 'Label' 노출, '이름ed' 같은 깨짐 위험)."""
+    out = (text or "").replace("보이는 viewport", "보이는 영역")
+    return _GLOSSARY_RE.sub(lambda m: _GLOSSARY[m.group(1).lower()], out)
 
 
 def measured_effort(path_result: dict | None) -> dict:
@@ -176,8 +192,8 @@ def build_cause(judgement: dict | None) -> dict | None:
         "code": fc["category"],
         "title": CATEGORY_TEXT.get(fc["category"], fc["category"]),
         "confidence": CONFIDENCE_TEXT.get(fc.get("confidence"), fc.get("confidence")),
-        "rationale": translate_codes(fc.get("rationale")),
-        "alternatives": [translate_codes(a) for a in fc.get("alternative_explanations") or []],
+        "rationale": plain_terms(translate_codes(fc.get("rationale"))),
+        "alternatives": [plain_terms(translate_codes(a)) for a in fc.get("alternative_explanations") or []],
         "is_ux_candidate": fc["category"] == "potential_ux_friction",
     }
 
@@ -243,7 +259,10 @@ def build_heuristics(friction: dict | None, verdict: dict, effort: dict) -> dict
     if verdict["code"] == "NONE":
         withheld = "독립 판정이 없는 실행이라 종합 점수를 내지 않았습니다."
     elif verdict["code"] != "SUCCESS":
-        withheld = "목표에 도달하지 못한 실행이라 종합 점수를 내지 않았습니다."
+        withheld = {
+            "FAILURE": "목표에 도달하지 못한 실행이라 종합 점수를 내지 않았습니다.",
+            "BLOCKED": "로그인·결제 같은 제한 때문에 멈춘 실행이라 종합 점수를 내지 않았습니다.",
+        }.get(verdict["code"], "도달 여부를 판정할 수 없는 실행이라 종합 점수를 내지 않았습니다.")
     elif overall.get("composite_status") not in (None, "computed_heuristic_unvalidated") \
             or overall.get("estimated_ux_friction") is None:
         withheld = "일부 지표를 계산하지 못해 종합 점수를 내지 않았습니다."
@@ -256,16 +275,17 @@ def build_heuristics(friction: dict | None, verdict: dict, effort: dict) -> dict
             continue
         competition = m["choice_competition"].get("score")
         values = {
-            "target_findability": (m["target_findability"].get("score"), m["target_findability"].get("reason")),
-            "label_clarity": (m["label_clarity"].get("score"), m["label_clarity"].get("reason")),
-            "choice_clarity": (None if competition is None else 100 - competition, m["choice_competition"].get("reason")),
-            "visual_clarity": (m["visual_clarity"].get("score"), m["visual_clarity"].get("reason")),
+            "target_findability": (m["target_findability"].get("score"), plain_terms(m["target_findability"].get("reason"))),
+            "label_clarity": (m["label_clarity"].get("score"), plain_terms(m["label_clarity"].get("reason"))),
+            "choice_clarity": (None if competition is None else 100 - competition,
+                               plain_terms(m["choice_competition"].get("reason"))),
+            "visual_clarity": (m["visual_clarity"].get("score"), plain_terms(m["visual_clarity"].get("reason"))),
         }
         per_step.append({
             "no": s.get("step_no"),
             "target": element_ref(s["target"].get("text")),
             "candidates": [element_ref(c.get("text")) for c in s.get("goal_candidates") or [] if c.get("text")],
-            "selection_reason": s["target"].get("selection_reason"),
+            "selection_reason": plain_terms(s["target"].get("selection_reason")),
             "rows": [(name, values[key][0], values[key][1]) for key, name in METRIC_TEXT],
         })
     return {
@@ -325,6 +345,23 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "클릭할 수 있어 보이는데 반응이 없으면 사용자는 같은 곳을 다시 누르거나 다른 길을 찾느라 시간을 씁니다.",
             "이 요소가 실제로 무엇을 하는지 확인하고, 동작한다면 결과가 화면에 보이게, 아니라면 클릭할 수 있어 보이지 않게 바꾸세요.",
             "measured"))
+    failed_clicks = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "error"]
+    if failed_clicks:
+        names = ", ".join(element_ref(s.get("element_text")) for s in failed_clicks[:3])
+        findings.append(_finding(
+            "클릭이 실행되지 않은 요소가 있었습니다",
+            f"{names} 클릭이 실패했습니다({len(failed_clicks)}회). 요소가 가려졌거나 응답이 없었을 수 있습니다.",
+            "다른 요소에 가려져 누를 수 없다면 사람도 같은 곳에서 막힙니다. 자동화 도구의 한계일 수도 있습니다.",
+            "그 요소 위에 팝업·배너·고정 메뉴가 겹치지 않는지 확인하세요.",
+            "measured"))
+    popups = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "popup_blocked"]
+    if popups:
+        findings.append(_finding(
+            "새 창으로 열리는 링크가 있었습니다",
+            f"{', '.join(element_ref(s.get('element_text')) for s in popups[:3])} 클릭이 새 탭·팝업을 열려고 했습니다.",
+            "이 서비스는 같은 탭만 따라가므로 그 너머는 평가하지 못했습니다. 새 창은 사람에게도 흐름을 끊을 수 있습니다.",
+            "중요한 경로라면 같은 탭에서 열리게 하거나, 새 창으로 열린다는 표시를 붙이세요.",
+            "method"))
     if ne["backtracking_count"]:
         findings.append(_finding(
             "에이전트가 이전 페이지로 되돌아갔습니다",
@@ -347,6 +384,13 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "이 과제가 로그인 없이 가능해야 하는지 판단하세요. 로그인이 꼭 필요하다면 과제 범위를 그 앞까지로 줄여 다시 분석하세요.",
             "method"))
 
+    if cause and cause["code"] == "access_restriction" and not ne["blocked_by_policy_count"]:
+        findings.append(_finding(
+            "로그인이 필요한 화면에서 멈췄습니다",
+            "도착 화면이 로그인 화면이거나 로그인 입력란이 있었습니다.",
+            "이 서비스는 로그인하지 않으므로 그 너머는 평가하지 못했습니다.",
+            "이 과제가 로그인 없이 가능해야 하는지 판단하세요. 로그인이 꼭 필요하다면 과제 범위를 그 앞까지로 줄여 다시 분석하세요.",
+            "method"))
     if cause and cause["code"] in ("environment_failure", "action_execution_error"):
         findings.append(_finding(
             "사이트 문제가 아니라 실행 환경 문제일 수 있습니다",
@@ -370,7 +414,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
         if label is not None and label < LOW_LABEL_CLARITY:
             findings.append(_finding(
                 f"{ref} — 이름이 목적을 잘 설명하지 못할 수 있습니다",
-                f"이름의 명확성 추정 {label}점(LLM 판단). {m['label_clarity'].get('reason') or ''}".strip(),
+                f"이름의 명확성 추정 {label}점(LLM 판단). {plain_terms(m['label_clarity'].get('reason'))}".strip(),
                 "이름만 보고 어디로 가는지 알기 어려우면 사용자는 망설이거나 다른 메뉴를 먼저 열어 봅니다.",
                 "사용자가 과제를 말할 때 쓰는 단어로 이름을 바꾸거나 짧은 설명을 붙여 보세요.",
                 "estimated"))
@@ -378,7 +422,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
         if competition is not None and 100 - competition < LOW_CHOICE_CLARITY:
             findings.append(_finding(
                 f"{ref} 주변에 선택지가 많습니다",
-                m["choice_competition"].get("reason") or f"주변 선택지와의 구분 {100 - competition}점",
+                plain_terms(m["choice_competition"].get("reason")) or f"주변 선택지와의 구분 {100 - competition}점",
                 "비슷한 위치에 고를 것이 많으면 원하는 항목을 찾는 데 시간이 더 걸립니다.",
                 "이 과제에 중요한 항목을 묶거나 강조해 주변 선택지와 구분해 보세요.",
                 "estimated"))
@@ -391,10 +435,18 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 "한 번의 에이전트 실행 결과이므로 사람에게도 쉽다고 단정할 수는 없습니다.",
                 "중요한 과제라면 실제 사용자 몇 명으로 같은 과제를 확인해 보세요.",
                 "measured"))
-        else:
+        elif verdict["code"] == "INDETERMINATE":
             findings.append(_finding(
-                "실패 원인을 특정할 신호가 없습니다",
-                f"클릭 {ne['click_count']}회. 반응 없는 클릭·되돌아감·반복·정책 차단이 기록되지 않았습니다.",
+                "도달 여부를 판정할 근거가 부족했습니다",
+                "도착 화면의 기록만으로는 성공 기준을 확인하거나 부정할 수 없었습니다.",
+                "이 실행 결과로는 사이트의 쉬움·어려움을 말할 수 없습니다.",
+                "성공 기준이 화면에서 확인 가능한 문장인지 검토하고, 같은 과제를 다시 실행하세요.",
+                "method"))
+        else:
+            known = f"실패 원인 후보는 위 ‘{cause['title']}’ 분류뿐이고, " if cause else ""
+            findings.append(_finding(
+                "추가로 측정된 걸림돌은 없습니다",
+                f"{known}클릭 {ne['click_count']}회 동안 반응 없는 클릭·되돌아감·반복·정책 차단은 기록되지 않았습니다.",
                 "사이트의 문제인지 에이전트의 판단 문제인지 이 기록만으로는 구분할 수 없습니다.",
                 "에이전트가 지나간 화면을 보고, 목적지로 가는 링크가 첫 화면에서 보였는지 사람이 확인하세요.",
                 "method"))

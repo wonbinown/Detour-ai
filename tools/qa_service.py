@@ -112,10 +112,10 @@ def main():
                 issues.append(f"{label}: 화면 판정 '{shown_verdict}' != 저장 데이터 '{view['verdict']['title']}'")
             if [re.sub(r"\s+", "", x) for x in shown_findings] != [re.sub(r"\s+", "", x) for x in expected]:
                 issues.append(f"{label}: 화면의 발견 항목이 저장 데이터와 다름 {shown_findings} != {expected}")
-            html = page.content()
+            html = page.inner_html("main")  # 접힌 영역 포함 본문 전체(head의 meta viewport 제외)
             if (page.locator(".big-score").count() > 0) != (bool(view["heuristics"]) and view["heuristics"]["friction"] is not None):
                 issues.append(f"{label}: 화면의 종합 점수 표시가 저장 데이터 규칙과 다름")
-            for stale in ("Estimated UX Ease", "Navigation Effort", "첫 번째로 평가한 행동 대상"):
+            for stale in ("Estimated UX Ease", "Navigation Effort", "첫 번째로 평가한 행동 대상", "viewport", "status=", "보이는 보이는"):
                 if stale in html:  # 접힌 영역까지 포함한 전체 HTML
                     issues.append(f"{label}: 이전 표현/저장 요약 노출 '{stale}'")
             for t in shown_findings:

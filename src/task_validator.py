@@ -89,11 +89,23 @@ def _is_home_link(href: str | None, start_url: str | None) -> bool:
     return target.netloc == urlparse(start_url).netloc
 
 
-def _in_hostname(label: str, start_url: str | None) -> bool:
-    """라벨이 사이트 주소 이름에 들어 있는지(예: 'Python' ⊂ www.python.org)."""
-    host = re.sub(r"[^a-z0-9가-힣]", "", (urlparse(start_url or "").netloc or "").lower())
+_SECOND_LEVEL = {"co", "or", "go", "ac", "ne", "re", "com", "net", "org", "gov", "edu"}
+
+
+def _site_name(start_url: str | None) -> str:
+    """등록 도메인의 이름 부분. www.python.org -> 'python', stock.naver.com -> 'naver', www.bbc.co.uk -> 'bbc'."""
+    parts = [p for p in (urlparse(start_url or "").hostname or "").lower().split(".") if p]
+    if len(parts) < 2:
+        return ""
+    name_index = -3 if len(parts) >= 3 and parts[-2] in _SECOND_LEVEL and len(parts[-1]) == 2 else -2
+    return parts[name_index]
+
+
+def _is_site_name(label: str, start_url: str | None) -> bool:
+    """라벨이 사이트 이름과 정확히 같은지(예: 'Python' == python.org). 부분 일치는 면제하지 않는다 —
+    bbcnews.com의 'News'처럼 주소에 포함된 일반 메뉴 이름까지 빠졌다(2차 독립 검증)."""
     key = re.sub(r"[^a-z0-9가-힣]", "", label.lower())
-    return bool(host and key and key in host)
+    return bool(key) and key == _site_name(start_url)
 
 
 def find_label_leakage(goal: str, elements: list, page: dict | None = None) -> list:
@@ -112,7 +124,7 @@ def find_label_leakage(goal: str, elements: list, page: dict | None = None) -> l
         label = _norm(e.get("text") or e.get("aria_label") or "")
         if len(label) < LEAK_LABEL_MIN_CHARS or label not in g:
             continue
-        if _is_home_link(e.get("href"), page.get("url")) or _in_hostname(label, page.get("url")):
+        if _is_home_link(e.get("href"), page.get("url")) or _is_site_name(label, page.get("url")):
             continue
         leaks.append(e.get("text") or e.get("aria_label"))
     return sorted(set(leaks))

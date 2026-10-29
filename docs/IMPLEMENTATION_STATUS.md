@@ -1,4 +1,4 @@
-# IMPLEMENTATION_STATUS — 2026-10-26
+# IMPLEMENTATION_STATUS — 2026-10-29
 
 상태 정의: Not Started / In Progress / Implemented / Locally Tested(로컬 fixture·Mock) / E2E Verified(실제 사이트+실제 LLM) /
 Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally Tested ≠ Research Validated.**
@@ -33,14 +33,23 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | RAG 통합 | Not Started(BM25 독립 실험만 존재) | P2 |
 | Human Journey Logger / Human-Agent 비교 | Not Started(본체) | P2. 사람 데이터 없음 |
 | 실험 프레임워크(RQ3~5) | Not Started | P3 |
-| 결과 UI(Jinja) | Locally Tested(UI E2E) | MOCK 배너 |
+| 결과 UI(Jinja) | **E2E Verified** — v3 디자인 통합, 결과→근거→경로→발견→개선 순서, 분석 기록(/runs) | UI E2E + `tools/qa_service.py`(실제 서버·실제 기록 23건) + 독립 검토 2회(D-012~D-015) |
 | React frontend_preview | Implemented(v0.1 필드만) | P3 |
 | 실제 OpenAI 연결 준비(점검 CLI, 오류 안내, 호출 상한, 사용량 기록, run_pipeline CLI, live 테스트) | Locally Tested(가짜 SDK) | test_llm_client_live_ready, test_run_pipeline |
-| 실제 OpenAI 경로 E2E | **Blocked → 키만 넣으면 실행 가능** | 사용자가 API 구매 완료(2026-10-26). `.env`에 키·모델 입력 후 `--check` → live 테스트 |
+| 실제 OpenAI 경로 E2E | **E2E Verified (Live), 4회** | gpt-6-luna. python.org(2클릭 SUCCESS), news.naver.com(SUCCESS), stock.naver.com 2회(시작 화면에서 이미 목표 → '이동 불필요'). 누적 LLM 호출 48회(실패 3), 토큰 입력 22.4만·출력 0.95만(약 $0.03). 판정 정확도는 사람 검수 전 |
+
+## 2026-10-29 변경 (요구사항 추적: `docs/TRACEABILITY.md`)
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| 시작 화면에서 이미 목표인 실행 구분(D-013) | E2E Verified | 실제 stock.naver.com 2건, 회귀 테스트 |
+| 행동 기록 재계산·종합 점수 노출 규칙(D-014, D-015) | E2E Verified | qa_service 점수↔판정 대조, 예전 v0.1 실행 15건 포함 |
+| Label leakage 사이트 이름 예외(D-016) | Locally Tested | 실제 python.org 과제 5건 재검사 needs_review→없음, 독립 검토 회귀 수정 |
+| LLM 호출 전체 시간 상한(D-017) | Locally Tested | 가짜 SDK. 버려진 요청의 OpenAI 측 과금은 남은 한계 |
+| 독립 검토 체계 | 1차 32건 확인→수정, 2차 28건 해결·9건 재수정 | 워크플로 2회 + 3차 단일 검증 |
 
 ## 다음 세션 시작점
-1. `.env`에 `OPENAI_API_KEY` 입력 → `python -m src.llm_client --check`로 모델 선택 → `OPENAI_MODEL` 입력 →
-   `python -m src.run_pipeline https://www.python.org/` 또는 `DETOUR_LIVE=1 pytest -m live -s`. 결과를 TEST_REPORT에 Live Verified로 기록.
-2. P1: Executor viewport-only 관찰 모드 + scroll/back 행동(관찰 조건 통제의 출발점) → `web_attention_mvp`의 Progressive 이미지 처리 이식.
-3. P1: Observer 다중 상태(스크롤·메뉴 hover) + Task Discovery 프롬프트 사이트 중립화.
-4. P2: 공통 Journey 스키마(사람·에이전트) — 사람 데이터 없이 구현·테스트까지, 연구 검증은 대기.
+1. 사람 검수: `python -m src.outcome_judge --export review.csv`로 실제 실행 판정 4건부터 사람 판정과 대조(판정 정확도 측정 시작).
+2. Task Discovery가 시작 화면에서 이미 달성된 과제를 덜 내도록 프롬프트 보완(지금은 실행 후 '이동 불필요'로 구분만 함).
+3. P1: Executor viewport-only 관찰 모드 + scroll/back 행동 → `web_attention_mvp`의 Progressive 이미지 처리 이식.
+4. P1: Observer 다중 상태 + Task Discovery 프롬프트 사이트 중립화.
+5. IBM Plex Sans KR 서브셋(fonttools) 후 서비스에 적용, React frontend_preview를 새 결과 구조로 갱신.

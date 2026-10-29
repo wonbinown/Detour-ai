@@ -234,25 +234,29 @@ def _call_with_deadline(fn, deadline: float, on_late=None):
     daemon이라 버려진 호출이 프로세스 종료를 막지 않는다(ThreadPoolExecutor는 종료 시 join했다).
     늦게 끝난 응답은 버리되, on_late(response)로 사용량은 기록한다(OpenAI는 그 호출도 과금한다)."""
     done = threading.Event()
+    lock = threading.Lock()
+    state = {"abandoned": False}
     box: dict = {}
-    abandoned = threading.Event()
 
     def run():
         try:
             box["value"] = fn()
         except BaseException as e:  # noqa: BLE001 - 호출 스레드로 그대로 전달
             box["error"] = e
-        done.set()
-        if abandoned.is_set() and on_late and "value" in box:
+        with lock:  # 완료와 포기 중 먼저 일어난 쪽만 유효하다(사용량 이중 기록 방지)
+            done.set()
+            late = state["abandoned"]
+        if late and on_late and "value" in box:
             try:
                 on_late(box["value"])
             except Exception:  # noqa: BLE001 - 기록 실패가 다른 실행을 방해하지 않게
                 pass
 
     threading.Thread(target=run, name="llm-call", daemon=True).start()
-    if not done.wait(deadline):
-        abandoned.set()
+    done.wait(deadline)
+    with lock:
         if not done.is_set():
+            state["abandoned"] = True
             raise LLMDeadlineExceeded(f"{deadline:.0f}초 안에 응답이 끝나지 않았습니다")
     if "error" in box:
         raise box["error"]

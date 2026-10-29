@@ -123,8 +123,8 @@
   {% set h = r.heuristics %}
   {% if h %}
   <details class="heuristics" data-testid="heuristics">
-    <summary>마찰 지표 <span class="sub">검증되지 않은 추정값 · {{ h.version }}</span></summary>
-    <p class="small">사람을 대상으로 검증한 값이 아니며, 가중치는 임의로 정했습니다. 단계별 지표는 높을수록 쉽다는 뜻입니다.</p>
+    <summary>마찰 지표 <span class="sub">검증되지 않은 추정값</span></summary>
+    <p class="small">사람을 대상으로 검증한 값이 아니며, 가중치는 임의로 정했습니다(계산 방식 {{ h.version }}). 단계별 지표는 높을수록 쉽다는 뜻입니다.</p>
     {% if h.withheld %}
     <p class="incomplete">{{ h.withheld }}</p>
     {% elif h.friction is not none %}

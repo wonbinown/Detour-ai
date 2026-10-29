@@ -196,3 +196,79 @@ class DeadlineTest(unittest.TestCase):  # R-02
         self.assertIsNone(raw)
         self.assertEqual(len(calls), 1)
         self.assertIn("상한 초과", errors[0])
+
+
+class SecondRoundTest(unittest.TestCase):
+    """2차 독립 검증(수정 확인)에서 나온 회귀·부분 수정 항목."""
+
+    def test_menu_label_inside_domain_is_still_a_leak(self):
+        self.assertEqual(tv.find_label_leakage("Find the News page", [{"text": "News", "href": "/news"}],
+                                               {"url": "https://www.bbcnews.com/"}), ["News"])
+        self.assertEqual(tv.find_label_leakage("Python을 배운다", [{"text": "Python", "href": "/about"}],
+                                               {"url": "https://www.python.org/"}), [])
+        self.assertEqual(tv._site_name("https://www.bbc.co.uk/"), "bbc")
+
+    def test_deadline_race_records_usage_once(self):
+        late = []
+        # 마감 직전에 끝나는 호출: 정상 반환되면 late 기록이 생기면 안 된다
+        self.assertEqual(llm_client._call_with_deadline(lambda: "ok", 1.0, on_late=late.append), "ok")
+        time.sleep(0.05)
+        self.assertEqual(late, [])
+
+    def test_withheld_message_matches_verdict(self):
+        for code, words in (("INDETERMINATE", "판정할 수 없는"), ("BLOCKED", "제한 때문에 멈춘"), ("FAILURE", "도달하지 못한")):
+            v = _view({"steps": [CLICK_NAV, FINISH_FAIL]}, _judgement(code), LEGACY_V01_FRICTION)
+            self.assertIn(words, v["heuristics"]["withheld"], code)
+
+    def test_gloss_not_duplicated(self):
+        self.assertEqual(result_view.translate_codes("perception_error(화면 내용을 잘못 읽음)"), "화면 내용을 잘못 읽음")
+
+    def test_click_error_and_popup_are_reported(self):
+        steps = [{"step_no": 1, "url": "https://s.example/", "action": "click", "element_text": "메뉴",
+                  "outcome": {"action_effect": "error"}},
+                 {"step_no": 2, "url": "https://s.example/", "action": "click", "element_text": "지도",
+                  "outcome": {"action_effect": "popup_blocked"}}, FINISH_FAIL]
+        titles = [f["title"] for f in _view({"steps": steps}, _judgement("FAILURE", "unknown_ambiguous"))["findings"]]
+        self.assertIn("클릭이 실행되지 않은 요소가 있었습니다", titles)
+        self.assertIn("새 창으로 열리는 링크가 있었습니다", titles)
+        self.assertNotIn("실패 원인을 특정할 신호가 없습니다", titles)
+
+    def test_internal_english_terms_replaced_in_reasons(self):
+        friction = {"steps": [{"metrics": {"target_findability": {"score": 50, "reason": "첫 화면(스크롤 없이 보이는 viewport) 안"},
+                                           "label_clarity": {"score": 80, "reason": "label에 명시되어 있지 않아"},
+                                           "choice_competition": {"score": 70, "reason": "현재 viewport 안에 target을 제외한"},
+                                           "visual_clarity": {"score": 80, "reason": "r"}},
+                               "target": {"text": "요금", "target_type": "navigation"}}]}
+        v = _view({"steps": [CLICK_NAV, FINISH_OK], "success": True}, _judgement("SUCCESS"), friction)
+        text = " ".join(r[2] for s in v["heuristics"]["per_step"] for r in s["rows"]) +             " ".join(f["evidence"] for f in v["findings"])
+        for term in ("viewport", "target", "label", "보이는 보이는"):
+            self.assertNotIn(term, text)
+
+    def test_unclassified_status_rationale_has_no_raw_code(self):
+        from src import outcome_judge
+        pr = {"status": "weird_status", "success": False, "steps": [], "final_state": {"captured": True}, "safety": {}}
+        c = outcome_judge.classify_failure(pr, {"verdict": "FAILURE"})
+        self.assertNotIn("status=", c["rationale"])
+
+
+class ThirdRoundTest(unittest.TestCase):
+    """3차 독립 검증에서 나온 항목."""
+
+    def test_plain_terms_case_and_word_boundary(self):
+        self.assertEqual(result_view.plain_terms("Label에 '정보처리기사'"), "이름에 '정보처리기사'")
+        self.assertEqual(result_view.plain_terms("Label 'Gallery'은"), "이름 'Gallery'은")
+        self.assertEqual(result_view.plain_terms("explicitly labeled 'Python'"), "explicitly labeled 'Python'")
+        self.assertEqual(result_view.plain_terms("targets"), "targets")
+        self.assertEqual(result_view.plain_terms("스크롤 없이 보이는 viewport"), "스크롤 없이 보이는 영역")
+
+    def test_login_screen_block_is_consistent(self):
+        j = _judgement("BLOCKED", "access_restriction")
+        v = _view({"steps": [CLICK_NAV, FINISH_FAIL]}, j, LEGACY_V01_FRICTION)
+        titles = [f["title"] for f in v["findings"]]
+        self.assertIn("로그인이 필요한 화면에서 멈췄습니다", titles)
+        self.assertFalse(any("신호가 없습니다" in t for t in titles))
+        self.assertIn("로그인·결제 같은 제한", v["heuristics"]["withheld"])
+
+    def test_indeterminate_fallback_does_not_talk_about_failure_cause(self):
+        v = _view({"steps": [CLICK_NAV, FINISH_FAIL]}, _judgement("INDETERMINATE", "unknown_ambiguous"))
+        self.assertEqual(v["findings"][-1]["title"], "도달 여부를 판정할 근거가 부족했습니다")

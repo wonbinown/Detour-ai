@@ -237,22 +237,22 @@ def classify_failure(path_result: dict, judgement: dict) -> dict:
         return out("environment_failure", "high", "LLM API 호출이 실패해 실행이 중단됐습니다(인프라 문제).", [])
     if sig["final_is_error_page"] or (sig["network_fetch_failures"] >= 5 and sig["step_count"] <= 1):
         return out("environment_failure", "medium", "페이지 로딩/네트워크 실패 신호가 있습니다.",
-                   ["사이트의 봇 차단 또는 일시적 장애", "DETOUR 네트워크 가드와의 호환 문제"])
+                   ["사이트의 봇 차단 또는 일시적 장애", "이 서비스의 네트워크 보안 장치와 맞지 않는 사이트일 가능성"])
     if status == "time_budget_exceeded":
         return out("unknown_ambiguous", "low", "시간 예산 초과 — 사이트 지연, LLM 지연, 탐색 비효율 중 무엇인지 구분할 근거가 없습니다.",
                    ["environment_failure", "reasoning_error", "potential_ux_friction"])
     if verdict == "BLOCKED" or sig["last_click_blocked_by_policy"] or sig["final_has_password_input"] or status == "blocked_by_policy":
         return out("access_restriction", "high" if sig["last_click_blocked_by_policy"] or status == "blocked_by_policy" else "medium",
-                   "로그인 화면 또는 DETOUR 안전 정책(로그인·결제·제출 차단) 때문에 더 진행할 수 없었습니다.",
-                   ["Task가 제한 행동을 요구하도록 잘못 정의됨(task_specification_error)"])
+                   "로그인 화면이거나, 이 서비스의 안전 정책(로그인·결제·제출 차단) 때문에 더 진행할 수 없었습니다.",
+                   ["과제가 로그인·결제 같은 제한 행동을 요구하도록 잘못 정의됨(task_specification_error)"])
     if sig["click_errors"]:
         return out("action_execution_error", "high", "클릭 실행 자체가 실패했습니다(요소 가려짐·타임아웃 등).",
                    ["오버레이/팝업이 대상을 가림(사이트 UX 가능성)", "자동화 도구의 한계"])
     if sig["popup_blocked"]:
-        return out("environment_failure", "medium", "목표 경로가 새 탭/팝업으로 열려 v0 실행 범위(같은 탭)를 벗어났습니다.",
+        return out("environment_failure", "medium", "목표로 가는 링크가 새 탭·팝업으로 열려, 이 서비스가 따라가는 범위(같은 탭)를 벗어났습니다.",
                    ["새 탭으로 여는 사이트 설계가 사람에게도 혼란을 줄 가능성(potential_ux_friction)"])
     if sig["invalid_decisions"] > 0 and status == "error":
-        return out("reasoning_error", "medium", "에이전트가 유효한 행동을 결정하지 못했습니다(스키마·요소 ID 오류).", [])
+        return out("reasoning_error", "medium", "에이전트가 유효한 다음 행동을 정하지 못했습니다(응답 형식 오류).", [])
     if not sig["final_state_captured"] or verdict == "INDETERMINATE":
         return out("unknown_ambiguous", "low", "판정 근거가 부족해 실패 원인을 정할 수 없습니다.",
                    ["task_specification_error(성공 기준이 모호함)", "potential_ux_friction"])
@@ -266,12 +266,12 @@ def classify_failure(path_result: dict, judgement: dict) -> dict:
     if status in ("finished_failure", "max_steps_exceeded"):
         alternatives = ["reasoning_error(목표 해석·탐색 전략 오류)", "perception_error(관찰 표현에서 대상을 놓침)"]
         if sig["no_effect_clicks"]:
-            alternatives.insert(0, "action 효과가 관찰되지 않음 — 사이트가 피드백을 주지 않았을 수 있음")
+            alternatives.insert(0, "클릭 후 화면 변화가 없었음 — 사이트가 반응을 보여 주지 않았을 수 있음")
         return out("potential_ux_friction", "low",
                    "환경·정책·실행 오류 신호 없이 목표에 도달하지 못했습니다. 사이트의 발견성 문제일 수 있으나 "
                    "에이전트 원인을 배제할 근거는 없습니다(사람 데이터로 검증 전).",
                    alternatives)
-    return out("unknown_ambiguous", "low", f"분류 규칙에 해당하지 않는 상태입니다(status={status}).", [])
+    return out("unknown_ambiguous", "low", "분류 규칙에 해당하지 않는 실행 종료 상태입니다(상태 코드는 실행 기록 참고).", [])
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,31 @@
+# TRACEABILITY — 요구사항 → 구현 → 검증 → 승인
+
+승인 기준(D-018): 자동 테스트 통과 + 실제 서버 QA(`tools/qa_service.py`, 실제 저장 기록) + 독립 검토에서 미해결 항목 없음.
+상태: 승인 / 조건부 승인(알려진 한계 명시) / 진행 중 / 반려.
+
+## 2026-10-29 작업 (요청: 디자인·서비스 통합, 분석 엔진 신뢰성, 결과 화면 재구성, 자율 검증)
+
+| ID | 요구사항(출처) | 구현 | 검증 | 상태 |
+|---|---|---|---|---|
+| Q-01 | v3 시안과 실제 서비스의 디자인 일관성, 확정 문구 보존(사용자 2026-10-29) | `static/style.css`(v3 토큰·서체), `templates/index.html`(H1 A·답 C·대상 1번), D-012 | `test_web_app::test_index_page_get`, `test_ui_e2e`(H1), 스크린샷 `docs/test_artifacts/ui`·`service` | 승인 |
+| Q-02 | 첫 화면→입력→과제 선택→진행→결과의 일관된 흐름 | `base.html` 단계 표시, `app.js` 진행 단계 이동, `tasks.html`, `/runs` 기록 | `test_ui_e2e`(실패·성공 경로, 기록 목록→상세, 금지 주소 거절) | 승인 |
+| Q-03 | 시작 화면에서 완료된 과제와 실제 탐색 완료 구분 | `step_friction_analyzer`(navigation_required, 점수 보류), `result_view.build_verdict`(측정값 규칙, 판정 유무별 문구), `tasks.html` deep-link 경고, D-013 | `test_friction_regressions::test_zero_click…`, `test_review_regressions::ZeroClickVerdictTest`, `test_web_app::test_analyze_warns…`, qa_service(실제 6건) | 승인 |
+| Q-04 | 과제 검증·성공 조건·근거·점수 논리 일관성 | Validator leakage 수정(D-016, 검토 R-03), 측정값 재계산(D-014), 종합 점수 노출 규칙(SUCCESS+이동), 인용문 대조 | `test_task_validator_judge`, `test_review_regressions`, qa_service(점수↔판정 규칙, '충족' 인용문↔도착 화면 기록 대조) | 승인 |
+| Q-05 | 내부 용어·중복 정보 정리, 한국어 오류 수정 | `result_view` 문구 표, 코드는 '실행 기록'에만, 검증 사유 번역, 오류 화면 단계명, 요약 문장 조사 수정 | `test_review_regressions::ReportCopyTest`, `test_result_view::…particles`, qa_service(내부 용어·조사·제목 이상 검사) | 승인 |
+| Q-06 | 결과 순서 ①결과 ②근거 ③경로 ④문제·중요성 ⑤개선 | `templates/result.html`, `result_view.build_findings`(측정/추정/평가 방법 구분), D-015 | `test_result_view::FindingsTest`, `test_ui_e2e`, 스크린샷 | 승인 |
+| Q-07 | 사용자를 수동 테스터로 쓰지 않음 | `tools/qa_service.py`(실행 중 서버, 1280/375px, JS 오류, 이미지, 화면↔데이터 대조) | 실행 결과 `docs/test_artifacts/service/qa_result.json` | 승인 |
+| Q-08 | LLM 호출이 끝없이 멈추지 않음(실측 2,194초) | `llm_client` 전체 시간 상한, daemon 스레드, 늦은 응답 사용량 기록, 상한 초과는 재시도 안 함, D-017 | `test_llm_client_live_ready::test_hard_deadline…`, `test_review_regressions::DeadlineTest` | 조건부 승인 — 버려진 요청은 OpenAI 쪽에서 끝까지 처리·과금될 수 있음 |
+| Q-09 | 접근성 | 초점 표시 대비 5.9:1(검토 R-26), 이미지 alt, 단계 표시 aria-current | `test_ui_e2e`(Tab 초점 색), qa_service(375px 넘침) | 조건부 승인 — 스크린리더 실사용 점검은 하지 않음 |
+| Q-10 | Decision Log·추적 체계 | `docs/DECISIONS.md` D-012~D-018, 이 문서, CLAUDE.md 규칙 9~11 | 문서 | 승인 |
+
+## 독립 검토 기록
+- 1차(워크플로 `detour-independent-review`, 5개 관점 검토자 + 관점별 반박 검증자, 읽기 전용): 제기 40건 → 확인 32건, 반려 8건.
+  확인 항목은 `tests/test_review_regressions.py`의 R-번호와 대응한다. 수정 커밋 `e13d2a8`.
+- 2차(워크플로 `detour-fix-verification`, 관점별 재검증자 5명): 28건 해결, 4건 일부 해결, 수정이 만든 회귀 5건(사이트 이름 예외가 'News' 같은 메뉴까지 면제, 사용량 이중 기록 경쟁, 판정 불가에 '도달 못 함' 문구, 코드 번역 중복, 클릭 실패 무시) → 재수정.
+- 3차(단일 검증자): 9건 중 7건 해결 확인, 대문자 'Label' 노출 1건과 새 문제 3건(로그인 화면 BLOCKED에서 발견 항목·원인 카드 모순 등) → 재수정, `ThirdRoundTest`로 고정.
+- 최종: 전체 테스트 266 passed / 1 skipped(live), 실제 서버 QA 25페이지 문제 0건.
+
+## 미해결·후속
+- IBM Plex Sans KR 서브셋 미적용(시스템 서체 대체).
+- React `frontend_preview`는 이번 화면 구조를 반영하지 않음(Jinja가 운영 경로).
+- 판정 정확도(사람 판정 대비)는 사람 검수 데이터가 없어 미측정.

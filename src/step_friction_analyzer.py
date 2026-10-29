@@ -295,7 +295,7 @@ def compute_target_findability(
     in_viewport = bool(target_element.get("in_viewport"))
     if in_viewport:
         score += 40
-        reasons.append("첫 화면(스크롤 없이 보이는 viewport) 안에 위치한다")
+        reasons.append("첫 화면(스크롤 없이 보이는 영역) 안에 있다")
     else:
         reasons.append("첫 화면 밖에 있어 스크롤해야 발견할 수 있다")
 
@@ -406,7 +406,7 @@ def compute_choice_competition(target_element: dict, elements: list) -> dict:
     score = max(0, min(100, round(raw_score)))
 
     reason = (
-        f"현재 viewport 안에 target을 제외한 클릭 가능 요소가 {total_in_viewport}개 있고, "
+        f"지금 보이는 영역에 이 요소 말고도 클릭할 수 있는 요소가 {total_in_viewport}개 있고, "
         f"그중 목표와 비슷한 수직 위치에 있는 요소는 {nearby_count}개다."
     )
     return {"score": score, "reason": reason}

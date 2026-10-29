@@ -63,3 +63,38 @@
 | test_llm_client_live_ready.py | 10 | 가짜 SDK: 401/404/429 오류 안내, 호출 상한, 사용량 기록(키·프롬프트 미기록), --check 경로, 멀티모달 |
 | test_run_pipeline.py | 4 | run_pipeline CLI를 fake+fixture로 끝까지, Task 지정·거절, preflight, 금지 URL |
 | test_live_e2e.py | 1 | Live(기본 skip) |
+
+---
+# 2026-10-29 — 서비스 화면 통합·판정 신뢰성·독립 검토
+
+명령: `.venv\Scripts\python -m pytest -q` → **263 passed, 1 skipped(live), 19 subtests passed (약 3분)**.
+
+| 파일 | 개수 | 내용 |
+|---|---|---|
+| test_result_view.py | 13 | 결과 view model, /runs·/runs/<id>, 이름 정규화, 발견 항목 규칙 |
+| test_review_regressions.py | 25 | 독립 검토 확인 항목(R-00~R-31)과 2차 검증 회귀의 재현·고정 |
+| test_web_app.py | +3 | 판정 없을 때 종합 점수 보류, 첫 화면이 아닌 시작 주소 경고, 문구 변경 |
+| test_friction_regressions.py | +1 | 클릭 0회 성공 = 이동 불필요 |
+| test_llm_client_live_ready.py | +2 | 전체 시간 상한 |
+| test_task_validator_judge.py | +1 | 사이트 이름 라벨 유출 예외 |
+| test_ui_e2e.py | 확장 | 기록 목록→상세, 375px 가로 넘침 없음, Tab 초점 표시 색, 검증 사유 한국어 |
+
+## 실제 서비스 점검 (`tools/qa_service.py`, LLM 호출 없음)
+실행 중인 서버에서 첫 화면·기록 목록·저장된 실제 실행 23건(gpt-6-luna 4건, 이전 Gemini 실행 19건)을 1280px·375px로 열어 검사:
+HTTP 200, JS 오류 0, 가로 넘침 0, 이미지 깨짐 0, 내부 용어·조사 오류·이전 표현 노출 0, 화면의 판정·발견 항목·이동 불필요 표시·종합 점수 표시가
+저장 데이터로 계산한 값과 일치, '충족' 근거 인용문이 도착 화면 기록에 실제로 있음. 결과: **25페이지, 문제 0건** (`docs/test_artifacts/service/qa_result.json`, 스크린샷 같은 폴더).
+이 스크립트는 작업 중 실제로 결함을 잡았다: 재시작 전 서버가 이전 규칙으로 그린 화면(화면↔데이터 대조 추가 후 검출), 예전 실행의 되돌아감 오계산, 빈 이름·수백 자 이름.
+
+## 독립 검토
+- 1차: 5개 관점(엔진·보고서 무결성·UX/한국어·프론트엔드/접근성·보안/QA) 검토자 + 관점별 반박 검증자. 제기 40 → 확인 32(높음 1·중간 17·낮음 14), 반려 8.
+- 2차(수정 확인): 28 해결, 4 일부 해결, 수정이 만든 회귀 5 → 모두 재수정·테스트 고정.
+- 3차: 2차 잔여 9건 단일 검증자 재확인(결과는 TRACEABILITY.md).
+
+## 실제 LLM 실행(Live)
+python.org 1건(2클릭, 독립 판정 SUCCESS), 사용자가 웹 화면에서 실행한 stock.naver.com 2건(시작 화면에서 이미 목표 → 이동 불필요로 구분), news.naver.com 1건(SUCCESS).
+누적 호출 48회(실패 3: 모두 PC 절전 중 연결 오류), 입력 224,432·출력 9,526 토큰(gpt-6-luna 표준가 기준 약 $0.03).
+
+## 검증하지 못한 것
+- 판정 정확도(사람 판정 대비) — 사람 검수 데이터 없음.
+- 스크린리더 실사용, 실제 휴대폰 기기(브라우저 375px 에뮬레이션만).
+- 다크 모드는 토큰 정의와 대비만 확인, 다크 모드 스크린샷 비교는 하지 않음.
