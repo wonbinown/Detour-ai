@@ -18,6 +18,17 @@
   </p>
 </header>
 
+{# 0. 결과 요약(Phase 1): 실행 끝남 ≠ 판정 근거 ≠ 목표 도달. 줄마다 근거 위치로 간다 #}
+<section class="summary" aria-labelledby="summary-title" data-testid="result-summary" data-enter>
+  <h2 class="sr" id="summary-title">결과 요약</h2>
+  <dl class="summary-rows">
+    {% for row in r.overview.rows %}
+    {% set href = row.href if (row.href != '#review' or task is defined) else '#verdict-title' %}
+    <div class="summary-row tone-{{ row.tone }}" data-key="{{ row.key }}"><dt>{{ row.label }}</dt><dd><a href="{{ href }}">{{ row.value }}</a></dd></div>
+    {% endfor %}
+  </dl>
+</section>
+
 {# 1. 무엇을 분석했고 결과는: 독립 판정 / 2. 근거 #}
 <section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title" data-enter>
   <div class="verdict-main">
@@ -52,7 +63,22 @@
 {# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
   <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
+  {# 단계 탐색기(Phase 1): 단계를 고르면 화면·행동·이유·관찰 결과가 함께 바뀐다. 자바스크립트가 없으면 아래 카드 격자 그대로 #}
+  <div class="explorer" data-explorer>
   {% if r.route %}{% from "_route.html" import route %}{{ route(r.route, r.route_kind, vt=('route-' ~ task.task_id) if task is defined and task else None, draw=True) }}{% endif %}
+  <ol class="step-index" aria-label="단계 고르기" hidden>
+    {% for s in r.journey %}
+    <li><a href="#step-{{ s.no }}" data-step="step-{{ s.no }}"{% if s.signals or s.effect in ('no_observable_change', 'error', 'blocked_by_policy') %} class="is-flagged"{% endif %}>
+      <span class="si-no">{{ '%02d'|format(s.no) }}</span><span class="si-title">{{ s.title }}</span><span class="si-action">{{ s.label }}</span></a></li>
+    {% endfor %}
+    {% if r.arrival and r.arrival.screenshot %}<li><a href="#step-arrival" data-step="step-arrival"><span class="si-no">도착</span><span class="si-title">{{ r.arrival.title }}</span><span class="si-action">판정 근거</span></a></li>{% endif %}
+  </ol>
+  <div class="explorer-panel">
+  <div class="explorer-nav" hidden>
+    <button type="button" class="btn line sm" data-prev>이전 단계</button>
+    <span class="explorer-pos" data-pos aria-live="polite"></span>
+    <button type="button" class="btn line sm" data-next>다음 단계</button>
+  </div>
   <p class="small journey-legend">단계마다 에이전트가 행동을 고르기 직전에 저장한 화면입니다. 빨간 테두리는 클릭하려고 고른 요소의 영역이고, 실제로 누른 지점은 아닙니다. 에이전트는 이 이미지가 아니라 화면 요소 목록의 글자를 보고 고릅니다.</p>
   <ol class="journey">
     {% for s in r.journey %}
@@ -73,7 +99,7 @@
     </li>
     {% endfor %}
     {% if r.arrival and r.arrival.screenshot %}
-    <li class="leg arrival reveal">
+    <li class="leg arrival reveal" id="step-arrival" tabindex="-1">
       <a class="shot" href="{{ r.arrival.screenshot }}" target="_blank" rel="noopener">
         <img src="{{ r.arrival.screenshot }}" alt="도착 화면: {{ r.arrival.title }}" loading="lazy">
       </a>
@@ -81,10 +107,15 @@
         <p class="leg-no">도착</p>
         <p class="leg-page">{{ r.arrival.title }}</p>
         <p class="small">독립 판정자는 이 화면의 글자 기록을 봤습니다.</p>
+        {% set met = v.criteria|selectattr('met', 'equalto', 'yes')|list|length %}
+        <p class="small strong"><a href="#verdict-title">판정 근거 보기</a>{% if v.criteria %}: 성공 기준 {{ v.criteria|length }}개 중 {{ met }}개 충족{% endif %}</p>
+        <p class="small">사람 검수: {{ r.human_review_text or '아직 안 함' }}</p>
       </div>
     </li>
     {% endif %}
   </ol>
+  </div>
+  </div>
 
   {% set b = r.behavior %}
   {% macro step_links(nos) %}{% if nos %}<dd class="signal-steps">단계 {% for n in nos %}<a href="#step-{{ n }}">{{ n }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}{% endmacro %}
@@ -187,3 +218,4 @@
 
 {% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('index') }}#new">새 진단</a> <a class="btn line" href="{{ url_for('runs') }}">과제 기록</a></p>{% endblock %}
 {% endblock %}
+{% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='explorer.js') }}"></script>{% endblock %}

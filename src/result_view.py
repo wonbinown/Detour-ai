@@ -527,6 +527,71 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
     return findings
 
 
+# 실패 원인 분류를 '누구의 문제인가'로 묶는다(Phase 1 신뢰 계약). 사이트 문제 후보와 에이전트·관찰 한계를 섞지 않는다.
+CAUSE_KIND = {
+    "potential_ux_friction": "site", "access_restriction": "policy", "task_specification_error": "task",
+    "perception_error": "agent", "reasoning_error": "agent", "action_execution_error": "agent",
+    "observation_failure": "observation", "environment_failure": "observation", "unknown_ambiguous": "unknown",
+}
+CAUSE_KIND_TEXT = {
+    "site": "사이트의 사용성 문제 후보", "agent": "에이전트 능력의 한계", "observation": "브라우저·관찰 실패",
+    "policy": "이 서비스의 안전 정책", "task": "과제 문장의 문제", "unknown": "원인 불명",
+}
+EXECUTION_OK = ("success", "finished_failure")  # 에이전트가 스스로 끝을 선언한 경우만 '끝까지 실행'
+
+
+def build_summary(view: dict) -> dict:
+    """과제 결과 맨 위 요약: 실행 → 판정 → 도달 → 관찰된 문제 → 추정 원인 → 다음 행동을 서로 다른 줄로.
+    '에이전트가 완료를 선언함'과 '목표 도달'을 같은 말로 쓰지 않는다. 모든 값은 저장 기록에서 온다.
+    다음 행동은 정해 둔 규칙으로 고른 추천이며, 화면 안 근거로 가는 링크를 붙인다."""
+    v, ex, cause, b = view["verdict"], view["executor"], view.get("cause"), view["behavior"]
+    first_signal = sorted(set(b["steps_of"]["no_effect"] + b["steps_of"]["backtracking"]
+                              + b["steps_of"]["repeated"] + b["steps_of"]["blocked"]))
+    rows = []
+    finished = ex["status"] in EXECUTION_OK
+    rows.append({"key": "run", "label": "실행", "tone": "ok" if finished else "warn",
+                 "value": (f"끝까지 실행함 (에이전트 자기 판단: {ex['status_text']})" if finished
+                           else f"도중에 멈춤: {ex['status_text']}" if ex["status_text"] else "실행 종료 상태 기록 없음(이전 버전 실행)"),
+                 "href": "#journey-title"})
+    judged = v["code"] in ("SUCCESS", "FAILURE", "BLOCKED")
+    rows.append({"key": "judged", "label": "판정", "tone": "ok" if judged else "warn",
+                 "value": "판정 근거 확보" if judged else ("판정 불가: 화면 근거가 부족함" if v["code"] == "INDETERMINATE"
+                                                    else "독립 판정 기록 없음"),
+                 "href": "#verdict-title"})
+    reached = {"SUCCESS": ("목표 도달", "ok"), "FAILURE": ("도달하지 못함", "no"),
+               "BLOCKED": ("안전 정책으로 시험하지 못함", "warn")}.get(v["code"], ("알 수 없음", "muted"))
+    if not v["navigation_required"]:
+        reached = ("이동 없이 시작 화면에서 가능", "muted")
+    rows.append({"key": "reached", "label": "목표 도달", "tone": reached[1], "value": reached[0], "href": "#verdict-title"})
+    rows.append({"key": "observed", "label": "관찰된 문제", "tone": "no" if first_signal else "muted",
+                 "value": (f"걸림돌 신호가 있는 단계 {len(first_signal)}개" if first_signal else "기록된 걸림돌 신호 없음"),
+                 "href": f"#step-{first_signal[0]}" if first_signal else "#behavior-title"})
+    if cause:
+        kind = CAUSE_KIND.get(cause["code"], "unknown")
+        rows.append({"key": "cause", "label": "추정 원인", "tone": "warn",
+                     "value": f"{CAUSE_KIND_TEXT[kind]}: {cause['title']} (규칙 기반, 확신도 {cause['confidence']})",
+                     "href": "#findings-title", "kind": kind})
+    rows.append({"key": "next", "label": "다음 행동", "tone": "attention", **_next_action(v, ex, cause, first_signal)})
+    return {"rows": rows, "finished": finished, "judged": judged}
+
+
+def _next_action(v: dict, ex: dict, cause: dict | None, signal_steps: list) -> dict:
+    kind = CAUSE_KIND.get((cause or {}).get("code"), None)
+    if ex["status"] == "error":
+        return {"value": "브라우저 오류로 끝났습니다. 같은 과제를 다시 수행해 재현되는지 먼저 확인하세요.", "href": "#journey-title"}
+    if v["code"] == "INDETERMINATE" or v["code"] == "NONE":
+        return {"value": "도착 화면과 판정 근거를 보고 사람이 판정을 검수하세요.", "href": "#review"}
+    if v["code"] == "BLOCKED":
+        return {"value": "로그인·결제·제출이 필요한 과제는 시험할 수 없습니다. 과제를 바꿔 다시 진단하세요.", "href": "#verdict-title"}
+    if v["code"] == "FAILURE" and kind in ("agent", "observation"):
+        return {"value": "사이트 문제가 아닐 수 있습니다. 다시 수행해 같은 곳에서 막히는지 확인하세요.", "href": "#findings-title"}
+    if signal_steps:
+        return {"value": f"{signal_steps[0]}단계 화면에서 걸림돌 신호를 확인하세요.", "href": f"#step-{signal_steps[0]}"}
+    if v["code"] == "FAILURE":
+        return {"value": "지나간 길에서 목적지로 가는 링크가 보였는지 확인하세요.", "href": "#journey-title"}
+    return {"value": "도착 화면이 정말 목표 화면인지 검수하세요.", "href": "#review"}
+
+
 def build_result_view(run: dict, screenshot_url) -> dict:
     pr, judgement, friction = run["path_result"], run.get("judgement"), run.get("friction")
     journey, arrival = build_journey(pr, screenshot_url, run.get("click_targets"))
@@ -536,7 +601,7 @@ def build_result_view(run: dict, screenshot_url) -> dict:
     stop_reason = pr.get("stop_reason")
     if pr.get("status") == "error":
         stop_reason = "실행 중 오류로 중단됐습니다. 자세한 내용은 실행 기록 파일(path_result.json)에 있습니다."
-    return {
+    view = {
         "path_run_id": pr.get("path_run_id"),
         "site": site_label(pr.get("start_url")),
         "start_url": pr.get("start_url"),
@@ -573,10 +638,13 @@ def build_result_view(run: dict, screenshot_url) -> dict:
         "heuristics": build_heuristics(friction, verdict, ne),
         "human_review": ((judgement or {}).get("human_review") or {}).get("status"),
     }
+    view["overview"] = build_summary(view)  # 'summary'는 쓰지 않는다: 저장된 LLM 요약을 내지 않는다는 회귀 검사(R-07)와 겹친다
+    return view
 
 
-def list_runs(project_root: Path, limit: int = 100) -> list:
-    """저장된 실행 목록(최신 순). 실행 ID가 시각으로 시작하므로 이름 역순이 곧 최신 순이다."""
+def list_runs(project_root: Path, limit: int | None = None) -> list:
+    """저장된 실행 목록(최신 순). 실행 ID가 시각으로 시작하므로 이름 역순이 곧 최신 순이다.
+    예전에는 말없이 100개에서 잘랐다(Phase 1에서 발견) — 지금은 전부 읽고 화면에서 페이지로 나눈다."""
     root = project_root / "data" / "path_runs"
     if not root.exists():
         return []
@@ -600,5 +668,59 @@ def list_runs(project_root: Path, limit: int = 100) -> list:
             "model": pr.get("model"),
             "mock": is_mock(pr),
             "started_at": (pr.get("started_at") or "")[:16].replace("T", " "),
+            "result": run_result_kind(verdict, pr),
         })
     return rows
+
+
+# /runs 결과 필터: 판정 코드와 실행 종료 상태를 사용자가 고르는 말로 묶는다. 실행 오류는 판정과 별개 축이다.
+RESULT_FILTERS = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단",
+                  "undetermined": "판정 불가·판정 없음", "no_navigation": "이동 없이 가능", "error": "실행 오류"}
+RUNS_PER_PAGE = 20
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def run_result_kind(verdict: dict, pr: dict) -> str:
+    if pr.get("status") == "error":
+        return "error"
+    if not verdict["navigation_required"]:
+        return "no_navigation"
+    return {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(verdict["code"], "undetermined")
+
+
+def filter_runs(rows: list, args) -> dict:
+    """GET 인자(q, site, result, from, to, sort, page)로 거르고 정렬·페이지를 나눈다. 잘못된 값은 조건이 없는 것으로 본다.
+    정규화한 조건을 돌려줘 화면의 입력값·페이지 링크가 같은 조건을 유지하게 한다(URL에 저장 → 새로고침·뒤로 가기 보존)."""
+    q = (args.get("q") or "").strip()[:100]
+    site = (args.get("site") or "").strip()
+    result = args.get("result") if args.get("result") in RESULT_FILTERS else ""
+    date_from = args.get("from") if _DATE_RE.match(args.get("from") or "") else ""
+    date_to = args.get("to") if _DATE_RE.match(args.get("to") or "") else ""
+    sort = "old" if args.get("sort") == "old" else "new"
+    sites = sorted({r["site"] for r in rows if r["site"]})
+    if site not in sites:
+        site = ""
+    out = rows
+    if q:
+        needle = q.lower()
+        out = [r for r in out if needle in (r["goal"] or "").lower() or needle in (r["site"] or "").lower()]
+    if site:
+        out = [r for r in out if r["site"] == site]
+    if result:
+        out = [r for r in out if r["result"] == result]
+    if date_from:
+        out = [r for r in out if r["started_at"][:10] >= date_from]
+    if date_to:
+        out = [r for r in out if r["started_at"] and r["started_at"][:10] <= date_to]
+    if sort == "old":
+        out = list(reversed(out))
+    pages = max(1, -(-len(out) // RUNS_PER_PAGE))
+    try:
+        page = min(max(1, int(args.get("page") or 1)), pages)
+    except ValueError:
+        page = 1
+    params = {k: v for k, v in (("q", q), ("site", site), ("result", result), ("from", date_from),
+                                ("to", date_to), ("sort", "old" if sort == "old" else "")) if v}
+    return {"rows": out[(page - 1) * RUNS_PER_PAGE: page * RUNS_PER_PAGE], "total": len(rows), "matched": len(out),
+            "page": page, "pages": pages, "params": params, "sites": sites, "active": bool(params.keys() - {"sort"}),
+            "q": q, "site": site, "result": result, "from": date_from, "to": date_to, "sort": sort}

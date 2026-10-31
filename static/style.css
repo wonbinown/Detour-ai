@@ -51,7 +51,7 @@ a { color: inherit; text-underline-offset: 3px; }
 code { font: 400 .85em/1.4 var(--mono); color: var(--ink-2); }
 h1, h2, h3, p { margin: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.hidden { display: none !important; }
+.hidden, [hidden] { display: none !important; } /* hidden 속성이 클래스의 display에 지지 않게(JS 없이 동작하지 않는 버튼이 보이던 문제) */
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* ── 머리·바닥 ── */

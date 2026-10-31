@@ -42,6 +42,11 @@
 .hero-form { grid-area: form; max-width: none; }
 .night .field-label { color: var(--night-ink); }
 .night .field-note { color: var(--night-ink-2); font-size: 13px; }
+.hero-more { margin-top: 10px; font-size: 13px; color: var(--night-ink-2); }
+.hero-more summary { cursor: pointer; color: var(--night-ink); font-weight: 600; font-size: var(--fs-s); padding: 6px 0; }
+.hero-more a { color: var(--night-ink); }
+.hero-steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 4px; }
+.hero-steps b { color: var(--night-ink); margin-right: 6px; }
 .night .field-error { color: var(--night-no); }
 .field.on-night { background: var(--night-2); border-color: var(--night-ink-2); }
 .field.on-night input { color: var(--night-ink); }
@@ -236,7 +241,8 @@
 .prose .kv div { grid-template-columns: 7em 1fr; }
 
 @media (max-width: 760px) {
-  .night-hero-inner { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "copy" "form" "stage"; gap: 22px; }
+  /* 좁은 화면: 제목 바로 아래 입력(감사: 모바일에서 실행 버튼 전 정보가 많음) */
+  .night-hero-inner { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "form" "copy" "stage"; gap: 22px; }
   .review-layout { grid-template-columns: 1fr; }
   .start-shot.sticky { position: static; }
   .run-task { grid-template-columns: 1fr; }
@@ -257,4 +263,81 @@
   .route-hero.route-not_reached .route-end .route-dot { width: 36px; height: 8px; top: 9px; left: -5px; }
   .diag-card { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
   .diag-issue { white-space: normal; }
+}
+
+/* ── 과제 기록 검색·필터(Phase 1) ── */
+.run-filters { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.1fr) minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end;
+  padding: 16px 18px; margin-bottom: 14px; background: var(--sheet); border-radius: var(--r-card); }
+.filter-field { display: grid; gap: 6px; min-width: 0; }
+.filter-field label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.filter-field input, .filter-field select { width: 100%; min-height: 40px; padding: 6px 10px; font: 400 var(--fs-s)/1.3 var(--body);
+  color: var(--ink); background: var(--paper); border: 1px solid var(--field-line); border-radius: var(--r-ctl); }
+.filter-field input:focus, .filter-field select:focus { outline: 3px solid var(--focus); outline-offset: 1px; }
+.filter-actions { display: flex; align-items: center; gap: 12px; padding-bottom: 2px; }
+.run-count { font-size: var(--fs-s); color: var(--ink-2); margin: 0 0 10px; }
+.pager-pos { align-self: center; font-size: var(--fs-s); color: var(--ink-2); }
+@media (max-width: 1100px) { .run-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .filter-q { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .run-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-actions { grid-column: 1 / -1; } }
+
+/* 리포트 상태 계약: 수행 끝남 / 판정 근거 / 도달 / 다음 행동을 서로 다른 칸으로 */
+.contract { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr); gap: 0; margin: 4px 0 14px;
+  background: var(--sheet); border-radius: var(--r-card); }
+.contract > div { padding: 12px 16px; border-left: 1px solid var(--rule); }
+.contract > div:first-child { border-left: 0; }
+.contract dt { font-size: 13px; color: var(--ink-2); }
+.contract dd { margin: 2px 0 0; font: 700 22px/1.2 var(--sign); }
+.contract .sub { display: block; margin: 2px 0 0; font: 400 13px/1.4 var(--body); }
+.contract-next dd { font: 600 var(--fs-s)/1.5 var(--body); }
+@media (max-width: 760px) { .contract { grid-template-columns: repeat(3, minmax(0, 1fr)); } .contract-next { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--rule); } }
+
+/* ── 과제 결과 요약(Phase 1): 실행 → 판정 → 도달 → 관찰된 문제 → 추정 원인 → 다음 행동 ── */
+.summary { margin: 18px 0 0; }
+.summary-rows { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule);
+  border-radius: var(--r-card); overflow: hidden; }
+.summary-row { background: var(--sheet); padding: 12px 16px; box-shadow: inset 0 3px 0 var(--rule); }
+.summary-row dt { font-size: 13px; color: var(--ink-2); margin-bottom: 2px; }
+.summary-row dd { margin: 0; font-weight: 600; font-size: 15px; line-height: 1.45; }
+.summary-row a { text-decoration: none; }
+.summary-row a:hover { text-decoration: underline; }
+.summary-row.tone-ok { box-shadow: inset 0 3px 0 var(--ok); } .summary-row.tone-ok dd { color: var(--ok); }
+.summary-row.tone-no { box-shadow: inset 0 3px 0 var(--no); } .summary-row.tone-no dd { color: var(--no); }
+.summary-row.tone-warn { box-shadow: inset 0 3px 0 var(--amber); }
+.summary-row.tone-attention { box-shadow: inset 0 3px 0 var(--ink); }
+.summary-row[data-key="next"] { grid-column: span 2; }
+.summary-rows:has(> :nth-child(6)) .summary-row[data-key="next"] { grid-column: auto; } /* 추정 원인 줄이 있으면 3칸씩 두 줄 */
+@media (max-width: 760px) { .summary-rows { grid-template-columns: minmax(0, 1fr); } .summary-row[data-key="next"] { grid-column: auto; } }
+
+/* ── 단계 탐색기(Phase 1): 데스크톱은 목록 | 한 단계, 좁은 화면은 단계 탭 줄 | 한 단계 ── */
+.explorer.is-on { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 8px 28px; align-items: start; }
+.explorer.is-on > .route { grid-column: 1 / -1; }
+.explorer.is-on .route-stop { cursor: pointer; border-radius: var(--r-ctl); }
+.explorer.is-on .route-stop:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.explorer.is-on .route-stop.is-selected .route-name { color: var(--ink); font-weight: 600; }
+.explorer.is-on .route-stop.is-selected .route-dot { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--amber); }
+.step-index { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.step-index a { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); gap: 0 8px; padding: 8px 10px; border-radius: var(--r-ctl);
+  border: 1.5px solid transparent; text-decoration: none; color: var(--ink); }
+.step-index a:hover { background: var(--sheet); }
+.step-index a[aria-current="step"] { background: var(--sheet); border-color: var(--ink); }
+.step-index .si-no { grid-row: span 2; font: 700 17px/1.3 var(--sign); color: var(--amber-ink); letter-spacing: .03em; }
+.step-index .si-title { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-index .si-action { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-index a.is-flagged .si-no { color: var(--no); }
+.step-index a.is-flagged .si-no::after { content: " !"; }
+.explorer-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.explorer-pos { font-size: var(--fs-s); color: var(--ink-2); }
+.explorer.is-on .journey { display: block; }
+.explorer.is-on .journey > .leg { display: none; }
+.explorer.is-on .journey > .leg.is-current { display: flex; }
+.explorer.is-on .leg.is-current .shot { max-height: 72vh; }
+.explorer.is-on .journey-legend { margin-top: 0; }
+@media (max-width: 760px) {
+  .explorer.is-on { grid-template-columns: minmax(0, 1fr); }
+  .explorer.is-on > .route { display: none; } /* 좁은 화면에서는 단계 탭 줄이 노선 역할을 한다 */
+  .step-index { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; overflow-x: auto; max-height: none;
+    margin: 0 -16px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .step-index li { flex: none; }
+  .step-index a { display: block; padding: 6px 12px; border-color: var(--rule); }
+  .step-index .si-title, .step-index .si-action { display: none; }
+  .step-index .si-no { font-size: 16px; }
 }

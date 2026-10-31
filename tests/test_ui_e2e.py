@@ -98,8 +98,14 @@ class UiE2ETest(unittest.TestCase):
             self.assertFalse(page.locator("[data-testid=heuristics]").evaluate("e => e.open"))
             self.assertEqual(page.locator(".big-score").count(), 0)
             self.assertNotIn("도달했다", page.inner_text("main"))
-            # Step 스크린샷이 실제로 로드된다.
-            widths = page.eval_on_selector_all(".journey img", "els => els.map(e => e.naturalWidth)")
+            # Step 스크린샷이 실제로 로드된다. 단계 탐색기는 고른 단계만 보이므로(나머지 이미지는 고를 때 불러온다) 하나씩 고르며 확인한다.
+            widths = []
+            for link in page.locator(".step-index a").all():
+                link.click()
+                img = page.locator(".journey > .leg.is-current img")
+                img.evaluate("e => e.decode ? e.decode().catch(() => {}) : null")
+                page.wait_for_function("e => e.complete", arg=img.element_handle(), timeout=10000)
+                widths.append(img.evaluate("e => e.naturalWidth"))
             self.assertTrue(widths and all(w > 0 for w in widths), widths)
             # 성공 기준(Judge 전용)은 Task 선택 화면에 노출되지 않았다(결과 화면의 판정 근거로만 표시).
 

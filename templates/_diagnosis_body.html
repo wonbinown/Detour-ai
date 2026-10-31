@@ -127,6 +127,20 @@
   <ul class="kind-chips" data-enter>
     {% for kind, n in rep.counts.items() if n %}<li class="chip chip-kind-{{ kind }}">{{ kind_text[kind] }} {{ n }}</li>{% endfor %}
   </ul>
+  {% set c = rep.counts %}{% set decided = c.reached + c.not_reached + c.blocked + c.no_navigation %}
+  {% set undecided = c.undetermined + c.missing %}{% set unfinished = c.error + c.skipped + c.interrupted + c.rejected %}
+  {# 상태 계약(Phase 1): 수행이 끝났다 ≠ 판정 근거가 있다 ≠ 목표에 도달했다 #}
+  <dl class="contract" data-testid="report-contract">
+    <div><dt>수행이 끝난 과제</dt><dd>{{ decided + undecided }}개{% if unfinished %} <span class="sub">수행하지 못한 과제 {{ unfinished }}개</span>{% endif %}</dd></div>
+    <div><dt>판정 근거 확보</dt><dd>{{ decided }}개{% if undecided %} <span class="sub">판정 불가 {{ undecided }}개</span>{% endif %}</dd></div>
+    <div><dt>목표 도달</dt><dd>{{ c.reached }}개</dd></div>
+    {% set first_undecided = (rep.rows|selectattr('outcome')|selectattr('outcome.kind', 'in', ['undetermined', 'missing'])|list|first) %}
+    <div class="contract-next"><dt>다음 행동</dt><dd>
+      {%- if first_undecided and first_undecided.detail_url %}<a href="{{ first_undecided.detail_url }}#review">판정 불가 과제의 도착 화면을 보고 검수하기</a>
+      {%- elif unfinished and rep.retryable %}아래 "다시 수행"으로 수행하지 못한 과제를 다시 돌리기
+      {%- elif rep.top_issues %}<a href="#issues-title">먼저 볼 문제의 첫 항목부터 확인하기</a>
+      {%- else %}<a href="#tasks-title">과제별 지나간 길에서 도착 화면 확인하기</a>{% endif %}</dd></div>
+  </dl>
   {% if rep.judged %}
   <p class="small">도달 여부는 과제를 수행한 에이전트가 아니라, 성공 기준을 따로 받은 판정자가 정했습니다.
     판정 검수 {{ rep.reviewed }}/{{ rep.judged }}{% if rep.reviewed %}, 판정과 같음 {{ rep.agreed }}건, 다름 {{ rep.disagreed }}건{% endif %}.</p>

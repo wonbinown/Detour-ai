@@ -620,7 +620,8 @@ def _render_result(run: dict):
 
 @app.route("/runs")
 def runs():
-    return render_template("runs.html", runs=result_view.list_runs(PROJECT_ROOT))
+    view = result_view.filter_runs(result_view.list_runs(PROJECT_ROOT), request.args)
+    return render_template("runs.html", v=view, result_filters=result_view.RESULT_FILTERS)
 
 
 @app.route("/runs/<path_run_id>")

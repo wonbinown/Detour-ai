@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src import diagnosis, diagnosis_view, result_view  # noqa: E402
+from src import outcome_judge, diagnosis, diagnosis_view, result_view  # noqa: E402
 
 INTERNAL_TERMS = ["Primary target", "Goal candidates", "goal_completion", "llm_with_code_quote_check",
                   "composite_status", "navigation_effort_detail", "likely_met_on_start_page", "label_leakage_risk",
@@ -33,7 +33,7 @@ BROKEN_PARTICLE = re.compile(r"[’'\"][다]\s*[.(]")
 DESIGN_TELLS = [(re.compile(r"\S · \S"), "가운뎃점 메타"), (re.compile(r"→"), "글자 화살표"), (re.compile(r"\S — \S"), "'단어 — 조각'")]
 OWN_TEXT_JS = """() => {
   const clone = document.querySelector('main').cloneNode(true);
-  clone.querySelectorAll('code, details:not([open]), .quote, .route-name, .leg-page, .diag-site, .page-title, figcaption, .run-live, .result-goal, .issue-task, .run-task-goal, .task-goal, .criterion-text, .reason').forEach(e => e.remove());
+  clone.querySelectorAll('code, details:not([open]), .quote, .route-name, .leg-page, .diag-site, .page-title, figcaption, .run-live, .result-goal, .issue-task, .run-task-goal, .task-goal, .criterion-text, .reason, .si-title, .si-action').forEach(e => e.remove());
   return clone.innerText;
 }"""
 
@@ -87,10 +87,10 @@ def check_consistency(run, issues, label):
         issues.append(f"{label}: 이동 불필요 실행에 마찰 지표 표시")
     if not view["findings"]:
         issues.append(f"{label}: 발견 항목이 비어 있음")
-    final_text = ((run["path_result"].get("final_state") or {}).get("visible_text_excerpt") or "")
-    norm = lambda t: re.sub(r"\s+", " ", t or "").strip()  # noqa: E731
+    # 제품의 판정 규칙(outcome_judge._quote_found: 제목·주소·소제목·본문, 여러 구간이면 구간마다)과 같은 기준으로 본다(D-025)
+    final_state = run["path_result"].get("final_state") or {}
     for c in v["criteria"]:
-        if c["met"] == "yes" and c["quote"] and norm(c["quote"]) not in norm(final_text):
+        if c["met"] == "yes" and c["quote"] and not outcome_judge._quote_found(c["quote"], final_state):
             issues.append(f"{label}: '충족' 근거 인용문이 도착 화면 기록에 없음")
     return view
 

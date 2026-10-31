@@ -17,7 +17,7 @@ STATUS_TEXT = {
     "ready": "과제 검토 대기",
     "queued": "수행 대기",
     "running": "수행 중",
-    "completed": "완료",
+    "completed": "수행 끝남",  # '완료'는 성공으로 읽혔다(감사 P0). 끝났다는 것과 도달했다는 것은 다른 말이다
     "interrupted": "중단됨",
     "failed": "실패",
 }

@@ -166,7 +166,7 @@ class MotionBrowserTest(unittest.TestCase):
         page.wait_for_timeout(700)  # 화면 바로 아래(12% 여유) 요소의 짧은 등장(420ms)이 끝난 뒤
         hidden = page.evaluate("""() => [...document.querySelectorAll('main *')].filter(e => {
             const r = e.getBoundingClientRect();
-            return r.top > innerHeight && parseFloat(getComputedStyle(e).opacity) < 1;
+            return r.top > innerHeight && !e.matches(':disabled') && parseFloat(getComputedStyle(e).opacity) < 1;  // 비활성 버튼의 반투명은 숨김이 아니다
         }).map(e => e.className)""")
         self.assertEqual(hidden, [])
 

@@ -124,21 +124,28 @@ class DiagnosisE2ETest(unittest.TestCase):
             done_before = page.inner_text("[data-testid=diagnosis-status]")
             goals_before = page.eval_on_selector_all(".run-task-goal", "els => els.map(e => e.innerText)")
             status_before = page.eval_on_selector_all(".run-task-status", STATUS_JS)
+            url_before = page.url
             page.reload()
-            page.wait_for_selector(".run-tasks", timeout=10000)
-            self.assertIn("수행 중", page.inner_text("[data-testid=diagnosis-status]"))
             self.assertIn("수행 중", done_before)
-            # 같은 과제 목록이 같은 순서로 다시 보이고, 끝난 과제는 끝난 상태 그대로다(되돌아가지 않음)
-            self.assertEqual(page.eval_on_selector_all(".run-task-goal", "els => els.map(e => e.innerText)"), goals_before)
-            status_after = page.eval_on_selector_all(".run-task-status", STATUS_JS)
-            order = {"대기": 0, "수행 중": 1}
-            for b, a in zip(status_before, status_after):
-                self.assertGreaterEqual(order.get(a, 2), order.get(b, 2), (status_before, status_after))
-            self.assertGreaterEqual(page.locator(".run-tasks .run-task").count(), 3)
+            # 기기가 바쁘면 새로 고치는 사이에 진단이 끝날 수 있다(전체 실행에서 실측): 그때는 같은 진단의 리포트여야 한다
+            page.wait_for_selector(".run-tasks, [data-testid=report]", timeout=20000)
+            self.assertEqual(page.url, url_before)
+            if page.locator(".run-tasks").count():
+                self.assertIn("수행 중", page.inner_text("[data-testid=diagnosis-status]"))
+                # 같은 과제 목록이 같은 순서로 다시 보이고, 끝난 과제는 끝난 상태 그대로다(되돌아가지 않음)
+                self.assertEqual(page.eval_on_selector_all(".run-task-goal", "els => els.map(e => e.innerText)"), goals_before)
+                status_after = page.eval_on_selector_all(".run-task-status", STATUS_JS)
+                order = {"대기": 0, "수행 중": 1}
+                for b, a in zip(status_before, status_after):
+                    self.assertGreaterEqual(order.get(a, 2), order.get(b, 2), (status_before, status_after))
+                self.assertGreaterEqual(page.locator(".run-tasks .run-task").count(), 3)
+            else:
+                goals_report = page.eval_on_selector_all(".result-goal", "els => els.map(e => e.innerText.replace('직접 작성', '').trim())")
+                self.assertEqual(goals_report, goals_before)
 
             # 4. 리포트(AC-4, AC-5)
             page.wait_for_selector("[data-testid=report]", timeout=240000)
-            self.assertIn("완료", page.inner_text("[data-testid=diagnosis-status]"))
+            self.assertIn("수행 끝남", page.inner_text("[data-testid=diagnosis-status]"))
             self.assertIn("과제 3개 중", page.inner_text(".report-headline"))
             rows = page.locator("[data-testid=task-results] .result-row")
             self.assertEqual(rows.count(), 3)
