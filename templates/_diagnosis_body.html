@@ -8,6 +8,7 @@
       <span>{{ v.created }} 시작</span>
       {% if v.duration %}<span>수행 {{ v.duration }}</span>{% endif %}
       {% if d.llm_calls %}<span>LLM 호출 {{ d.llm_calls }}회</span>{% endif %}
+      {% if project_id %}<a href="{{ url_for('project_detail', project_id=project_id) }}" data-testid="diagnosis-project-link">이 사이트의 프로젝트</a>{% endif %}
     </p>
   </div>
   <span class="chip chip-{{ v.tone }} chip-lg" data-testid="diagnosis-status" data-announce="{{ v.announce }}{% if d.status in ('queued', 'running') %}, 과제 {{ v.progress.total }}개 중 {{ v.progress.done }}개 끝남{% endif %}">{{ v.status_text }}{% if d.status in ('queued', 'running') %} {{ v.progress.done }}/{{ v.progress.total }}{% endif %}</span>
@@ -137,6 +138,7 @@
     {% set first_undecided = (rep.rows|selectattr('outcome')|selectattr('outcome.kind', 'in', ['undetermined', 'missing'])|list|first) %}
     <div class="contract-next"><dt>다음 행동</dt><dd>
       {%- if first_undecided and first_undecided.detail_url %}<a href="{{ first_undecided.detail_url }}#review">판정 불가 과제의 도착 화면을 보고 검수하기</a>
+      {%- elif unfinished and rep.retryable and d.status == 'interrupted' %}위의 "남은 과제 이어서 수행"으로 이어서 진행하기
       {%- elif unfinished and rep.retryable %}아래 "다시 수행"으로 수행하지 못한 과제를 다시 돌리기
       {%- elif rep.top_issues %}<a href="#issues-title">먼저 볼 문제의 첫 항목부터 확인하기</a>
       {%- else %}<a href="#tasks-title">과제별 지나간 길에서 도착 화면 확인하기</a>{% endif %}</dd></div>

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}프로젝트 — DETOUR AI{% endblock %}
+{% block content %}
+<h1 class="page-title">프로젝트</h1>
+<p class="lede">사이트마다 하나씩, 이 컴퓨터에서 한 진단과 과제 실행을 모아 보여 줍니다. 진단을 하면 사이트별로 자동으로 생깁니다.</p>
+{% if projects %}
+<ul class="project-list" data-testid="project-list">
+  {% for p in projects %}
+  <li>
+    <a class="project-row" href="{{ url_for('project_detail', project_id=p.id) }}">
+      <span class="project-name">{{ p.name }}{% if p.mock_only %} <span class="tag tag-mock">MOCK 실행만</span>{% endif %}</span>
+      <span class="project-origin">{{ p.origin }}</span>
+      <span class="project-stats">
+        <span>{% if p.diagnoses %}진단 {{ p.diagnoses }}번{% else %}진단 기록 없음{% endif %}</span><span>과제 실행 {{ p.runs }}건</span>
+        {%- if p.last_diagnosis %}<span>마지막 진단: 판정된 과제 {{ p.last_diagnosis.judged }}개 중 {{ p.last_diagnosis.reached }}개 도달</span>{% endif %}
+        {%- if p.last_activity %}<span>{{ p.last_activity[:16].replace('T', ' ') }}</span>{% endif %}
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty-state" data-testid="project-empty">
+  <p>아직 프로젝트가 없습니다. 진단을 하면 사이트별로 자동으로 생깁니다.</p>
+  <p><a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a></p>
+</div>
+{% endif %}
+{% endblock %}

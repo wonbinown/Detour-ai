@@ -70,3 +70,9 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 |---|---|---|
 | 첫 화면 노선 재생, 노선 그리기, 수행 중 변화, 화면 전환, 움직임 줄이기 | E2E Verified (Chromium) | `tests/test_motion.py`, 가짜 LLM 진단을 끝까지 돌린 프레임, `docs/test_artifacts/motion` |
 | Safari·Firefox, 저사양 휴대폰 | 미검증 | 교차 문서 화면 전환은 Chromium 계열만. 나머지는 전환 없이 이동 |
+## 2026-11-01 Phase 1 사용성 + F1 사이트별 프로젝트 (D-027, D-028, 브랜치 `phase1-usability`)
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| 기록 검색·필터·정렬·페이지, 결과 요약(세 축·원인 주체), 단계 탐색기, 외부 전송 고지 | E2E Verified (Chromium) | `tests/test_phase1.py`, `docs/test_artifacts/phase1` |
+| 사이트별 프로젝트(SQLite 색인, 기존 기록 자동 연결, 다시 진단) | E2E Verified (Chromium) + 실데이터 대조 | `tests/test_platform_db.py`, qa_service 프로젝트·리포트 대조, `docs/test_artifacts/f1` |
+| 계정·권한·공유·문제 관리·비교·코파일럿 | 설계만(미구현) | `docs/platform/` |

@@ -114,6 +114,20 @@ class PagesTest(unittest.TestCase):
         self.assertIn("수행 끝남", body)
         self.assertNotIn(">완료<", body)
 
+    def test_interrupted_report_points_to_the_resume_button_above(self):
+        from src import diagnosis
+        d = completed_diagnosis(self.root, {"T-001": ("PA", "SUCCESS", 1, None)})
+
+        def stop(x):
+            x["status"] = "interrupted"
+            x["interrupt_reason"] = "restart"
+            x["tasks"].append({"task_id": "T-002", "goal": "g", "status": "interrupted", "enabled": True})
+
+        diagnosis.DiagnosisStore(self.root).update(d["diagnosis_id"], stop)
+        body = self.client.get(f"/d/{d['diagnosis_id']}").data.decode("utf-8")
+        self.assertIn('위의 "남은 과제 이어서 수행"으로 이어서 진행하기', body)
+        self.assertNotIn('아래 "다시 수행"', body)
+
     def test_task_page_summary_and_explorer_markup(self):
         d = completed_diagnosis(self.root, {"T-001": ("PA", "FAILURE", 2, None)})
         body = self.client.get(f"/d/{d['diagnosis_id']}/t/T-001").data.decode("utf-8")

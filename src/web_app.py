@@ -50,6 +50,7 @@ from . import (
     observer,
     outcome_judge,
     path_executor,
+    platform_db,
     result_view,
     step_friction_analyzer,
     task_discovery,
@@ -325,6 +326,24 @@ def index():
     return _home()
 
 
+@app.route("/projects")
+def projects():
+    """사이트별 프로젝트(F1). 기존 진단·실행 기록을 origin으로 묶은 색인을 보여 준다. 원본 JSON은 읽기만 한다."""
+    return render_template("projects.html", projects=platform_db.list_projects(PROJECT_ROOT))
+
+
+@app.route("/projects/<project_id>")
+def project_detail(project_id):
+    project = platform_db.get_project(PROJECT_ROOT, project_id)
+    if not project:
+        abort(404)
+    # 과제 기록 필터(Phase 1)의 사이트 값은 실행 주소의 netloc 그대로다 — 같은 표기로 넘긴다
+    runs = project["recent_runs"]
+    site = result_view.site_label(runs[0]["start_url"]) if runs else project["host"]
+    return render_template("project.html", p=project, runs_site=site, status_text=diagnosis_view.STATUS_TEXT,
+                           kind_text=diagnosis.KIND_TEXT)
+
+
 @app.route("/about")
 def about():
     return render_template("about.html", max_tasks=diagnosis.MAX_TASKS, max_calls=diagnosis.max_calls())
@@ -362,7 +381,8 @@ def _diagnosis_view(diag, worker):
 def diagnosis_page(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id)
     v = _diagnosis_view(diag, worker)
-    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT}
+    origin = platform_db.origin_of(diag.get("url"))
+    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT, "project_id": platform_db.project_id_for(origin) if origin else None}
     if request.headers.get("X-Partial") == "body":
         return render_template("_diagnosis_body.html", **ctx)
     return render_template("diagnosis.html", **ctx)

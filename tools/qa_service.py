@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src import outcome_judge, diagnosis, diagnosis_view, result_view  # noqa: E402
+from src import outcome_judge, diagnosis, diagnosis_view, platform_db, result_view  # noqa: E402
 
 INTERNAL_TERMS = ["Primary target", "Goal candidates", "goal_completion", "llm_with_code_quote_check",
                   "composite_status", "navigation_effort_detail", "likely_met_on_start_page", "label_leakage_risk",
@@ -128,6 +128,33 @@ def check_diagnoses(page, base, issues, shots):
     return out
 
 
+def check_projects(page, base, issues, shots):
+    """F1: 프로젝트 화면의 진단별 숫자가 리포트 계산(diagnosis.build_report)과 같은지, 모든 진단이 어느 프로젝트에 들어갔는지."""
+    check_page(page, base + "/projects", issues, "projects", shot=shots / "projects.png")
+    store = diagnosis.DiagnosisStore(ROOT)
+    seen, checked = set(), []
+    for proj in platform_db.list_projects(ROOT):
+        label = f"project {proj['id']}"
+        check_page(page, f"{base}/projects/{proj['id']}", issues, label)
+        detail = platform_db.get_project(ROOT, proj["id"])
+        for d in detail["diagnoses"]:
+            seen.add(d["diagnosis_id"])
+            diag = store.load(d["diagnosis_id"])
+            if not diag:
+                continue
+            c = diagnosis.build_report(ROOT, diag)["counts"]
+            decided = c["reached"] + c["not_reached"] + c["blocked"] + c["no_navigation"]
+            if (d["judged"], d["reached"]) != (decided, c["reached"]):
+                issues.append(f"{label}: 진단 {d['diagnosis_id']} 판정·도달 수 {d['judged']}/{d['reached']} != 리포트 {decided}/{c['reached']}")
+        checked.append(proj["id"])
+    missing = {d["diagnosis_id"] for d in store.list(limit=10000)} - seen
+    if missing:
+        issues.append(f"프로젝트에 들어가지 않은 진단: {sorted(missing)}")
+    if page.goto(base + "/projects/no-such-000000").status != 404:
+        issues.append("없는 프로젝트 ID가 404가 아님")
+    return checked
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:5000")
@@ -179,11 +206,12 @@ def main():
             issues.append(f"없는 실행 ID가 {resp.status}")
         check_page(page, args.base + "/about", issues, "about", shot=shots / "about.png")
         diagnoses = check_diagnoses(page, args.base, issues, shots)
+        projects = check_projects(page, args.base, issues, shots)
         if page.goto(args.base + "/d/D20990101T000000_abcdef").status != 404:
             issues.append("없는 진단 ID가 404가 아님")
         browser.close()
 
-    pages = len(checked) + 3 + sum(1 + len(d["task_pages"]) for d in diagnoses)
+    pages = len(checked) + 3 + sum(1 + len(d["task_pages"]) for d in diagnoses) + 1 + len(projects)
     print(json.dumps({"pages_checked": pages, "runs": checked, "diagnoses": diagnoses, "issues": issues},
                      ensure_ascii=False, indent=1))
     return 1 if issues else 0

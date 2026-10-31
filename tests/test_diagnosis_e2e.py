@@ -21,7 +21,7 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
-from src import web_app
+from src import outcome_judge, web_app
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures_e2e"
 
@@ -54,7 +54,16 @@ class DiagnosisE2ETest(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp(prefix="diag_e2e_"))
         cls.shots = Path(os.environ.get("DETOUR_UI_SHOTS") or (cls.tmp / "shots"))
         cls.shots.mkdir(parents=True, exist_ok=True)
-        cls._patches = [patch.dict(os.environ, {"DETOUR_LLM_PROVIDER": "fake"}), patch("src.web_app.PROJECT_ROOT", cls.tmp)]
+        # 가짜 LLM은 첫 단계 저장 뒤 0.3초 안에 과제를 끝내, 2초 간격 폴링이 '경로가 쌓인 수행 중' 상태를 거의 못 봤다
+        # (2026-11-01 실측: 예전 통과는 운이었다). 판정 단계를 늦춰 그 상태를 결정적으로 관찰한다. 앱 코드는 그대로다.
+        real_judge = outcome_judge.judge_and_classify
+
+        def slow_judge(*a, **k):
+            time.sleep(2.5)
+            return real_judge(*a, **k)
+
+        cls._patches = [patch.dict(os.environ, {"DETOUR_LLM_PROVIDER": "fake"}), patch("src.web_app.PROJECT_ROOT", cls.tmp),
+                        patch("src.outcome_judge.judge_and_classify", slow_judge)]
         for p in cls._patches:
             p.start()
         cls.app_server = make_server("127.0.0.1", 0, web_app.app, threaded=True)
