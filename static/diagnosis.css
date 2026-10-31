@@ -147,8 +147,8 @@ a.result-row-link:hover { border-color: var(--ink); }
    도착: 이중 원 종점 · 도달 못 함: 붉은 차단 막대 · 제한으로 멈춤: 호박색 마름모 · 클릭 후 변화 없음: 빈 고리 */
 .route { list-style: none; margin: 10px 0 2px; padding: 0; display: flex; align-items: flex-start; overflow-x: auto; scrollbar-width: thin; }
 .route-stop { position: relative; flex: 1 1 0; min-width: 120px; max-width: 260px; padding: 26px 16px 0 0; }
-.route-stop::before { content: ""; position: absolute; left: 8px; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--amber);
-  transform-origin: left center; animation: route-draw 360ms ease-out both; animation-delay: calc(var(--i, 0) * 140ms); }
+/* 선 그리기 애니메이션은 뺐다: transform 애니메이션이 일부 렌더링 환경에서 끝까지 그려지지 않아 선이 토막으로 남았다(2026-10-31 실측) */
+.route-stop::before { content: ""; position: absolute; left: 8px; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--amber); }
 .route-stop.route-end::before { display: none; }
 .route-dot { position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--paper); border: 4px solid var(--ink); z-index: 1; }
 .route-name { display: block; font-size: 13px; color: var(--ink-2); line-height: 1.4; max-height: 2.8em; overflow: hidden; }
@@ -164,9 +164,9 @@ a.result-row-link:hover { border-color: var(--ink); }
 .route-end .route-name { color: var(--ink); font-weight: 600; }
 /* 수행 중: 지금 역 하나만 깜빡인다(화면에서 유일한 반복 움직임) */
 .route.is-live .route-end .route-dot { border-color: var(--teal); animation: pulse 1.4s ease-in-out infinite; }
-@keyframes route-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
 @media (prefers-reduced-motion: reduce) {
-  .route-stop::before, .route.is-live .route-end .route-dot { animation: none; }
+  .route.is-live .route-end .route-dot { animation: none; }
 }
 
 /* 과제 화면의 단계 카드도 같은 노선으로 잇는다 */
@@ -206,9 +206,8 @@ a.result-row-link:hover { border-color: var(--ink); }
 @media (max-width: 560px) {
   .route { flex-direction: column; overflow: visible; }
   .route-stop { max-width: none; min-width: 0; padding: 0 0 16px 32px; }
-  .route-stop::before { left: 7px; right: auto; top: 12px; bottom: 0; width: 4px; height: auto; transform-origin: top center; animation-name: route-draw-v; }
+  .route-stop::before { left: 7px; right: auto; top: 12px; bottom: 0; width: 4px; height: auto; }
   .route-not_reached .route-end .route-dot { width: 26px; height: 6px; top: 6px; left: -4px; }
   .diag-card { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
   .diag-issue { white-space: normal; }
 }
-@keyframes route-draw-v { from { transform: scaleY(0); } to { transform: scaleY(1); } }

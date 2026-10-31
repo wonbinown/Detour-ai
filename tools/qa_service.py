@@ -141,7 +141,7 @@ def main():
     issues, checked = [], []
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page()
+        page = browser.new_page(reduced_motion="reduce")
         check_page(page, args.base + "/", issues, "index", shot=shots / "index.png")
         check_page(page, args.base + "/runs", issues, "runs", shot=shots / "runs.png")
         for row in runs:

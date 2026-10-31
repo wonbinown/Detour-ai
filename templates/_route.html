@@ -4,7 +4,7 @@
 {% if stops %}
 <ol class="route route-{{ kind }}{% if kind == 'live' %} is-live{% endif %}" aria-label="{{ label }}">
   {% for s in stops %}
-  <li class="route-stop hop-{{ s.effect or 'none' }}{% if loop.last %} route-end{% endif %}" style="--i: {{ loop.index0 }}">
+  <li class="route-stop hop-{{ s.effect or 'none' }}{% if loop.last %} route-end{% endif %}">
     <span class="route-dot" aria-hidden="true"></span>
     <span class="route-name">{{ s.title }}</span>
     {% if s.hop %}<span class="route-hop">{{ s.hop }}</span>{% endif %}

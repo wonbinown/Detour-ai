@@ -35,7 +35,8 @@ def main() -> int:
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        # 움직임 줄이기로 찍어 애니메이션 중간 상태가 기록에 남지 않게 한다
+        page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
         page.on("pageerror", lambda e: summary["errors"].append(str(e)))
         page.goto(args.base + "/")
         page.fill("#url", args.url)
