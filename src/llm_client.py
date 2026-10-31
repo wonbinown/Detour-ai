@@ -141,6 +141,8 @@ DEFAULT_MAX_CALLS_PER_PROCESS = 300
 _call_lock = threading.Lock()
 _call_count = 0
 _scope = threading.local()
+DEFAULT_MAX_CALLS_PER_HOUR = 600   # 진단 호출까지 포함한 프로세스 안전망(DETOUR_MAX_LLM_CALLS_PER_HOUR)
+_recent_calls: list = []           # 최근 1시간 호출 시각(monotonic)
 
 
 class LLMBudgetError(LLMClientError):
@@ -176,21 +178,46 @@ def _purpose_of(schema: dict) -> str:
     return ",".join(keys)[:80] or "unknown"
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name) or default)
+    except ValueError:
+        return default
+
+
+def _reserve_hourly() -> None:
+    """모든 실제 호출(진단 범위 안팎)을 최근 1시간 창으로 센다. 진단마다 상한을 새로 주는 구조라
+    프로세스 전체의 폭주를 막는 장치가 따로 있어야 한다(R1 재검증)."""
+    limit = _env_int("DETOUR_MAX_LLM_CALLS_PER_HOUR", DEFAULT_MAX_CALLS_PER_HOUR)
+    now = time.monotonic()
+    with _call_lock:
+        while _recent_calls and now - _recent_calls[0] > 3600:
+            _recent_calls.pop(0)
+        if len(_recent_calls) >= limit:
+            raise LLMBudgetError(f"최근 1시간의 LLM 호출이 안전 상한({limit}회)에 도달했습니다. 잠시 뒤 다시 시도해 주세요.")
+        _recent_calls.append(now)
+
+
 def _reserve_call() -> int:
     global _call_count
     state = getattr(_scope, "state", None)
+    if state is not None and state["used"] >= state["limit"]:
+        raise LLMBudgetError(f"이 진단의 LLM 호출 상한({state['limit']}회)에 도달해 더 수행하지 않았습니다.")
+    if state is None:
+        limit = _env_int("DETOUR_MAX_LLM_CALLS", DEFAULT_MAX_CALLS_PER_PROCESS)
+        with _call_lock:
+            if _call_count >= limit:
+                raise LLMBudgetError(
+                    f"이 프로세스의 LLM 호출 상한({limit}회)에 도달했습니다. 과금 폭주 방지 장치입니다. "
+                    "필요하면 DETOUR_MAX_LLM_CALLS를 늘리세요."
+                )
+    _reserve_hourly()
     if state is not None:
         if state["used"] >= state["limit"]:
             raise LLMBudgetError(f"이 진단의 LLM 호출 상한({state['limit']}회)에 도달해 더 수행하지 않았습니다.")
         state["used"] += 1
         return state["used"]
-    limit = int(os.environ.get("DETOUR_MAX_LLM_CALLS") or DEFAULT_MAX_CALLS_PER_PROCESS)
-    with _call_lock:
-        if _call_count >= limit:
-            raise LLMClientError(
-                f"이 프로세스의 LLM 호출 상한({limit}회)에 도달했습니다. 과금 폭주 방지 장치입니다. "
-                "필요하면 DETOUR_MAX_LLM_CALLS를 늘리세요."
-            )
+    with _call_lock:  # 프로세스 상한은 위에서 시간당 예약보다 먼저 확인했다
         _call_count += 1
         return _call_count
 

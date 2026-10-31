@@ -205,6 +205,34 @@ class PathExecutorTestCase(unittest.TestCase):
         self.assertIsNone(result["steps"][1]["element_id"])
         self.assertIn("download_target.html", result["steps"][1]["url"])
 
+    def test_browser_error_after_click_keeps_the_record(self):
+        """실사용(aws.amazon.com, 2026-10-31): 클릭 뒤 관찰이 페이지 이동과 겹쳐 PlaywrightError로 실패하자
+        실행 기록(path_result) 없이 중단됐다. 이제는 '오류'로 끝내되 지난 단계와 도착 화면을 남긴다."""
+        from playwright.sync_api import Error as PlaywrightError
+
+        task_info = {"task_method": "constrained", "task_id": "T-001", "task": "다운로드 페이지로 이동한다",
+                     "start_url": f"{self.base_url}/start.html", "source_observation_run_id": "RUN-X"}
+        real_observe = path_executor.observe_step
+        calls = {"n": 0}
+
+        def flaky(page):
+            calls["n"] += 1
+            if calls["n"] >= 2:  # 첫 관찰은 정상, 클릭 뒤 관찰(재시도 포함)은 계속 실패
+                raise PlaywrightError("Execution context was destroyed, most likely because of a navigation")
+            return real_observe(page)
+
+        with patch.object(path_executor, "observe_step", flaky):
+            result = path_executor.execute_path(self.tmp_dir, "PATHRUN-X", task_info,
+                                                llm_call=fake_llm_click_then_finish_success("E-0001"), headless=True)
+        self.assertEqual(result["status"], "error")
+        self.assertIn("브라우저 오류로 중단했습니다(Error)", result["stop_reason"])
+        self.assertTrue((self.tmp_dir / "data" / "path_runs" / "PATHRUN-X" / "path_result.json").exists())
+        self.assertTrue(result["final_state"]["captured"])
+        # 실제로 실행된 클릭은 기록에 남는다(독립 검토 N3): 주소가 바뀌었으므로 '페이지 이동'
+        self.assertEqual(result["steps"][0]["action"], "click")
+        self.assertEqual(result["steps"][0]["outcome"]["action_effect"], "navigation")
+        self.assertEqual(result["steps"][0]["outcome"]["observation_failed"], "Error")
+
     # ---- 5. finish_success 정상 종료(첫 Step에서 바로) ----
 
     def test_finish_success_on_first_step(self):

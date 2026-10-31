@@ -151,6 +151,8 @@ class DiagnosisFlowTest(unittest.TestCase):
                                          "new_goals": ["회사 연락처를 찾는다"]})
         ran = [r[0] for r in engine.ran]
         self.assertEqual(ran, ["T-001", "T-002", "U-001"])
+        # 판정에 쓴 성공 기준: 고치지 않은 T-001은 원래 기준, 고친 T-002와 추가한 U-001은 다시 만든 기준
+        self.assertEqual([r[2] for r in engine.ran], ["x", "환불 받는 방법을 찾는다", "회사 연락처를 찾는다"])
         self.assertEqual(engine.validated_user, ["환불 받는 방법을 찾는다", "회사 연락처를 찾는다"])
         by = {t["task_id"]: t for t in diag["tasks"]}
         self.assertEqual(by["T-004"]["status"], "off")

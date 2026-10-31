@@ -1,6 +1,32 @@
 {
- "pages_checked": 31,
+ "pages_checked": 38,
  "runs": [
+  {
+   "path_run_id": "20261031T070643674800Z_227eaf5d",
+   "site": "www.dongyang.ac.kr",
+   "model": "gpt-6-luna",
+   "mock": false,
+   "verdict": "INDETERMINATE",
+   "navigation_required": true,
+   "findings": [
+    "측정: 눌러도 변화가 관측되지 않은 요소가 있었습니다",
+    "추정: 메뉴 이름 ‘검색’만으로는 목적을 알기 어려울 수 있습니다",
+    "추정: 메뉴 이름 이름 없는 요소만으로는 목적을 알기 어려울 수 있습니다",
+    "추정: 메뉴 이름 ‘모바일메뉴열기’만으로는 목적을 알기 어려울 수 있습니다",
+    "추정: 메뉴 이름 ‘학사안내’만으로는 목적을 알기 어려울 수 있습니다"
+   ]
+  },
+  {
+   "path_run_id": "20261031T064503435653Z_ac179dc8",
+   "site": "www.dongyang.ac.kr",
+   "model": "gpt-6-luna",
+   "mock": false,
+   "verdict": "SUCCESS",
+   "navigation_required": true,
+   "findings": [
+    "측정: 이번 실행에서는 눈에 띄는 걸림돌이 없었습니다"
+   ]
+  },
   {
    "path_run_id": "20261029T134730921477Z_4a1e4c33",
    "site": "www.python.org",
@@ -293,6 +319,28 @@
   }
  ],
  "diagnoses": [
+  {
+   "diagnosis_id": "D20261031T065951_8c0060",
+   "site": "www.dongyang.ac.kr",
+   "status": "completed",
+   "task_pages": [
+    "U-001"
+   ]
+  },
+  {
+   "diagnosis_id": "D20261031T065705_ddfd60",
+   "site": "aws.amazon.com",
+   "status": "completed",
+   "task_pages": []
+  },
+  {
+   "diagnosis_id": "D20261031T064438_0783cb",
+   "site": "www.dongyang.ac.kr",
+   "status": "completed",
+   "task_pages": [
+    "T-001"
+   ]
+  },
   {
    "diagnosis_id": "D20261029T134630_23ba20",
    "site": "www.python.org",

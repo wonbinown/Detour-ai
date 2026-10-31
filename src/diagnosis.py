@@ -18,6 +18,7 @@ Executor는 읽지 않는다(정보 분리, CLAUDE.md 원칙 2).
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import re
@@ -166,24 +167,28 @@ class DiagnosisStore:
         return count
 
     # --- 사용자가 고친·추가한 과제의 성공 기준(Judge 전용) ---
+    def _read_specs(self, diagnosis_id: str) -> list:
+        try:
+            data = json.loads((self.dir(diagnosis_id) / "task_specs.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # 없음·JSON 오류·UTF-8 잘림(UnicodeDecodeError도 ValueError)
+            return []  # 기준이 없는 것으로 보고 다시 만든다
+        specs = data.get("task_specs") if isinstance(data, dict) else None
+        return [s for s in specs if isinstance(s, dict) and s.get("task_id")] if isinstance(specs, list) else []
+
     def save_specs(self, diagnosis_id: str, specs: dict) -> None:
-        """task_id 기준으로 기존 기록과 합친다(이미 판정에 쓴 기준을 지우지 않는다)."""
-        path = self.dir(diagnosis_id) / "task_specs.json"
-        merged = {}
-        if path.exists():
-            for s in json.loads(path.read_text(encoding="utf-8")).get("task_specs", []):
-                merged[s["task_id"]] = s
+        """task_id 기준으로 기존 기록과 합친다(이미 판정에 쓴 기준을 지우지 않는다). 임시 파일 교체로 원자적으로 쓴다."""
+        merged = {s["task_id"]: s for s in self._read_specs(diagnosis_id)}
         for s in specs.get("task_specs", []):
             merged[s["task_id"]] = s
-        path.write_text(json.dumps({**specs, "task_specs": list(merged.values())}, ensure_ascii=False, indent=2),
-                        encoding="utf-8")
+        path = self.dir(diagnosis_id) / "task_specs.json"
+        tmp = path.with_suffix(".tmp")
+        with self._lock:
+            tmp.write_text(json.dumps({**specs, "task_specs": list(merged.values())}, ensure_ascii=False, indent=2),
+                           encoding="utf-8")
+            os.replace(tmp, path)
 
     def load_spec(self, diagnosis_id: str, task_id: str) -> dict | None:
-        path = self.dir(diagnosis_id) / "task_specs.json"
-        if not path.exists():
-            return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return next((s for s in data.get("task_specs", []) if s.get("task_id") == task_id), None)
+        return next((s for s in self._read_specs(diagnosis_id) if s.get("task_id") == task_id), None)
 
 
 # ---------------------------------------------------------------------------
@@ -376,6 +381,8 @@ class Worker:
             return
         diag["status"] = "running"
         diag["started_at"] = diag.get("started_at") or _now()
+        diag["run_started_at"] = _now()
+        diag.pop("finished_at", None)
         diag.pop("interrupt_reason", None)
         diag.pop("error", None)
         self.store.save(diag)
@@ -383,6 +390,8 @@ class Worker:
             self._run_tasks(diag)
         diag["status"] = "completed"
         diag["finished_at"] = _now()
+        diag["active_seconds"] = _active_seconds(diag)
+        diag.pop("run_started_at", None)
         self.store.save(diag)
 
     def _run_tasks(self, diag: dict) -> None:
@@ -397,9 +406,14 @@ class Worker:
             try:
                 specs = self.engine.validate_user_tasks(diag, user_tasks)
             except Exception as e:  # noqa: BLE001
+                from .llm_client import LLMBudgetError
+
                 specs = {"task_specs": []}
                 for t in user_tasks:
-                    t["status"], t["error"] = "error", "과제 검증 실패: " + friendly_error(e)
+                    if isinstance(e, LLMBudgetError):
+                        t["status"], t["error"] = "skipped_budget", friendly_error(e)
+                    else:
+                        t["status"], t["error"] = "error", "과제 검증 실패: " + friendly_error(e)
             diag["llm_calls"] += self.engine.calls_made() - start
             self.store.save_specs(diagnosis_id, specs)
             for s in specs.get("task_specs", []):
@@ -412,11 +426,14 @@ class Worker:
             self.store.save(diag)
 
         # 2) 과제 수행
+        diag.pop("budget_exhausted", None)
         for task in diag["tasks"]:
             if task["status"] != "queued":
                 continue
-            if diag["llm_calls"] + PER_TASK_CALL_RESERVE > diag["max_calls"]:
+            if diag["llm_calls"] + PER_TASK_CALL_RESERVE > diag["max_calls"] or diag.get("budget_exhausted"):
                 task["status"] = "skipped_budget"
+                if diag.get("budget_exhausted"):
+                    task["error"] = diag["budget_exhausted"]
                 self.store.save(diag)
                 continue
             spec = (user_specs.get(task["task_id"]) or self.store.load_spec(diagnosis_id, task["task_id"])
@@ -433,6 +450,10 @@ class Worker:
         path_run_id = path_executor.make_path_run_id()
         task.update(status="running", path_run_id=path_run_id, started_at=_now(), phase="execute", live=None, trail=[])
         self.store.save(diag)
+        base_calls, start = diag["llm_calls"], self.engine.calls_made()
+
+        def sync_calls():
+            diag["llm_calls"] = base_calls + self.engine.calls_made() - start
 
         def on_step(step):
             task["live"] = {
@@ -445,13 +466,14 @@ class Worker:
             trail.append({"title": step.get("title"), "action": step.get("action"),
                           "label": _live_label(step), "effect": step.get("action_effect")})
             del trail[:-10]
+            sync_calls()
             self.store.save(diag)
 
         def set_phase(phase):
             task["phase"] = phase
+            sync_calls()
             self.store.save(diag)
 
-        start = self.engine.calls_made()
         try:
             outcome = self.engine.run_task(diag, task, spec, path_run_id, on_step, set_phase)
             task.update(status="done", **outcome)
@@ -459,14 +481,26 @@ class Worker:
             from .llm_client import LLMBudgetError
 
             if isinstance(e, LLMBudgetError) or isinstance(e.__cause__, LLMBudgetError):
-                task.update(status="skipped_budget", error="진단 호출 상한에 도달해 이 과제를 끝내지 못했습니다.")
+                budget_error = e if isinstance(e, LLMBudgetError) else e.__cause__
+                task.update(status="skipped_budget", error=friendly_error(budget_error))
+                diag["budget_exhausted"] = friendly_error(budget_error)
             else:
-                task.update(status="error", error=friendly_error(e))
+                task.update(status="error", error=friendly_error(e), error_detail=f"{type(e).__name__}: {str(e)[:300]}")
+                logging.getLogger("detour.diagnosis").exception("과제 수행 실패: %s %s", diag["diagnosis_id"], task["task_id"])
         finally:
-            diag["llm_calls"] += self.engine.calls_made() - start
+            sync_calls()
             task["finished_at"] = _now()
             task.pop("phase", None)
             self.store.save(diag)
+
+
+def _active_seconds(diag: dict, until: str | None = None) -> int:
+    """지금까지 실제로 수행한 시간(초). 수행 구간마다 더한다. until을 주면 그 시각까지만(재시작 복구용)."""
+    total = int(diag.get("active_seconds") or 0)
+    if diag.get("run_started_at"):
+        end = datetime.fromisoformat(until) if until else datetime.now(timezone.utc)
+        total += max(0, int((end - datetime.fromisoformat(diag["run_started_at"])).total_seconds()))
+    return total
 
 
 INTERRUPT_TEXT = {
@@ -484,6 +518,10 @@ def _mark_interrupted(d: dict, reason: str) -> None:
     else:
         d["status"] = "interrupted"
         d["interrupt_reason"] = reason
+        if d.get("run_started_at"):
+            # 서버가 꺼져 있던 시간을 수행 시간에 넣지 않도록 마지막 저장 시각까지만 센다
+            d["active_seconds"] = _active_seconds(d, until=d.get("updated_at") if reason == "restart" else None)
+            d.pop("run_started_at", None)
     for t in d["tasks"]:
         if t["status"] in ("queued", "running"):
             t["status"] = "interrupted"
@@ -505,7 +543,9 @@ def _live_label(step: dict) -> str:
 def friendly_error(e: Exception) -> str:
     """사용자에게 보여 줄 한 문장. LLM 오류는 이미 원인이 보이는 한국어 문장이다(llm_client)."""
     name = type(e).__name__
-    if name == "LLMClientError" or name == "LLMDeadlineError":
+    from .llm_client import LLMClientError
+
+    if isinstance(e, LLMClientError):
         return str(e).split("\n")[0][:200]
     if name in ("ObserverError", "PathExecutorError"):
         return "사이트에 접속하거나 화면을 읽지 못했습니다. 사이트가 자동 접속을 막았거나 일시적으로 응답하지 않을 수 있습니다."
@@ -578,8 +618,9 @@ def resume(diag: dict) -> None:
         raise ReviewError("다시 수행할 과제가 없습니다.")
     for t in left:
         t["status"] = "queued"
-        for key in ("live", "phase", "error", "trail"):
+        for key in ("live", "phase", "error", "trail", "started_at", "finished_at", "error_detail"):
             t.pop(key, None)
+    diag.pop("finished_at", None)
     diag["max_calls"] = diag["llm_calls"] + max_calls()
     diag["retries"] = int(diag.get("retries") or 0) + 1
     diag["status"] = "queued"
@@ -622,7 +663,7 @@ def save_review(project_root: Path, path_run_id: str, choice: str, reason: str, 
 # ---------------------------------------------------------------------------
 
 TASK_STATUS_TEXT = {"pending": "대기", "off": "끔", "queued": "대기", "running": "수행 중", "done": "완료",
-                    "error": "오류", "rejected": "검증 거절", "skipped_budget": "비용 상한으로 건너뜀",
+                    "error": "오류", "rejected": "검증에서 제외", "skipped_budget": "비용 상한으로 건너뜀",
                     "interrupted": "중단됨"}
 BASIS_ORDER = {"measured": 0, "estimated": 1, "method": 2}
 NOT_A_PROBLEM = ("이번 실행에서는 눈에 띄는 걸림돌이 없었습니다", "추가로 측정된 걸림돌은 없습니다")
@@ -640,10 +681,11 @@ def task_outcome(project_root: Path, task: dict) -> dict:
     else:
         kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(v["code"], "undetermined")
     return {"kind": kind, "verdict": v, "findings": view["findings"], "behavior": view["behavior"],
-            "journey": view["journey"], "review": load_review(project_root, task.get("path_run_id"))}
+            "journey": view["journey"], "arrival": view["arrival"],
+            "review": load_review(project_root, task.get("path_run_id"))}
 
 
-KIND_TEXT = {"reached": "도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단",
+KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단",
              "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음",
              "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "검증에서 제외"}
 JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")
@@ -719,6 +761,16 @@ def home_summary(project_root: Path, diag: dict) -> dict:
         report = build_report(project_root, diag)
         return {"headline": report["headline"], "top_issue": report["top_issues"][0]["title"] if report["top_issues"] else None}
     return {"headline": None, "top_issue": None}
+
+
+def find_by_path_run(store: "DiagnosisStore", path_run_id: str) -> dict | None:
+    """과제 실행 기록이 속한 진단(과제 기록 화면에서 진단 리포트로 돌아가는 길)."""
+    for diag in store.list(limit=200):
+        for t in diag["tasks"]:
+            if t.get("path_run_id") == path_run_id:
+                return {"diagnosis_id": diag["diagnosis_id"], "site": diag["site"], "task_id": t["task_id"],
+                        "task_done": t["status"] == "done"}
+    return None
 
 
 def review_agreement(project_root: Path) -> dict:

@@ -30,3 +30,21 @@
 - IBM Plex Sans KR 서브셋 미적용(시스템 서체 대체).
 - React `frontend_preview`는 이번 화면 구조를 반영하지 않음(Jinja가 운영 경로).
 - 판정 정확도(사람 판정 대비)는 사람 검수 데이터가 없어 미측정.
+
+## 2026-10-31 R1 사이트 진단 (`docs/product/specs/R1-site-diagnosis.md`)
+| ID | 요구사항 | 구현 | 검증 | 상태 |
+|---|---|---|---|---|
+| R1-AC1~5 | 진단 시작 즉시 응답, 진행 화면(새로고침 유지·실제 단계 화면), 리포트(성공 수 규칙·먼저 볼 문제) | `src/diagnosis.py`, `src/diagnosis_view.py`, `templates/_diagnosis_body.html`, `static/diagnosis.js` | `test_diagnosis_flow`, `test_diagnosis_e2e`(느린 fixture로 수행 중 상태를 매번 확인), 실제 진단 2건 | 승인 |
+| R1-AC6~8 | 과제 끄기·고치기·추가(다시 검증), 과제 하나 실패해도 계속, 서버 재시작 뒤 중단·이어서 수행 | 같은 파일, `task_validator`(직접 쓴 과제) | `test_diagnosis_flow`, `test_r1_review_regressions`(실제 Validator 경로 포함) | 승인 |
+| R1-AC9 | 판정 검수 맞음/틀림/보류, 원본 판정 불변 | `data/human_reviews/`, `diagnosis_task.html` | `ReportTest::test_human_review…`, e2e | 승인 |
+| R1-AC10 | 진단 1회 호출 상한 | D-024 세 겹 상한 | `BudgetScopeTest`, `SecondRoundTest` | 승인 |
+| R1-AC11 | 시작 화면에서 이미 끝날 과제 예측·기본 끔 | Validator `already_met_on_start_page` | `ValidatorRealPathTest`, 실제 진단(python.org·동양미래대 각 1건 꺼짐) | 승인 |
+| R1-AC12 | 넘침·JS 오류·내부 용어 없음 | CSS, qa_service | e2e 375px, qa_service 38페이지 문제 0 | 승인 |
+| D-023 | AI 기본값 같지 않은 디자인(frontend-design 스킬) | `static/style.css`, `static/diagnosis.css`, `_route.html` | 스크린샷 자체 비평 2회, qa_service 표현 검사 | 승인 |
+| D-025 | 실사용 결함(기록 유실, 인용 강등 오판) | `path_executor`, `outcome_judge` | `test_path_executor::test_browser_error_after_click…`(실제 Chromium), `QuoteCheckTest`, 실제 기록으로 확인 | 승인 |
+
+### R1 독립 검토 기록
+- 1차(5개 관점 + 반박): 확인 36건(중간 7) → 수정, `test_r1_review_regressions`.
+- 2차(수정 확인): 29건 해결, 7건 일부, 수정·리디자인이 만든 새 결함 약 15건(중간 2: 프로세스 안전망 상실, 노선 종점 오류) → 모두 수정, `SecondRoundTest`.
+- 3차(단일 검증자, 2차 항목): 9개 묶음 중 6 해결·3 일부, 새 결함 10건(중간 3: 재시작 복구가 꺼져 있던 시간을 수행 시간에 더함, 완료 안 된 과제로의 링크 404, 클릭 뒤 관찰 실패 시 단계 누락) → 모두 수정, `ThirdRoundTest`.
+- 최종: 전체 테스트 318 passed / 1 skipped(live), 실제 서버 QA 38페이지 문제 0건.

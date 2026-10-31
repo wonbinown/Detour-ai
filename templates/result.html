@@ -2,7 +2,13 @@
 {% block title %}{{ r.verdict.title }} — {{ r.site }}{% endblock %}
 {% block content %}
 {% set v = r.verdict %}
-{% block result_top %}{% endblock %}
+{% block result_top %}{% if parent %}
+<nav class="crumbs" aria-label="위치">
+  <a href="{{ url_for('diagnosis_page', diagnosis_id=parent.diagnosis_id) }}">{{ parent.site }} 진단 리포트</a>
+  {% if parent.task_done %}<span aria-hidden="true">›</span>
+  <a href="{{ url_for('diagnosis_task', diagnosis_id=parent.diagnosis_id, task_id=parent.task_id) }}">진단 안에서 보기(판정 검수)</a>{% endif %}
+</nav>
+{% endif %}{% endblock %}
 <header class="result-head">
   <p class="small">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행, 가짜 결과</span>{% endif %}</p>
   <h1 class="page-title goal">{{ r.goal }}</h1>

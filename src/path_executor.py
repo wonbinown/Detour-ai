@@ -43,7 +43,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 from . import browser_safety
-from .llm_client import DEFAULT_MODEL, LLMClientError, LLMDeadlineError, call_llm_structured_json
+from .llm_client import DEFAULT_MODEL, LLMBudgetError, LLMClientError, LLMDeadlineError, call_llm_structured_json
 from .path_executor_prompts import SYSTEM_PROMPT, build_step_user_prompt
 
 # ---------------------------------------------------------------------------
@@ -306,6 +306,20 @@ def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_M
     locator.first.click(timeout=timeout_ms)
 
 
+def _observe_after_click(page) -> tuple:
+    """클릭 뒤 관찰. 페이지가 아직 바뀌는 중이면 실행 문맥이 사라져 실패할 수 있으므로,
+    로딩이 끝나기를 기다린 뒤 한 번 더 시도한다. 두 번째도 실패하면 예외를 그대로 낸다."""
+    try:
+        return observe_step(page), page.title()
+    except PlaywrightError:
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+        except PlaywrightError:
+            pass
+        page.wait_for_timeout(RENDER_SETTLE_MS)
+        return observe_step(page), page.title()
+
+
 def _settle_after_navigation(page) -> None:
     try:
         page.wait_for_load_state("load", timeout=NAVIGATION_TIMEOUT_MS)
@@ -478,7 +492,7 @@ def _decide_step(
     for attempt in range(MAX_DECISION_RETRIES + 1):
         try:
             raw = llm_call(system_prompt, user_prompt, schema)
-        except LLMDeadlineError as e:  # 버려진 호출이 아직 돌고 있으므로 겹치는 재시도를 하지 않는다
+        except (LLMDeadlineError, LLMBudgetError) as e:  # 겹치는 재시도·성공할 수 없는 재시도를 하지 않는다
             return None, [f"LLM 호출 실패: {e}"]
         except Exception as e:  # noqa: BLE001 - LLM 호출 자체 실패(예: 일시적 API 오류)
             last_errors = [f"LLM 호출 실패: {e}"]
@@ -628,208 +642,222 @@ def execute_path(
 
             page.wait_for_timeout(RENDER_SETTLE_MS)
 
-            for step_no in range(1, max_steps + 1):
-                step_start = time.perf_counter()
+            try:
+                for step_no in range(1, max_steps + 1):
+                    step_start = time.perf_counter()
 
-                if step_start - run_start > max_run_seconds:
-                    status, success = "time_budget_exceeded", False
-                    stop_reason = f"실행 시간 예산({max_run_seconds:.0f}초)을 넘어 step {step_no} 전에 중단했습니다."
-                    break
+                    if step_start - run_start > max_run_seconds:
+                        status, success = "time_budget_exceeded", False
+                        stop_reason = f"실행 시간 예산({max_run_seconds:.0f}초)을 넘어 step {step_no} 전에 중단했습니다."
+                        break
 
-                url_decision = browser_safety.check_final_url(page, policy)
-                if not url_decision.allowed:
-                    status, success = "blocked_by_policy", False
-                    stop_reason = (
-                        f"step {step_no}: 현재 주소가 네트워크 정책상 허용되지 않아 중단했습니다"
-                        f"({url_decision.reason}): {browser_safety.redact_url(page.url)}"
-                    )
-                    break
+                    url_decision = browser_safety.check_final_url(page, policy)
+                    if not url_decision.allowed:
+                        status, success = "blocked_by_policy", False
+                        stop_reason = (
+                            f"step {step_no}: 현재 주소가 네트워크 정책상 허용되지 않아 중단했습니다"
+                            f"({url_decision.reason}): {browser_safety.redact_url(page.url)}"
+                        )
+                        break
 
-                t0 = time.perf_counter()
-                observation = observe_step(page)
-                observe_ms = (time.perf_counter() - t0) * 1000
-                elements = observation["elements"]
-                headings = observation["headings"]
-                url = browser_safety.redact_url(page.url)
-                title = page.title()
-                valid_ids = {e["element_id"] for e in elements}
+                    t0 = time.perf_counter()
+                    observation = observe_step(page)
+                    observe_ms = (time.perf_counter() - t0) * 1000
+                    elements = observation["elements"]
+                    headings = observation["headings"]
+                    url = browser_safety.redact_url(page.url)
+                    title = page.title()
+                    valid_ids = {e["element_id"] for e in elements}
 
-                t0 = time.perf_counter()
-                screenshot_bytes = page.screenshot(full_page=False)
-                screenshot_ms = (time.perf_counter() - t0) * 1000
-                screenshot_path = run_dir / f"step_{step_no:03d}.png"
-                screenshot_path.write_bytes(screenshot_bytes)
+                    t0 = time.perf_counter()
+                    screenshot_bytes = page.screenshot(full_page=False)
+                    screenshot_ms = (time.perf_counter() - t0) * 1000
+                    screenshot_path = run_dir / f"step_{step_no:03d}.png"
+                    screenshot_path.write_bytes(screenshot_bytes)
 
-                _write_json_atomic(
-                    steps_dir / f"step_{step_no:03d}.json",
-                    {
-                        "step_no": step_no,
-                        "url": url,
-                        "title": title,
-                        "elements": elements,
-                        "headings": headings,
-                    },
-                )
-
-                user_prompt = build_step_user_prompt(
-                    task_info["task"], url, title, elements, headings, prior_steps_for_prompt
-                )
-
-                t0 = time.perf_counter()
-                decision, errors = _decide_step(
-                    llm_call, SYSTEM_PROMPT, user_prompt, STEP_DECISION_SCHEMA, valid_ids
-                )
-                llm_ms = (time.perf_counter() - t0) * 1000
-
-                if decision is None:
-                    stop_reason = (
-                        f"step {step_no}(url={url})에서 유효한 결정을 받지 못했습니다: "
-                        + "; ".join(errors)
-                    )
-                    total_ms = (time.perf_counter() - step_start) * 1000
-                    steps_record.append(
+                    _write_json_atomic(
+                        steps_dir / f"step_{step_no:03d}.json",
                         {
                             "step_no": step_no,
                             "url": url,
                             "title": title,
-                            "action": None,
-                            "element_id": None,
-                            "element_text": None,
-                            "reason": stop_reason,
-                            "screenshot_path": _relative(project_root, screenshot_path),
-                            "repeated_action_detected": False,
-                            "outcome": None,
-                            "timing": _round_timing(
-                                observe_ms, llm_ms, None, None, screenshot_ms, None, total_ms
-                            ),
-                        }
+                            "elements": elements,
+                            "headings": headings,
+                        },
                     )
-                    status, success = "error", False
-                    break
 
-                action = decision["action"]
-                element_id = decision.get("element_id")
-                reason = decision["reason"]
-
-                element_text = None
-                if action == "click":
-                    matched = next(e for e in elements if e["element_id"] == element_id)
-                    element_text = matched["text"] or matched.get("aria_label")
-
-                signature = (url, action, element_id)
-                repeated = signature == prev_signature
-                prev_signature = signature
-
-                click_ms = None
-                settle_ms = None
-                outcome_check_ms = None
-                outcome = None
-                click_error = None
-
-                gate = browser_safety.check_action(
-                    action, next((e for e in elements if e["element_id"] == element_id), None)
-                ) if action == "click" else None
-                if gate is not None and not gate.allowed:
-                    gateway_blocks.append({"step_no": step_no, "element_id": element_id, "reason": gate.reason})
-                    outcome = _build_action_outcome(
-                        url, url, title, title, "", "", popup_occurred=False, click_error=False,
-                        blocked_by_policy=True,
+                    user_prompt = build_step_user_prompt(
+                        task_info["task"], url, title, elements, headings, prior_steps_for_prompt
                     )
-                    outcome["policy_reason"] = gate.reason
-
-                if action == "click" and not repeated and (gate is None or gate.allowed):
-                    popup_before = popup_state["count"]
-                    before_url, before_title = url, title
-                    before_fp = _dom_fingerprint(elements)
 
                     t0 = time.perf_counter()
-                    try:
-                        click_by_element_id(page, element_id)
-                    except (PlaywrightTimeoutError, PlaywrightError) as e:
-                        click_error = e
-                    click_ms = (time.perf_counter() - t0) * 1000
-
-                    if click_error is None:
-                        t0 = time.perf_counter()
-                        _settle_after_navigation(page)
-                        settle_ms = (time.perf_counter() - t0) * 1000
-
-                        t0 = time.perf_counter()
-                        after_observation = observe_step(page)
-                        after_url = browser_safety.redact_url(page.url)
-                        after_title = page.title()
-                        after_fp = _dom_fingerprint(after_observation["elements"])
-                        outcome_check_ms = (time.perf_counter() - t0) * 1000
-
-                        popup_occurred = popup_state["count"] > popup_before
-                        outcome = _build_action_outcome(
-                            before_url,
-                            after_url,
-                            before_title,
-                            after_title,
-                            before_fp,
-                            after_fp,
-                            popup_occurred,
-                            click_error=False,
-                        )
-                    else:
-                        outcome = _build_action_outcome(
-                            before_url,
-                            before_url,
-                            before_title,
-                            before_title,
-                            before_fp,
-                            before_fp,
-                            popup_occurred=False,
-                            click_error=True,
-                        )
-
-                total_ms = (time.perf_counter() - step_start) * 1000
-
-                step_entry = {
-                    "step_no": step_no,
-                    "url": url,
-                    "title": title,
-                    "action": action,
-                    "element_id": element_id,
-                    "element_text": element_text,
-                    "reason": reason,
-                    "screenshot_path": _relative(project_root, screenshot_path),
-                    "repeated_action_detected": repeated,
-                    "outcome": outcome,
-                    "timing": _round_timing(
-                        observe_ms, llm_ms, click_ms, settle_ms, screenshot_ms,
-                        outcome_check_ms, total_ms,
-                    ),
-                }
-                steps_record.append(step_entry)
-                prior_steps_for_prompt.append(step_entry)
-                _notify_step(on_step, step_entry)
-
-                if action == "finish_success":
-                    status, success, stop_reason = "success", True, reason
-                    break
-                if action == "finish_failure":
-                    status, success, stop_reason = "finished_failure", False, reason
-                    break
-
-                if repeated:
-                    status, success = "repeated_action_detected", False
-                    stop_reason = (
-                        f"step {step_no}에서 직전 Step과 동일한 행동이 반복돼 중단했습니다: "
-                        f"url={signature[0]!r} action={signature[1]!r} element_id={signature[2]!r}"
+                    decision, errors = _decide_step(
+                        llm_call, SYSTEM_PROMPT, user_prompt, STEP_DECISION_SCHEMA, valid_ids
                     )
-                    break
+                    llm_ms = (time.perf_counter() - t0) * 1000
 
-                if click_error is not None:
-                    status, success = "error", False
-                    stop_reason = (
-                        f"step {step_no}에서 element_id={element_id!r} 클릭에 실패했습니다: {click_error}"
-                    )
-                    break
-            else:
-                status, success = "max_steps_exceeded", False
-                stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다."
+                    if decision is None:
+                        stop_reason = (
+                            f"step {step_no}(url={url})에서 유효한 결정을 받지 못했습니다: "
+                            + "; ".join(errors)
+                        )
+                        total_ms = (time.perf_counter() - step_start) * 1000
+                        steps_record.append(
+                            {
+                                "step_no": step_no,
+                                "url": url,
+                                "title": title,
+                                "action": None,
+                                "element_id": None,
+                                "element_text": None,
+                                "reason": stop_reason,
+                                "screenshot_path": _relative(project_root, screenshot_path),
+                                "repeated_action_detected": False,
+                                "outcome": None,
+                                "timing": _round_timing(
+                                    observe_ms, llm_ms, None, None, screenshot_ms, None, total_ms
+                                ),
+                            }
+                        )
+                        status, success = "error", False
+                        break
+
+                    action = decision["action"]
+                    element_id = decision.get("element_id")
+                    reason = decision["reason"]
+
+                    element_text = None
+                    if action == "click":
+                        matched = next(e for e in elements if e["element_id"] == element_id)
+                        element_text = matched["text"] or matched.get("aria_label")
+
+                    signature = (url, action, element_id)
+                    repeated = signature == prev_signature
+                    prev_signature = signature
+
+                    click_ms = None
+                    settle_ms = None
+                    outcome_check_ms = None
+                    outcome = None
+                    click_error = None
+
+                    gate = browser_safety.check_action(
+                        action, next((e for e in elements if e["element_id"] == element_id), None)
+                    ) if action == "click" else None
+                    if gate is not None and not gate.allowed:
+                        gateway_blocks.append({"step_no": step_no, "element_id": element_id, "reason": gate.reason})
+                        outcome = _build_action_outcome(
+                            url, url, title, title, "", "", popup_occurred=False, click_error=False,
+                            blocked_by_policy=True,
+                        )
+                        outcome["policy_reason"] = gate.reason
+
+                    if action == "click" and not repeated and (gate is None or gate.allowed):
+                        popup_before = popup_state["count"]
+                        before_url, before_title = url, title
+                        before_fp = _dom_fingerprint(elements)
+
+                        t0 = time.perf_counter()
+                        try:
+                            click_by_element_id(page, element_id)
+                        except (PlaywrightTimeoutError, PlaywrightError) as e:
+                            click_error = e
+                        click_ms = (time.perf_counter() - t0) * 1000
+
+                        if click_error is None:
+                            t0 = time.perf_counter()
+                            _settle_after_navigation(page)
+                            settle_ms = (time.perf_counter() - t0) * 1000
+
+                            t0 = time.perf_counter()
+                            observe_failure = None
+                            try:
+                                after_observation, after_title = _observe_after_click(page)
+                            except (PlaywrightTimeoutError, PlaywrightError) as e:
+                                # 클릭은 실제로 실행됐으므로 이 단계를 기록에 남긴다(독립 검토 N3). 관찰만 못 했다는 사실과
+                                # 주소 변화(page.url은 문맥 없이도 읽힌다)로 효과를 정하고, 다음 단계 관찰에서 실행을 끝낸다.
+                                observe_failure = f"{type(e).__name__}"
+                                after_observation, after_title = {"elements": []}, before_title
+                            after_url = browser_safety.redact_url(page.url)
+                            after_fp = _dom_fingerprint(after_observation["elements"]) if not observe_failure else before_fp
+                            outcome_check_ms = (time.perf_counter() - t0) * 1000
+
+                            popup_occurred = popup_state["count"] > popup_before
+                            outcome = _build_action_outcome(
+                                before_url,
+                                after_url,
+                                before_title,
+                                after_title,
+                                before_fp,
+                                after_fp,
+                                popup_occurred,
+                                click_error=False,
+                            )
+                            if observe_failure:
+                                outcome["observation_failed"] = observe_failure
+                        else:
+                            outcome = _build_action_outcome(
+                                before_url,
+                                before_url,
+                                before_title,
+                                before_title,
+                                before_fp,
+                                before_fp,
+                                popup_occurred=False,
+                                click_error=True,
+                            )
+
+                    total_ms = (time.perf_counter() - step_start) * 1000
+
+                    step_entry = {
+                        "step_no": step_no,
+                        "url": url,
+                        "title": title,
+                        "action": action,
+                        "element_id": element_id,
+                        "element_text": element_text,
+                        "reason": reason,
+                        "screenshot_path": _relative(project_root, screenshot_path),
+                        "repeated_action_detected": repeated,
+                        "outcome": outcome,
+                        "timing": _round_timing(
+                            observe_ms, llm_ms, click_ms, settle_ms, screenshot_ms,
+                            outcome_check_ms, total_ms,
+                        ),
+                    }
+                    steps_record.append(step_entry)
+                    prior_steps_for_prompt.append(step_entry)
+                    _notify_step(on_step, step_entry)
+
+                    if action == "finish_success":
+                        status, success, stop_reason = "success", True, reason
+                        break
+                    if action == "finish_failure":
+                        status, success, stop_reason = "finished_failure", False, reason
+                        break
+
+                    if repeated:
+                        status, success = "repeated_action_detected", False
+                        stop_reason = (
+                            f"step {step_no}에서 직전 Step과 동일한 행동이 반복돼 중단했습니다: "
+                            f"url={signature[0]!r} action={signature[1]!r} element_id={signature[2]!r}"
+                        )
+                        break
+
+                    if click_error is not None:
+                        status, success = "error", False
+                        stop_reason = (
+                            f"step {step_no}에서 element_id={element_id!r} 클릭에 실패했습니다: {click_error}"
+                        )
+                        break
+                else:
+                    status, success = "max_steps_exceeded", False
+                    stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다."
+            except (PlaywrightTimeoutError, PlaywrightError) as e:
+                # 페이지 이동과 겹친 관찰·제목 읽기 등 브라우저 오류: 실행을 '오류'로 끝내되 지금까지의 단계와
+                # 도착 화면은 남긴다(판정이 가능하도록). 실사용 aws.amazon.com에서 기록 없이 중단된 적이 있다(2026-10-31).
+                status, success = "error", False
+                stop_reason = f"브라우저 오류로 중단했습니다({type(e).__name__}): {str(e).splitlines()[0][:200] if str(e) else ''}"
             final_state = capture_final_state(page, run_dir, project_root)
         finally:
             browser.close()

@@ -53,3 +53,14 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 3. P1: Executor viewport-only 관찰 모드 + scroll/back 행동 → `web_attention_mvp`의 Progressive 이미지 처리 이식.
 4. P1: Observer 다중 상태 + Task Discovery 프롬프트 사이트 중립화.
 5. IBM Plex Sans KR 서브셋(fonttools) 후 서비스에 적용, React frontend_preview를 새 결과 구조로 갱신.
+
+## 2026-10-31 R1 사이트 진단
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| 사이트 진단(과제 검토 → 백그라운드 수행 → 실시간 진행 → 리포트 → 판정 검수) | **E2E Verified (Live)** | 실제 진단 2건(python.org 과제 2개 모두 도달, dongyang.ac.kr 과제 1개 도달), 사용자가 직접 돌린 2건(aws.amazon.com, dongyang.ac.kr) |
+| 디자인(노선도 중심, AI 기본값 제거) | E2E Verified | 실제 진단 화면 스크린샷 `docs/test_artifacts/live*`, qa_service |
+| 비용 상한 세 겹(D-024) | Locally Tested | 가짜 SDK·실제 llm_client로 강제 확인. 실제 상한 도달은 일부러 일으키지 않음 |
+| 판정 정확도 | **미측정** | 사람 검수 0건(검수 화면은 있음). 일치율은 검수가 쌓여야 나온다 |
+
+다음 시작점: (1) 판정 검수를 실제로 해서 일치율을 재기 시작 (2) R2: 사이트별 기록·지난 진단과 비교(B-04), 관찰 확장(B-10), 행동 확장(B-08)
+(3) Plex Sans KR 서브셋(B-14), React 미리보기 정리 또는 제거 결정.

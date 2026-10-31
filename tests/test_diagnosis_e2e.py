@@ -37,6 +37,9 @@ class SlowFixtureHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+STATUS_JS = "els => els.map(e => e.innerText.split('.')[0])"
+
+
 def no_overflow(page):
     return page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0
 
@@ -92,7 +95,9 @@ class DiagnosisE2ETest(unittest.TestCase):
             # 2. 진단 시작 → 즉시 진단 화면(AC-1), 준비가 끝나면 과제 검토가 자동으로 나타난다
             page.fill("#url", self.site_url)
             page.click("#new button[type=submit]")
-            page.wait_for_url(re.compile(r"/d/D\d{8}T\d{6}_[0-9a-f]{6}$"), timeout=5000)
+            # AC-1은 서버 응답 시간이다: 이동이 시작(commit)되는지만 본다. 전체 로드는 한글 글꼴(약 5.6MB) 때문에
+            # 테스트를 병렬로 돌릴 때 5초를 넘을 수 있었다(간헐 실패의 원인, 글꼴 서브셋은 B-14).
+            page.wait_for_url(re.compile(r"/d/D\d{8}T\d{6}_[0-9a-f]{6}$"), timeout=5000, wait_until="commit")
             diag_url = page.url
             page.wait_for_selector("#task-review", timeout=90000)
             self.assertIn("과제 검토 대기", page.inner_text("[data-testid=diagnosis-status]"))
@@ -117,10 +122,18 @@ class DiagnosisE2ETest(unittest.TestCase):
             self.shot(page, "12_progress")
             # AC-2: 새로고침해도 같은 진단의 진행 상태가 이어서 보인다
             done_before = page.inner_text("[data-testid=diagnosis-status]")
+            goals_before = page.eval_on_selector_all(".run-task-goal", "els => els.map(e => e.innerText)")
+            status_before = page.eval_on_selector_all(".run-task-status", STATUS_JS)
             page.reload()
             page.wait_for_selector(".run-tasks", timeout=10000)
             self.assertIn("수행 중", page.inner_text("[data-testid=diagnosis-status]"))
             self.assertIn("수행 중", done_before)
+            # 같은 과제 목록이 같은 순서로 다시 보이고, 끝난 과제는 끝난 상태 그대로다(되돌아가지 않음)
+            self.assertEqual(page.eval_on_selector_all(".run-task-goal", "els => els.map(e => e.innerText)"), goals_before)
+            status_after = page.eval_on_selector_all(".run-task-status", STATUS_JS)
+            order = {"대기": 0, "수행 중": 1}
+            for b, a in zip(status_before, status_after):
+                self.assertGreaterEqual(order.get(a, 2), order.get(b, 2), (status_before, status_after))
             self.assertGreaterEqual(page.locator(".run-tasks .run-task").count(), 3)
 
             # 4. 리포트(AC-4, AC-5)

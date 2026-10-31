@@ -53,11 +53,18 @@ def _hop(action: str | None, label: str, effect: str | None) -> str | None:
     return f"{label}, {extra}" if extra else label
 
 
-def route_stops(journey: list) -> list:
-    """노선도의 역 목록. journey: result_view.build_journey의 단계(제목·행동·효과)."""
-    return [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
-             "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
-             "effect": s.get("effect") if s.get("action") == "click" else None} for s in journey]
+def route_stops(journey: list, arrival: dict | None = None) -> list:
+    """노선도의 역 목록. journey: result_view.build_journey의 단계(제목·행동·효과).
+    마지막 단계가 완료·실패 판단이 아니라 클릭이면(최대 단계·반복·시간 초과 등으로 끝난 실행), 판정자가 본
+    도착 화면을 종점 역으로 덧붙인다 — 종점 모양이 클릭한 역에 붙던 문제(R1 재검증)."""
+    stops = [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
+              "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
+              "effect": s.get("effect") if s.get("action") == "click" else None} for s in journey]
+    last = journey[-1] if journey else {}
+    # 마지막 단계의 클릭이 실제로 실행된 경우에만(반복 감지·결정 실패로 클릭하지 않았으면 같은 역이 겹친다)
+    if arrival is not None and last.get("action") == "click" and last.get("effect"):
+        stops.append({"title": result_view.element_name(arrival.get("title"), "도착 화면"), "hop": None, "effect": None})
+    return stops
 
 
 def with_route(view: dict) -> dict:
@@ -67,7 +74,7 @@ def with_route(view: dict) -> dict:
         kind = "no_navigation"
     else:
         kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(v["code"], "undetermined")
-    return {**view, "route": route_stops(view["journey"]), "route_kind": kind}
+    return {**view, "route": route_stops(view["journey"], view.get("arrival")), "route_kind": kind}
 
 
 def trail_stops(trail: list) -> list:
@@ -103,6 +110,12 @@ def duration_text(start: str | None, end: str | None) -> str:
     try:
         sec = int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds())
     except ValueError:
+        return ""
+    return f"{sec // 60}분 {sec % 60}초" if sec >= 60 else f"{sec}초"
+
+
+def seconds_text(sec: int) -> str:
+    if not sec:
         return ""
     return f"{sec // 60}분 {sec % 60}초" if sec >= 60 else f"{sec}초"
 
@@ -149,7 +162,7 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
             row["detail_url"] = urls["task"](diag["diagnosis_id"], t["task_id"])
             out = diagnosis.task_outcome(project_root, t)
             if out["kind"] != "missing":
-                row["route"] = route_stops(out["journey"])
+                row["route"] = route_stops(out["journey"], out.get("arrival"))
                 row["route_kind"] = out["kind"]
                 row["kind_text"] = diagnosis.KIND_TEXT[out["kind"]]
                 row["tone"] = RUN_TONE.get(out["kind"], "done")  # 실패한 과제를 초록 '완료'로 보이지 않게
@@ -164,8 +177,8 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
     stages = [{"label": label, "state": "done" if i < stage_index else ("now" if i == stage_index and status == "preparing" else "todo")}
               for i, (_, label) in enumerate(STAGES)]
     rows = task_rows(project_root, diag, urls)
-    to_run = [r for r in rows if r["task"]["status"] not in ("off", "rejected")]
-    finished = [r for r in to_run if r["task"]["status"] in ("done", "error", "skipped_budget", "interrupted")]
+    to_run = [r for r in rows if r["task"]["status"] != "off" and (r["task"]["status"] != "rejected" or r["task"].get("enabled"))]
+    finished = [r for r in to_run if r["task"]["status"] in ("done", "error", "skipped_budget", "interrupted", "rejected")]
     view = {
         "d": diag,
         "status_text": STATUS_TEXT.get(status, status),
@@ -179,17 +192,20 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
         "observation_url": urls["observation"](diag["observation_run_id"])
         if observation_screenshot_exists(project_root, diag.get("observation_run_id")) else None,
         "created": relative_time(diag.get("created_at")),
-        "duration": duration_text(diag.get("started_at"), diag.get("finished_at")),
+        "duration": seconds_text(diagnosis._active_seconds(diag)) if (diag.get("active_seconds") or diag.get("run_started_at"))
+        else duration_text(diag.get("started_at"), diag.get("finished_at")),
         "max_tasks": diagnosis.MAX_TASKS,
         "report": None,
         "flow_step": {"preparing": 1, "failed": 1, "ready": 2, "queued": 3, "running": 3, "interrupted": 3}.get(status, 4),
         "interrupt_text": diagnosis.INTERRUPT_TEXT.get(diag.get("interrupt_reason") or "restart"),
+        "announce": STATUS_TEXT.get(status, status) + (", " + diagnosis.STAGE_TEXT.get(diag.get("stage") or "", "")
+                                                        if status == "preparing" and diag.get("stage") else ""),
     }
     if status in ("completed", "interrupted"):
         report = diagnosis.build_report(project_root, diag)
         for r in report["rows"]:
             out = r.get("outcome")
-            r["route"] = route_stops(out["journey"]) if out and out["kind"] != "missing" else None
+            r["route"] = route_stops(out["journey"], out.get("arrival")) if out and out["kind"] != "missing" else None
             r["tone"] = KIND_TONE.get(out["kind"], "muted") if out else TASK_TONE.get(r["task"]["status"], "idle")
             r["detail_url"] = urls["task"](diag["diagnosis_id"], r["task"]["task_id"]) if out and out["kind"] != "missing" else None
             r["review_text"] = diagnosis.REVIEW_CHOICES.get((out or {}).get("review", {}).get("choice") if out and out.get("review") else "", "")
@@ -202,8 +218,8 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
 def home_cards(project_root: Path, diags: list, urls) -> list:
     cards = []
     for d in diags:
-        tasks_to_run = [t for t in d["tasks"] if t["status"] not in ("off", "rejected")]
-        done = sum(1 for t in tasks_to_run if t["status"] in ("done", "error", "skipped_budget", "interrupted"))
+        tasks_to_run = [t for t in d["tasks"] if t["status"] != "off" and (t["status"] != "rejected" or t.get("enabled"))]
+        done = sum(1 for t in tasks_to_run if t["status"] in ("done", "error", "skipped_budget", "interrupted", "rejected"))
         summary = diagnosis.home_summary(project_root, d)
         cards.append({
             "d": d,

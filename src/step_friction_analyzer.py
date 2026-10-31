@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable
 
 from .llm_client import (
+    LLMBudgetError,
     LLMClientError,
     LLMDeadlineError,
     call_llm_multimodal_json,
@@ -220,7 +221,7 @@ def _with_retry(call_fn: Callable[[], dict], validate_fn: Callable[[dict], list]
     for attempt in range(MAX_DECISION_RETRIES + 1):
         try:
             raw = call_fn()
-        except LLMDeadlineError as e:  # 버려진 호출이 아직 돌고 있으므로 겹치는 재시도를 하지 않는다
+        except (LLMDeadlineError, LLMBudgetError) as e:  # 겹치는 재시도·성공할 수 없는 재시도를 하지 않는다
             return None, [f"LLM 호출 실패: {e}"]
         except Exception as e:  # noqa: BLE001
             last_errors = [f"LLM 호출 실패: {e}"]

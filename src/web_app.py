@@ -611,8 +611,9 @@ def _render_result(run: dict):
     view = result_view.build_result_view(
         run, lambda filename: url_for("screenshot", path_run_id=path_run_id, filename=filename)
     )
+    store, _ = _diag_runtime()
     return render_template("result.html", r=_with_review(diagnosis_view.with_route(view), path_run_id),
-                           metric_labels=METRIC_LABELS)
+                           metric_labels=METRIC_LABELS, parent=diagnosis.find_by_path_run(store, path_run_id))
 
 
 @app.route("/runs")

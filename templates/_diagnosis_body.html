@@ -4,13 +4,13 @@
   <div>
     <h1 class="page-title">{{ d.site }}</h1>
     <p class="meta">
-      <a href="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a>
+      <a id="diag-url" href="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a>
       <span>{{ v.created }} 시작</span>
       {% if v.duration %}<span>수행 {{ v.duration }}</span>{% endif %}
       {% if d.llm_calls %}<span>LLM 호출 {{ d.llm_calls }}회</span>{% endif %}
     </p>
   </div>
-  <span class="chip chip-{{ v.tone }} chip-lg" data-testid="diagnosis-status" data-announce="{{ v.status_text }}{% if d.status in ('queued', 'running') %}, 과제 {{ v.progress.total }}개 중 {{ v.progress.done }}개 끝남{% endif %}">{{ v.status_text }}{% if d.status in ('queued', 'running') %} {{ v.progress.done }}/{{ v.progress.total }}{% endif %}</span>
+  <span class="chip chip-{{ v.tone }} chip-lg" data-testid="diagnosis-status" data-announce="{{ v.announce }}{% if d.status in ('queued', 'running') %}, 과제 {{ v.progress.total }}개 중 {{ v.progress.done }}개 끝남{% endif %}">{{ v.status_text }}{% if d.status in ('queued', 'running') %} {{ v.progress.done }}/{{ v.progress.total }}{% endif %}</span>
 </header>
 
 {# ───────────── 준비: 관찰 → 과제 찾기 → 성공 기준 ───────────── #}
@@ -141,11 +141,11 @@
 <section aria-labelledby="tasks-title">
   <h2 class="section-title" id="tasks-title">과제별로 지나간 길</h2>
   <ul class="result-rows" data-testid="task-results">
-    {% for r in rep.rows if r.task.status not in ('off',) %}{% set t = r.task %}{% set out = r.outcome %}
+    {% for r in rep.rows if r.task.status != 'off' and (r.task.status != 'rejected' or r.task.enabled) %}{% set t = r.task %}{% set out = r.outcome %}
     <li class="result-row tone-{{ r.tone }}">
-      {% if r.detail_url %}<a class="result-row-link" href="{{ r.detail_url }}">{% else %}<div class="result-row-link">{% endif %}
+      <div class="result-row-link{% if r.detail_url %} is-link{% endif %}">
         <span class="result-kind">{{ r.kind_text or r.status_text }}</span>
-        <span class="result-goal">{{ t.goal }}{% if t.source == 'user' or t.goal != t.original_goal %} <span class="tag">직접 작성</span>{% endif %}</span>
+        <span class="result-goal">{% if r.detail_url %}<a class="result-goal-link" href="{{ r.detail_url }}">{{ t.goal }}</a>{% else %}{{ t.goal }}{% endif %}{% if t.source == 'user' or t.goal != t.original_goal %} <span class="tag">직접 작성</span>{% endif %}</span>
         {{ route(r.route, out.kind if out else 'undetermined') }}
         <span class="result-meta">
           {%- if out and out.behavior %}클릭 {{ out.behavior.clicks }}번, {{ out.behavior.steps }}단계{% endif %}
@@ -153,7 +153,7 @@
           {%- if t.error %}{{ t.error }}{% endif %}
           {%- if t.status == 'rejected' %}{{ (t.validation.issues|map('validation_text')|join(', ')) }}{% endif %}
         </span>
-      {% if r.detail_url %}</a>{% else %}</div>{% endif %}
+      </div>
     </li>
     {% endfor %}
   </ul>
@@ -173,9 +173,16 @@
     </li>
     {% endfor %}
   </ol>
-  {% if rep.more_issues %}<p class="small">이 밖에 {{ rep.more_issues }}개 항목은 과제별 결과에 있습니다.</p>{% endif %}
+  {% if rep.more_issues %}<p class="small">이 밖에 {{ rep.more_issues }}개 항목은 각 과제 결과 화면의 "발견한 점과 개선 방향"에 있습니다.</p>{% endif %}
   {% elif not rep.judged %}
-  <p class="empty-state">판정까지 끝난 과제가 없어 문제를 정리하지 못했습니다. 위 과제별 상태를 확인하고 다시 수행해 주세요.</p>
+  <p class="empty-state">판정까지 끝난 과제가 없어 문제를 정리하지 못했습니다.
+    {% if rep.retryable and d.status == 'interrupted' %}위의 "남은 과제 이어서 수행"으로 이어서 진행할 수 있습니다.{% elif rep.retryable %}위의 "다시 수행"으로 오류·건너뛴 과제를 다시 수행할 수 있습니다.{% else %}과제 문장을 고쳐 새로 진단해 주세요.{% endif %}</p>
+  {% if not rep.retryable %}
+  <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
+    <input type="hidden" name="url" value="{{ d.url }}">
+    <button class="btn line sm" type="submit">같은 주소로 새로 진단</button>
+  </form>
+  {% endif %}
   {% elif rep.counts.reached + rep.counts.no_navigation < rep.judged %}
   <p class="empty-state">도달하지 못한 과제가 있지만, 기록에서 원인을 짚을 신호는 나오지 않았습니다. 과제별 결과에서 지나간 길을 확인하세요.</p>
   {% else %}

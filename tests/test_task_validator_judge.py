@@ -35,6 +35,21 @@ def _task(tid, text, ids=("E-0001",), confidence="high"):
     return {"task_id": tid, "task": text, "confidence": confidence, "evidence_ids": list(ids), "rationale": "r"}
 
 
+class QuoteCheckTest(unittest.TestCase):
+    """실사용(dongyang.ac.kr 자퇴 과제): 판정자가 두 구간을 ';'로 이어 인용해 검증에 실패, '판정 불가'로 잘못 강등됐다."""
+
+    FINAL = {"title": "제적/자퇴", "url": "https://www.dongyang.ac.kr/dmu/4788/subview.do", "headings": ["자퇴안내"],
+             "visible_text_excerpt": "자퇴절차\n1. 자퇴원서 작성 및 본인 날인 또는 서명\n2. 보호자 확인"}
+
+    def test_joined_fragments_each_on_screen_are_accepted(self):
+        self.assertTrue(outcome_judge._quote_found("자퇴절차; 자퇴원서 작성 및 본인 날인 또는 서명", self.FINAL))
+        self.assertTrue(outcome_judge._quote_found("자퇴절차 … 보호자 확인", self.FINAL))
+
+    def test_fragment_not_on_screen_is_still_rejected(self):
+        self.assertFalse(outcome_judge._quote_found("자퇴절차; 온라인으로 즉시 처리", self.FINAL))
+        self.assertFalse(outcome_judge._quote_found("휴학 신청", self.FINAL))
+
+
 class TaskValidatorTest(unittest.TestCase):
     def run_validator(self, tasks, llm=None):
         return task_validator.validate_tasks({"run_id": "R1", "task_candidates": tasks}, EVIDENCE, llm_call=llm or _criteria_llm())

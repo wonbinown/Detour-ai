@@ -75,7 +75,7 @@ def main() -> int:
         summary["top_issues"] = page.eval_on_selector_all("[data-testid=top-issues] .issue-title", "els => els.map(e => e.innerText)")
         summary["tasks"] = page.eval_on_selector_all(
             "[data-testid=task-results] .result-row", "els => els.map(e => e.innerText.replace(/\\s+/g, ' ').trim())")
-        first = page.locator("[data-testid=task-results] a.result-row-link").first
+        first = page.locator("[data-testid=task-results] a.result-goal-link").first
         if first.count():
             first.click()
             page.wait_for_selector("[data-testid=verdict]")

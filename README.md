@@ -25,8 +25,9 @@ copy .env.example .env            :: OPENAI_API_KEY, OPENAI_MODEL을 채우거�
 5. 화면으로 보기: `.venv\Scripts\python -m src.web_app` → http://127.0.0.1:5000
 6. 자동 Live 테스트: `set DETOUR_LIVE=1 && .venv\Scripts\python -m pytest -m live -s`
 
-비용 안전장치: 호출마다 토큰 사용량이 `data/llm_usage.jsonl`에 기록되고(프롬프트·키는 기록 안 함), 프로세스당 호출 300회
-(`DETOUR_MAX_LLM_CALLS`)를 넘으면 중단한다. 타임아웃 120초(`DETOUR_LLM_TIMEOUT`), 실행 예산 300초(`DETOUR_MAX_RUN_SECONDS`).
+비용 안전장치: 호출마다 토큰 사용량이 `data/llm_usage.jsonl`에 기록되고(프롬프트·키는 기록 안 함), 상한은 세 겹이다(D-024).
+사이트 진단 1회 120회(`DETOUR_DIAGNOSIS_MAX_CALLS`, 호출 직전에 막음), 모든 호출을 합친 최근 1시간 600회(`DETOUR_MAX_LLM_CALLS_PER_HOUR`),
+진단 밖 호출(CLI·과제 1개 흐름)은 프로세스당 300회(`DETOUR_MAX_LLM_CALLS`). 타임아웃 120초(`DETOUR_LLM_TIMEOUT`), 실행 예산 300초(`DETOUR_MAX_RUN_SECONDS`).
 오류는 원인별로 안내한다(401 키 오류, 404 모델 없음, 429 한도/잔액 부족).
 
 ---
