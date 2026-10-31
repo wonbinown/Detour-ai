@@ -172,3 +172,11 @@ a.result-row-link:hover { background: var(--sheet); }
   .diag-issue { white-space: normal; }
   .topnav { gap: 10px; font-size: 13px; }
 }
+
+/* 상단 메뉴: 좁은 화면에서 글자 단위로 줄바꿈되던 문제(375px 실측) — 로고 한 줄, 메뉴는 다음 줄에 고르게 */
+.brand, .topnav a { white-space: nowrap; }
+@media (max-width: 560px) {
+  .topbar { flex-wrap: wrap; row-gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+  .topnav { width: 100%; justify-content: space-between; gap: 8px; font-size: 14px; }
+  .topnav .btn.sm { min-height: 34px; padding: 0 12px; }
+}
