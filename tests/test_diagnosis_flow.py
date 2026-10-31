@@ -263,7 +263,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(r["counts"]["reached"], 1)
         self.assertEqual(r["counts"]["not_reached"], 1)
         self.assertEqual(r["counts"]["no_navigation"], 1)
-        self.assertEqual(r["headline"], "과제 3개 중 1개 도달 · 도달 못 함 1개 · 이동 없이 가능 1개")
+        self.assertEqual(r["headline"], "과제 3개 중 1개 도달")  # 분류별 수는 칩이 보여 준다(중복 제거, D-023)
 
     def test_top_issues_order_measured_first(self):  # AC-5
         diag = self.run_all({"T-001": "SUCCESS", "T-002": "FAILURE", "T-004": "ZERO"})

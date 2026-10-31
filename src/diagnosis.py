@@ -23,6 +23,7 @@ import queue
 import re
 import secrets
 import threading
+import time
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -118,10 +119,17 @@ class DiagnosisStore:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(diag, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp, path)
+            for attempt in range(6):
+                try:
+                    os.replace(tmp, path)
+                    break
+                except PermissionError:
+                    if attempt == 5:
+                        raise
+                    time.sleep(0.05 * (attempt + 1))
 
     def update(self, diagnosis_id: str, fn) -> dict | None:
-        """읽기-수정-쓰기를 잠금 안에서 한 번에 한다."""
+        """읽기-수정-쓰기를 잠금 안에서 한 번에 한다. fn이 예외를 내면 아무것도 저장하지 않고 예외를 그대로 낸다."""
         with self._lock:
             diag = self.load(diagnosis_id)
             if diag is None:
@@ -151,14 +159,7 @@ class DiagnosisStore:
                 continue
 
             def mark(d):
-                if d["status"] == "preparing":
-                    d["status"], d["error"] = "failed", "준비 중에 서버가 다시 시작되어 중단됐습니다. 새로 진단해 주세요."
-                else:
-                    d["status"] = "interrupted"
-                for t in d["tasks"]:
-                    if t["status"] in ("queued", "running"):
-                        t["status"] = "interrupted"
-                        t.pop("live", None)
+                _mark_interrupted(d, "restart")
 
             self.update(diag["diagnosis_id"], mark)
             count += 1
@@ -166,8 +167,16 @@ class DiagnosisStore:
 
     # --- 사용자가 고친·추가한 과제의 성공 기준(Judge 전용) ---
     def save_specs(self, diagnosis_id: str, specs: dict) -> None:
+        """task_id 기준으로 기존 기록과 합친다(이미 판정에 쓴 기준을 지우지 않는다)."""
         path = self.dir(diagnosis_id) / "task_specs.json"
-        path.write_text(json.dumps(specs, ensure_ascii=False, indent=2), encoding="utf-8")
+        merged = {}
+        if path.exists():
+            for s in json.loads(path.read_text(encoding="utf-8")).get("task_specs", []):
+                merged[s["task_id"]] = s
+        for s in specs.get("task_specs", []):
+            merged[s["task_id"]] = s
+        path.write_text(json.dumps({**specs, "task_specs": list(merged.values())}, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
 
     def load_spec(self, diagnosis_id: str, task_id: str) -> dict | None:
         path = self.dir(diagnosis_id) / "task_specs.json"
@@ -188,9 +197,11 @@ class Engine:
         self.headless = headless
 
     def calls_made(self) -> int:
+        """이 스레드의 작업 범위(진단 1회) 안에서 쓴 호출 수. 범위 밖이면 프로세스 누적."""
         from . import llm_client
 
-        return llm_client._call_count
+        scoped = llm_client.scoped_calls()
+        return scoped if scoped is not None else llm_client._call_count
 
     def prepare(self, diag: dict, set_stage) -> None:
         """관찰 → 과제 발견 → 검증. diag["tasks"]를 채운다."""
@@ -320,9 +331,11 @@ class Worker:
                     self._run(diagnosis_id)
             except Exception:  # noqa: BLE001 - 작업 하나의 예외가 스레드를 죽이지 않게
                 detail = traceback.format_exc(limit=3)
-                self.store.update(diagnosis_id, lambda d: d.update(
-                    status="failed" if d["status"] == "preparing" else "interrupted",
-                    error="예상하지 못한 오류로 중단됐습니다.", error_detail=detail[-800:]))
+                try:
+                    self.store.update(diagnosis_id, lambda d: (_mark_interrupted(d, "worker_error"),
+                                                               d.update(error_detail=detail[-800:])))
+                except Exception:  # noqa: BLE001 - 상태 저장마저 실패해도 대기열은 계속 돈다
+                    pass
             finally:
                 with self._lock:
                     if diagnosis_id in self.pending_ids:
@@ -339,30 +352,45 @@ class Worker:
             diag["stage"] = stage
             self.store.save(diag)
 
-        start_calls = self.engine.calls_made()
-        try:
-            self.engine.prepare(diag, set_stage)
-        except Exception as e:  # noqa: BLE001
-            diag["status"], diag["error"] = "failed", friendly_error(e)
+        from . import llm_client
+
+        with llm_client.call_budget(diag["max_calls"]):
+            start_calls = self.engine.calls_made()
+            try:
+                self.engine.prepare(diag, set_stage)
+            except Exception as e:  # noqa: BLE001
+                diag["status"], diag["error"] = "failed", friendly_error(e)
+                diag["llm_calls"] = self.engine.calls_made() - start_calls
+                self.store.save(diag)
+                return
             diag["llm_calls"] = self.engine.calls_made() - start_calls
-            self.store.save(diag)
-            return
-        diag["llm_calls"] = self.engine.calls_made() - start_calls
         diag["status"], diag["stage"] = "ready", None
         self.store.save(diag)
 
     # --- 실행: 켠 과제를 차례로 ---
     def _run(self, diagnosis_id: str) -> None:
+        from . import llm_client
+
         diag = self.store.load(diagnosis_id)
         if not diag or diag["status"] != "queued":
             return
         diag["status"] = "running"
-        diag["started_at"] = _now()
+        diag["started_at"] = diag.get("started_at") or _now()
+        diag.pop("interrupt_reason", None)
+        diag.pop("error", None)
+        self.store.save(diag)
+        with llm_client.call_budget(max(0, diag["max_calls"] - diag["llm_calls"])):
+            self._run_tasks(diag)
+        diag["status"] = "completed"
+        diag["finished_at"] = _now()
         self.store.save(diag)
 
-        # 1) 고친·추가한 과제를 다시 검증(성공 기준을 고친 문장으로 새로 만든다)
+    def _run_tasks(self, diag: dict) -> None:
+        diagnosis_id = diag["diagnosis_id"]
+        # 1) 고친·추가한 과제를 다시 검증(성공 기준을 고친 문장으로 새로 만든다). 이미 기준이 있으면 그대로 쓴다
         user_tasks = [t for t in diag["tasks"] if t["status"] == "queued" and
-                      (t["source"] == "user" or t["goal"] != t["original_goal"])]
+                      (t["source"] == "user" or t["goal"] != t["original_goal"])
+                      and not self.store.load_spec(diagnosis_id, t["task_id"])]
         user_specs = {}
         if user_tasks:
             start = self.engine.calls_made()
@@ -391,22 +419,19 @@ class Worker:
                 task["status"] = "skipped_budget"
                 self.store.save(diag)
                 continue
-            spec = user_specs.get(task["task_id"]) or self.engine.load_original_spec(diag, task["task_id"])
+            spec = (user_specs.get(task["task_id"]) or self.store.load_spec(diagnosis_id, task["task_id"])
+                    or self.engine.load_original_spec(diag, task["task_id"]))
             if not spec:
                 task["status"], task["error"] = "error", "성공 기준을 찾을 수 없어 판정할 수 없습니다."
                 self.store.save(diag)
                 continue
             self._run_one(diag, task, spec)
 
-        diag["status"] = "completed"
-        diag["finished_at"] = _now()
-        self.store.save(diag)
-
     def _run_one(self, diag: dict, task: dict, spec: dict) -> None:
         from . import path_executor
 
         path_run_id = path_executor.make_path_run_id()
-        task.update(status="running", path_run_id=path_run_id, started_at=_now(), phase="execute", live=None)
+        task.update(status="running", path_run_id=path_run_id, started_at=_now(), phase="execute", live=None, trail=[])
         self.store.save(diag)
 
         def on_step(step):
@@ -416,6 +441,10 @@ class Worker:
                 "label": _live_label(step),
                 "effect": result_view.EFFECT_TEXT.get(step.get("action_effect") or "", ""),
             }
+            trail = task.setdefault("trail", [])
+            trail.append({"title": step.get("title"), "action": step.get("action"),
+                          "label": _live_label(step), "effect": step.get("action_effect")})
+            del trail[:-10]
             self.store.save(diag)
 
         def set_phase(phase):
@@ -427,12 +456,39 @@ class Worker:
             outcome = self.engine.run_task(diag, task, spec, path_run_id, on_step, set_phase)
             task.update(status="done", **outcome)
         except Exception as e:  # noqa: BLE001 - 과제 하나의 실패가 진단 전체를 멈추지 않게(AC-7)
-            task.update(status="error", error=friendly_error(e))
+            from .llm_client import LLMBudgetError
+
+            if isinstance(e, LLMBudgetError) or isinstance(e.__cause__, LLMBudgetError):
+                task.update(status="skipped_budget", error="진단 호출 상한에 도달해 이 과제를 끝내지 못했습니다.")
+            else:
+                task.update(status="error", error=friendly_error(e))
         finally:
             diag["llm_calls"] += self.engine.calls_made() - start
             task["finished_at"] = _now()
             task.pop("phase", None)
             self.store.save(diag)
+
+
+INTERRUPT_TEXT = {
+    "restart": "서버가 다시 시작되어 수행 중이던 과제가 중단됐습니다.",
+    "worker_error": "작업 중 예상하지 못한 오류로 멈췄습니다.",
+}
+
+
+def _mark_interrupted(d: dict, reason: str) -> None:
+    """진행 중이던 진단을 멈춤 상태로: 대기·수행 중 과제는 '중단됨', 준비 중이면 실패. 원인을 남긴다."""
+    if d["status"] == "preparing":
+        d["status"] = "failed"
+        d["error"] = ("준비 중에 서버가 다시 시작되어 중단됐습니다. 새로 진단해 주세요." if reason == "restart"
+                      else "준비 중 예상하지 못한 오류로 멈췄습니다. 새로 진단해 주세요.")
+    else:
+        d["status"] = "interrupted"
+        d["interrupt_reason"] = reason
+    for t in d["tasks"]:
+        if t["status"] in ("queued", "running"):
+            t["status"] = "interrupted"
+            t.pop("live", None)
+            t.pop("phase", None)
 
 
 def _live_label(step: dict) -> str:
@@ -505,17 +561,27 @@ def apply_task_review(diag: dict, form: dict) -> None:
     diag["status"] = "queued"
 
 
+RETRYABLE = ("interrupted", "pending", "queued", "running", "skipped_budget", "error")
+
+
+def retryable_tasks(diag: dict) -> list:
+    return [t for t in diag["tasks"] if t["status"] in RETRYABLE and t.get("enabled", True)]
+
+
 def resume(diag: dict) -> None:
-    """중단된 진단의 남은 과제를 다시 대기열에 넣는다(끝난 과제는 그대로)."""
-    if diag["status"] != "interrupted":
-        raise ReviewError("중단된 진단만 이어서 진행할 수 있습니다.")
-    left = [t for t in diag["tasks"] if t["status"] in ("interrupted", "pending", "queued", "skipped_budget")
-            and t.get("enabled", True)]
+    """중단된 진단의 남은 과제, 또는 완료된 진단의 오류·건너뛴 과제를 다시 대기열에 넣는다(끝난 과제는 그대로).
+    사용자가 고른 추가 수행이므로 이번 수행에 호출 상한만큼을 더 허용하고 그 사실을 기록한다."""
+    if diag["status"] not in ("interrupted", "completed"):
+        raise ReviewError("멈췄거나 끝난 진단만 다시 수행할 수 있습니다.")
+    left = retryable_tasks(diag)
     if not left:
-        raise ReviewError("이어서 수행할 과제가 없습니다.")
+        raise ReviewError("다시 수행할 과제가 없습니다.")
     for t in left:
         t["status"] = "queued"
-        t.pop("live", None)
+        for key in ("live", "phase", "error", "trail"):
+            t.pop(key, None)
+    diag["max_calls"] = diag["llm_calls"] + max_calls()
+    diag["retries"] = int(diag.get("retries") or 0) + 1
     diag["status"] = "queued"
 
 
@@ -574,11 +640,15 @@ def task_outcome(project_root: Path, task: dict) -> dict:
     else:
         kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(v["code"], "undetermined")
     return {"kind": kind, "verdict": v, "findings": view["findings"], "behavior": view["behavior"],
-            "review": load_review(project_root, task.get("path_run_id"))}
+            "journey": view["journey"], "review": load_review(project_root, task.get("path_run_id"))}
 
 
-KIND_TEXT = {"reached": "도달", "not_reached": "도달 못 함", "blocked": "제한으로 멈춤",
-             "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음"}
+KIND_TEXT = {"reached": "도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단",
+             "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음",
+             "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "검증에서 제외"}
+JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")
+STATUS_KIND = {"error": "error", "skipped_budget": "skipped", "interrupted": "interrupted", "running": "interrupted",
+               "queued": "interrupted", "pending": "interrupted"}
 
 
 def build_report(project_root: Path, diag: dict) -> dict:
@@ -587,6 +657,10 @@ def build_report(project_root: Path, diag: dict) -> dict:
     reviewed = agreed = disagreed = 0
     for t in diag["tasks"]:
         row = {"task": t, "status_text": TASK_STATUS_TEXT.get(t["status"], t["status"]), "outcome": None}
+        if t["status"] in STATUS_KIND and t.get("enabled", True):
+            counts[STATUS_KIND[t["status"]]] += 1
+        elif t["status"] == "rejected" and t.get("enabled"):
+            counts["rejected"] += 1  # 사용자가 켰는데 수행 직전 검증에서 빠진 과제
         if t["status"] == "done":
             out = task_outcome(project_root, t)
             row["outcome"] = out
@@ -604,18 +678,20 @@ def build_report(project_root: Path, diag: dict) -> dict:
 
     seen, top = set(), []
     for f in sorted(issues, key=lambda f: (BASIS_ORDER.get(f["basis"], 9), f["task_id"])):
-        key = f["title"]
+        key = (f["title"], f["task_id"])
         if key in seen:
             continue
         seen.add(key)
         top.append(f)
-    judged = sum(counts[k] for k in ("reached", "not_reached", "blocked", "no_navigation", "undetermined"))
+    judged = sum(counts[k] for k in JUDGED_KINDS)
     return {
         "rows": rows,
         "counts": counts,
         "judged": judged,
         "attempted": sum(1 for t in diag["tasks"] if t["status"] in ("done", "error")),
         "headline": _headline(counts, judged, diag),
+        "total": sum(counts.values()),
+        "retryable": len(retryable_tasks(diag)),
         "top_issues": top[:3],
         "more_issues": max(0, len(top) - 3),
         "reviewed": reviewed,
@@ -627,13 +703,14 @@ def build_report(project_root: Path, diag: dict) -> dict:
 
 
 def _headline(counts: dict, judged: int, diag: dict) -> str:
+    """결론 한 줄. 분모는 사용자가 수행하기로 고른 과제 전부(오류·건너뜀·중단 포함) — 일부만 수행하고
+    '전부 도달'처럼 보이지 않게 한다(R1 독립 검토). 분류별 수는 바로 아래 칩이 보여 준다."""
+    total = sum(counts.values())
+    if total == 0:
+        return "수행한 과제가 없습니다."
     if judged == 0:
-        return "판정까지 끝난 과제가 없습니다."
-    parts = [f"과제 {judged}개 중 {counts['reached']}개 도달"]
-    for kind in ("not_reached", "blocked", "no_navigation", "undetermined"):
-        if counts[kind]:
-            parts.append(f"{KIND_TEXT[kind]} {counts[kind]}개")
-    return " · ".join(parts)
+        return f"과제 {total}개 중 판정까지 끝난 과제가 없습니다"
+    return f"과제 {total}개 중 {counts['reached']}개 도달"
 
 
 def home_summary(project_root: Path, diag: dict) -> dict:

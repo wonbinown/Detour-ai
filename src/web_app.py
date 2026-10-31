@@ -293,6 +293,18 @@ DIAG_URLS = {
 }
 
 
+@app.errorhandler(404)
+def not_found(_e):
+    return render_template("error.html", stage="찾을 수 없음",
+                           message="주소에 해당하는 진단이나 기록이 없습니다. 진단 목록에서 다시 찾아 주세요."), 404
+
+
+@app.errorhandler(400)
+def bad_request(_e):
+    return render_template("error.html", stage="잘못된 요청",
+                           message="보낸 값이 올바르지 않습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."), 400
+
+
 @app.template_filter("validation_text")
 def validation_text(code):
     return diagnosis_view.VALIDATION_TEXT.get(code, code)
@@ -369,18 +381,11 @@ def start_diagnosis(diagnosis_id):
         "goal": {t["task_id"]: request.form.get(f"goal_{t['task_id']}", t["goal"]) for t in diag["tasks"]},
         "new_goals": request.form.getlist("new_goal"),
     }
-    errors = []
-
-    def apply(d):
-        try:
-            diagnosis.apply_task_review(d, form)
-        except diagnosis.ReviewError as e:
-            errors.append(str(e))
-
-    store.update(diagnosis_id, apply)
-    if errors:
+    try:
+        store.update(diagnosis_id, lambda d: diagnosis.apply_task_review(d, form))
+    except diagnosis.ReviewError as e:
         v = _diagnosis_view(store.load(diagnosis_id), worker)
-        return render_template("diagnosis.html", v=v, kind_text=diagnosis.KIND_TEXT, form_error=errors[0]), 400
+        return render_template("diagnosis.html", v=v, kind_text=diagnosis.KIND_TEXT, form_error=str(e)), 400
     worker.submit("run", diagnosis_id)
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
 
@@ -388,16 +393,11 @@ def start_diagnosis(diagnosis_id):
 @app.route("/d/<diagnosis_id>/resume", methods=["POST"])
 def resume_diagnosis(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id)
-    errors = []
-
-    def apply(d):
-        try:
-            diagnosis.resume(d)
-        except diagnosis.ReviewError as e:
-            errors.append(str(e))
-
-    store.update(diagnosis_id, apply)
-    if not errors:
+    try:
+        store.update(diagnosis_id, diagnosis.resume)
+    except diagnosis.ReviewError:
+        pass
+    else:
         worker.submit("run", diagnosis_id)
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
 
@@ -425,7 +425,8 @@ def diagnosis_task(diagnosis_id, task_id):
     others = [t for t in diag["tasks"] if t["status"] == "done"]
     idx = next(i for i, t in enumerate(others) if t["task_id"] == task_id)
     return render_template(
-        "diagnosis_task.html", r=view, metric_labels=METRIC_LABELS, diag=diag, task=task,
+        "diagnosis_task.html", r=_with_review(diagnosis_view.with_route(view), path_run_id), metric_labels=METRIC_LABELS,
+        diag=diag, task=task,
         review=diagnosis.load_review(PROJECT_ROOT, path_run_id), review_choices=diagnosis.REVIEW_CHOICES,
         prev_task=others[idx - 1] if idx > 0 else None, next_task=others[idx + 1] if idx + 1 < len(others) else None,
         saved=request.args.get("saved") == "1")
@@ -598,13 +599,20 @@ def run_task():
     return _render_result(run)
 
 
+def _with_review(view: dict, path_run_id: str) -> dict:
+    review = diagnosis.load_review(PROJECT_ROOT, path_run_id)
+    text = diagnosis.REVIEW_CHOICES[review["choice"]] + (f": {review['reason']}" if review.get("reason") else "") if review else "아직 안 함"
+    return {**view, "human_review_text": text}
+
+
 def _render_result(run: dict):
     path_run_id = run["path_result"]["path_run_id"]
     run = {**run, "click_targets": result_view.load_click_targets(PROJECT_ROOT, run["path_result"])}
     view = result_view.build_result_view(
         run, lambda filename: url_for("screenshot", path_run_id=path_run_id, filename=filename)
     )
-    return render_template("result.html", r=view, metric_labels=METRIC_LABELS)
+    return render_template("result.html", r=_with_review(diagnosis_view.with_route(view), path_run_id),
+                           metric_labels=METRIC_LABELS)
 
 
 @app.route("/runs")

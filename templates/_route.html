@@ -1,0 +1,15 @@
+{# 노선도: 에이전트가 지나간 화면 = 역, 클릭 = 구간, 결과 = 종점 모양(D-023).
+   stops: diagnosis_view.route_stops / trail_stops. kind: reached · not_reached · blocked · no_navigation · undetermined · live #}
+{% macro route(stops, kind, label='에이전트가 지나간 길') %}
+{% if stops %}
+<ol class="route route-{{ kind }}{% if kind == 'live' %} is-live{% endif %}" aria-label="{{ label }}">
+  {% for s in stops %}
+  <li class="route-stop hop-{{ s.effect or 'none' }}{% if loop.last %} route-end{% endif %}" style="--i: {{ loop.index0 }}">
+    <span class="route-dot" aria-hidden="true"></span>
+    <span class="route-name">{{ s.title }}</span>
+    {% if s.hop %}<span class="route-hop">{{ s.hop }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endmacro %}

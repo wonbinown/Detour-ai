@@ -31,12 +31,50 @@ VALIDATION_TEXT = {
     "likely_met_on_start_page": "시작 화면에서 이미 이룰 수 있어 보입니다. 켜면 길찾기 평가가 되지 않을 수 있습니다",
 }
 
+RUN_TONE = {"reached": "ok", "no_navigation": "ok", "not_reached": "no", "blocked": "warn",
+            "undetermined": "muted", "missing": "muted"}
 TASK_TONE = {"pending": "idle", "queued": "idle", "running": "active", "done": "done", "error": "error",
              "rejected": "muted", "off": "muted", "skipped_budget": "warn", "interrupted": "warn"}
 KIND_TONE = {"reached": "ok", "not_reached": "no", "blocked": "warn", "no_navigation": "muted",
              "undetermined": "muted", "missing": "muted"}
 
 _STEP_PNG = re.compile(r"^step_(\d{3})\.png$")
+
+
+EFFECT_HOP = {"no_observable_change": "변화 없음", "popup_blocked": "새 창으로 열림", "blocked_by_policy": "안전 정책이 막음",
+              "error": "클릭 실패"}
+
+
+def _hop(action: str | None, label: str, effect: str | None) -> str | None:
+    """역에서 다음 역으로 간 구간의 이름. 클릭이 아닌 단계(완료·실패 판단)는 종점이라 구간이 없다."""
+    if action != "click":
+        return None if action in ("finish_success", "finish_failure") else label
+    extra = EFFECT_HOP.get(effect or "")
+    return f"{label}, {extra}" if extra else label
+
+
+def route_stops(journey: list) -> list:
+    """노선도의 역 목록. journey: result_view.build_journey의 단계(제목·행동·효과)."""
+    return [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
+             "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
+             "effect": s.get("effect") if s.get("action") == "click" else None} for s in journey]
+
+
+def with_route(view: dict) -> dict:
+    """과제 결과 화면 값에 노선도를 붙인다(리포트와 같은 모양, D-023)."""
+    v = view["verdict"]
+    if not v["navigation_required"]:
+        kind = "no_navigation"
+    else:
+        kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(v["code"], "undetermined")
+    return {**view, "route": route_stops(view["journey"]), "route_kind": kind}
+
+
+def trail_stops(trail: list) -> list:
+    """수행 중 노선: 작업 스레드가 단계마다 쌓은 기록."""
+    return [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
+             "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
+             "effect": s.get("effect") if s.get("action") == "click" else None} for s in trail or []]
 
 
 def relative_time(iso: str | None, now: datetime | None = None) -> str:
@@ -105,8 +143,16 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
         if t["status"] == "running":
             png = latest_step_png(project_root, t.get("path_run_id"))
             row["screenshot"] = urls["screenshot"](t["path_run_id"], png) if png else None
+            row["route"] = trail_stops(t.get("trail"))
+            row["route_kind"] = "live"
         if t["status"] == "done":
             row["detail_url"] = urls["task"](diag["diagnosis_id"], t["task_id"])
+            out = diagnosis.task_outcome(project_root, t)
+            if out["kind"] != "missing":
+                row["route"] = route_stops(out["journey"])
+                row["route_kind"] = out["kind"]
+                row["kind_text"] = diagnosis.KIND_TEXT[out["kind"]]
+                row["tone"] = RUN_TONE.get(out["kind"], "done")  # 실패한 과제를 초록 '완료'로 보이지 않게
         rows.append(row)
     return rows
 
@@ -136,12 +182,14 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
         "duration": duration_text(diag.get("started_at"), diag.get("finished_at")),
         "max_tasks": diagnosis.MAX_TASKS,
         "report": None,
-        "flow_step": {"preparing": 1, "failed": 1, "ready": 2, "queued": 3, "running": 3}.get(status, 4),
+        "flow_step": {"preparing": 1, "failed": 1, "ready": 2, "queued": 3, "running": 3, "interrupted": 3}.get(status, 4),
+        "interrupt_text": diagnosis.INTERRUPT_TEXT.get(diag.get("interrupt_reason") or "restart"),
     }
     if status in ("completed", "interrupted"):
         report = diagnosis.build_report(project_root, diag)
         for r in report["rows"]:
             out = r.get("outcome")
+            r["route"] = route_stops(out["journey"]) if out and out["kind"] != "missing" else None
             r["tone"] = KIND_TONE.get(out["kind"], "muted") if out else TASK_TONE.get(r["task"]["status"], "idle")
             r["detail_url"] = urls["task"](diag["diagnosis_id"], r["task"]["task_id"]) if out and out["kind"] != "missing" else None
             r["review_text"] = diagnosis.REVIEW_CHOICES.get((out or {}).get("review", {}).get("choice") if out and out.get("review") else "", "")

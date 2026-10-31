@@ -28,6 +28,15 @@ INTERNAL_TERMS = ["Primary target", "Goal candidates", "goal_completion", "llm_w
                   "skipped_budget", "requires_restricted_action", "휴리스틱"]
 BROKEN_PARTICLE = re.compile(r"[’'\"][다]\s*[.(]")
 
+# 디자인 기본값 표현(D-023, frontend-design 스킬): 가운뎃점으로 이은 메타, 글자 화살표, '단어 — 조각'.
+# 대상 사이트에서 그대로 가져온 글자(페이지 제목, 판정 인용문)는 우리가 쓴 문구가 아니므로 뺀다.
+DESIGN_TELLS = [(re.compile(r"\S · \S"), "가운뎃점 메타"), (re.compile(r"→"), "글자 화살표"), (re.compile(r"\S — \S"), "'단어 — 조각'")]
+OWN_TEXT_JS = """() => {
+  const clone = document.querySelector('main').cloneNode(true);
+  clone.querySelectorAll('code, details:not([open]), .quote, .route-name, .leg-page, .diag-site, .page-title, figcaption, .run-live, .result-goal, .issue-task, .run-task-goal, .task-goal, .criterion-text, .reason').forEach(e => e.remove());
+  return clone.innerText;
+}"""
+
 VISIBLE_TEXT_JS = """() => {
   const clone = document.querySelector('main').cloneNode(true);
   clone.querySelectorAll('code, details:not([open])').forEach(e => e.remove());
@@ -56,6 +65,11 @@ def check_page(page, url, issues, label, widths=(1280, 375), shot=None):
     for term in INTERNAL_TERMS:
         if term in text:
             issues.append(f"{label}: 내부 용어 노출 '{term}'")
+    own = page.evaluate(OWN_TEXT_JS)
+    for pattern, name in DESIGN_TELLS:
+        m = pattern.search(own)
+        if m:
+            issues.append(f"{label}: 디자인 기본값 표현({name}) '{own[max(0, m.start() - 20):m.end() + 20]}'")
     if BROKEN_PARTICLE.search(text):
         issues.append(f"{label}: 조사 오류 의심 '{BROKEN_PARTICLE.search(text).group(0)}'")
     if errors:

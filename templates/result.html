@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% set flow_step = 4 %}
 {% block title %}{{ r.verdict.title }} — {{ r.site }}{% endblock %}
 {% block content %}
 {% set v = r.verdict %}
 {% block result_top %}{% endblock %}
 <header class="result-head">
-  <p class="eyebrow">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행 · 가짜 결과</span>{% endif %}</p>
+  <p class="small">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행, 가짜 결과</span>{% endif %}</p>
   <h1 class="page-title goal">{{ r.goal }}</h1>
   <p class="meta">
     <span>{{ r.started_at }} UTC</span><span>{{ r.duration_s }}초</span><span>모델 {{ r.model }}</span>
@@ -16,7 +15,6 @@
 {# 1. 무엇을 분석했고 결과는: 독립 판정 / 2. 근거 #}
 <section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title">
   <div class="verdict-main">
-    <p class="eyebrow">독립 판정</p>
     <p class="verdict-title" id="verdict-title">{{ v.title }}</p>
     <p class="verdict-explain">{{ v.explain }}</p>
     {% if not v.navigation_required %}
@@ -26,7 +24,7 @@
   </div>
   {% if v.criteria %}
   <div class="criteria-wrap">
-    <p class="eyebrow">판정 근거 · 성공 기준별 확인 결과</p>
+    <p class="criteria-title">판정 근거: 성공 기준별 확인 결과</p>
     <ul class="criteria" aria-label="성공 기준 확인 결과">
       {% for c in v.criteria %}
       <li class="criterion met-{{ c.met }}">
@@ -45,12 +43,11 @@
   {% for n in v.notes %}<p class="small verdict-note">{{ n }}</p>{% endfor %}
 </section>
 
-{% block result_review %}{% endblock %}
-
 {# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
   <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
-  <p class="small journey-legend">단계 화면은 에이전트가 행동을 고르기 직전에 저장한 화면입니다(에이전트는 이미지가 아니라 요소 목록 글자를 받습니다). 테두리는 그 화면에서 클릭하려고 고른 요소의 영역이며, 실제로 누른 지점은 아닙니다. 클릭이 실행되지 않은 단계에는 그리지 않습니다.</p>
+  {% if r.route %}{% from "_route.html" import route %}{{ route(r.route, r.route_kind) }}{% endif %}
+  <p class="small journey-legend">단계마다 에이전트가 행동을 고르기 직전에 저장한 화면입니다. 빨간 테두리는 클릭하려고 고른 요소의 영역이고, 실제로 누른 지점은 아닙니다. 에이전트는 이 이미지가 아니라 화면 요소 목록의 글자를 보고 고릅니다.</p>
   <ol class="journey">
     {% for s in r.journey %}
     {% set t = s.target %}
@@ -85,7 +82,7 @@
 
   {% set b = r.behavior %}
   {% macro step_links(nos) %}{% if nos %}<dd class="signal-steps">단계 {% for n in nos %}<a href="#step-{{ n }}">{{ n }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}{% endmacro %}
-  <h3 class="sub-title" id="behavior-title">행동 기록 <span class="sub">실행 기록에서 직접 센 값 · 단계 번호를 누르면 그 단계로 갑니다</span></h3>
+  <h3 class="sub-title" id="behavior-title">행동 기록 <span class="sub">실행 기록에서 직접 센 값. 단계 번호를 누르면 그 단계로 갑니다</span></h3>
   <dl class="counts" data-testid="behavior" aria-labelledby="behavior-title">
     <div><dt>단계</dt><dd>{{ b.steps }}</dd></div>
     <div><dt>클릭</dt><dd>{{ b.clicks }}</dd></div>
@@ -111,7 +108,7 @@
   <h2 class="section-title" id="findings-title">발견한 점과 개선 방향</h2>
   {% if r.cause %}
   <div class="cause" data-testid="failure-cause">
-    <p class="eyebrow">실패 원인 후보 · 규칙 기반 분류 · 확신도 {{ r.cause.confidence }}</p>
+    <p class="cause-head">실패 원인 후보(규칙 기반 분류, 확신도 {{ r.cause.confidence }})</p>
     <p class="cause-title">{{ r.cause.title }}</p>
     <p>{{ r.cause.rationale }}</p>
     {% if r.cause.alternatives %}
@@ -132,9 +129,12 @@
     </li>
     {% endfor %}
   </ol>
-  <p class="small">측정: 실행 기록에서 직접 센 사실 · 추정: 계산 규칙이나 LLM의 판단 · 평가 방법: 결과를 해석할 때의 주의점.
+  <p class="basis-legend"><span><span class="basis">측정</span>실행 기록에서 직접 센 사실</span><span><span class="basis">추정</span>계산 규칙이나 LLM의 판단</span><span><span class="basis">평가 방법</span>결과를 해석할 때의 주의점</span></p>
+  <p class="small">
     에이전트 한 번의 실행이므로 모든 항목은 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
 </section>
+
+{% block result_review %}{% endblock %}
 
 {# 참고 자료: 접어 둔다. 점수는 이 한 곳에만 있다. #}
 <section class="more" aria-label="참고 자료">
@@ -153,8 +153,8 @@
     {% endif %}
     {% for s in h.per_step %}
     <div class="step-reasons">
-      <p class="small strong">{{ s.no }}단계 · {{ s.target }}</p>
-      {% if s.candidates %}<p class="small">분석기가 본 목표 후보: {{ s.candidates|join(', ') }}{% if s.selection_reason %} — {{ s.selection_reason }}{% endif %}</p>{% endif %}
+      <p class="small strong">{{ s.no }}단계 {{ s.target }}</p>
+      {% if s.candidates %}<p class="small">분석기가 본 목표 후보: {{ s.candidates|join(', ') }}{% if s.selection_reason %}. 선정 이유: {{ s.selection_reason }}{% endif %}</p>{% endif %}
       <dl class="bars">
         {% for name, score, reason in s.rows %}
         <div><dt>{{ name }}</dt>
@@ -170,11 +170,11 @@
     <summary>실행 기록</summary>
     <dl class="kv">
       <div><dt>실행 ID</dt><dd><code>{{ r.path_run_id }}</code></dd></div>
-      <div><dt>판정 코드</dt><dd><code>{{ v.code }}</code>{% if v.method %} · <code>{{ v.method }}</code>{% endif %}</dd></div>
+      <div><dt>판정 코드</dt><dd><code>{{ v.code }}</code>{% if v.method %} <code>{{ v.method }}</code>{% endif %}</dd></div>
       <div><dt>에이전트 상태</dt><dd><code>{{ r.executor.status }}</code></dd></div>
       {% if r.cause %}<div><dt>원인 분류 코드</dt><dd><code>{{ r.cause.code }}</code></dd></div>{% endif %}
       <div><dt>에이전트 종료 사유</dt><dd>{{ r.executor.stop_reason or '—' }}</dd></div>
-      <div><dt>사람 검수</dt><dd>{{ '아직 안 함' if r.human_review == 'not_reviewed' else (r.human_review or '—') }}</dd></div>
+      <div><dt>사람 검수</dt><dd>{{ r.human_review_text or '아직 안 함' }}</dd></div>
     </dl>
   </details>
 </section>

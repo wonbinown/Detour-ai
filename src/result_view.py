@@ -222,8 +222,8 @@ def build_verdict(judgement: dict | None, path_result: dict | None) -> dict:
     code = j.get("verdict") or "NONE"
     title, explain = VERDICT_TEXT.get(code, NO_VERDICT)
     pr = path_result or {}
-    zero_click = (bool(pr.get("success")) and measured_effort(pr)["click_count"] == 0
-                  and code in ("SUCCESS", "NONE"))
+    clicks = measured_effort(pr)["click_count"] if pr.get("steps") is not None else None
+    zero_click = clicks == 0 and (code == "SUCCESS" or (code == "NONE" and bool(pr.get("success"))))
     criteria = [
         {
             "text": c.get("criterion"),
@@ -487,7 +487,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
         label = m["label_clarity"].get("score")
         if label is not None and label < LOW_LABEL_CLARITY:
             findings.append(_finding(
-                f"{ref} — 이름이 목적을 잘 설명하지 못할 수 있습니다",
+                f"메뉴 이름 {ref}만으로는 목적을 알기 어려울 수 있습니다",
                 f"이름의 명확성 추정 {label}점(LLM 판단). {plain_terms(m['label_clarity'].get('reason'))}".strip(),
                 "이름만 보고 어디로 가는지 알기 어려우면 사용자는 망설이거나 다른 메뉴를 먼저 열어 봅니다.",
                 "사용자가 과제를 말할 때 쓰는 단어로 이름을 바꾸거나 짧은 설명을 붙여 보세요.",
@@ -505,7 +505,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
         if verdict["code"] == "SUCCESS":
             findings.append(_finding(
                 "이번 실행에서는 눈에 띄는 걸림돌이 없었습니다",
-                f"클릭 {ne['click_count']}회, 반응 없는 클릭·되돌아감·반복 0회로 목표에 도달했습니다.",
+                f"클릭 {ne['click_count']}회로 목표에 도달했고, 변화 미관측·이전 주소 재방문·같은 선택 반복은 0회였습니다.",
                 "한 번의 에이전트 실행 결과이므로 사람에게도 쉽다고 단정할 수는 없습니다.",
                 "중요한 과제라면 실제 사용자 몇 명으로 같은 과제를 확인해 보세요.",
                 "measured"))
@@ -520,7 +520,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             known = f"실패 원인 후보는 위 ‘{cause['title']}’ 분류뿐이고, " if cause else ""
             findings.append(_finding(
                 "추가로 측정된 걸림돌은 없습니다",
-                f"{known}클릭 {ne['click_count']}회 동안 반응 없는 클릭·되돌아감·반복·정책 차단은 기록되지 않았습니다.",
+                f"{known}클릭 {ne['click_count']}회 동안 변화 미관측·이전 주소 재방문·같은 선택 반복·안전 정책 차단은 기록되지 않았습니다.",
                 "사이트의 문제인지 에이전트의 판단 문제인지 이 기록만으로는 구분할 수 없습니다.",
                 "에이전트가 지나간 화면을 보고, 목적지로 가는 링크가 첫 화면에서 보였는지 사람이 확인하세요.",
                 "method"))

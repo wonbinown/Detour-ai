@@ -3,6 +3,7 @@
 {% set flow_labels = ['주소 입력', '과제 검토', '수행', '리포트'] %}
 {% block title %}{{ v.d.site }} — {{ v.status_text }} · DETOUR AI{% endblock %}
 {% block content %}
+<p class="sr" id="diagnosis-announcer" aria-live="polite" aria-atomic="true"></p>
 <div id="diagnosis-body" data-testid="diagnosis-body"
   {% if v.active %}data-poll="{{ url_for('diagnosis_api', diagnosis_id=v.d.diagnosis_id) }}" data-revision="{{ v.d.revision }}"{% endif %}>
   {% include "_diagnosis_body.html" %}

@@ -30,6 +30,7 @@ step_friction_analyzer.py/web_app.py는 전부 이 모듈을 import하므로,
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import threading
@@ -139,6 +140,31 @@ DEFAULT_MAX_CALLS_PER_PROCESS = 300
 
 _call_lock = threading.Lock()
 _call_count = 0
+_scope = threading.local()
+
+
+class LLMBudgetError(LLMClientError):
+    """작업 범위(진단 1회)의 호출 상한 도달. 프로세스 누적 상한과 별개다(R1 독립 검토)."""
+
+
+@contextlib.contextmanager
+def call_budget(limit: int):
+    """이 스레드에서 이 블록 안의 실제 API 호출을 limit회로 제한하고 센다. 상한을 넘으면 호출 전에 LLMBudgetError.
+    진단 작업 스레드가 진단마다 쓴다 — 오래 켜 둔 웹 서버에서 프로세스 누적 상한(300회)에 걸려
+    모든 진단이 실패하던 문제와, 다른 요청의 호출이 진단 호출 수에 섞이던 문제를 없앤다."""
+    prev = getattr(_scope, "state", None)
+    state = {"limit": max(0, int(limit)), "used": 0}
+    _scope.state = state
+    try:
+        yield state
+    finally:
+        _scope.state = prev
+
+
+def scoped_calls() -> int | None:
+    """현재 스레드의 작업 범위에서 쓴 호출 수(범위 밖이면 None)."""
+    state = getattr(_scope, "state", None)
+    return state["used"] if state is not None else None
 
 
 def _usage_log_path() -> Path:
@@ -152,6 +178,12 @@ def _purpose_of(schema: dict) -> str:
 
 def _reserve_call() -> int:
     global _call_count
+    state = getattr(_scope, "state", None)
+    if state is not None:
+        if state["used"] >= state["limit"]:
+            raise LLMBudgetError(f"이 진단의 LLM 호출 상한({state['limit']}회)에 도달해 더 수행하지 않았습니다.")
+        state["used"] += 1
+        return state["used"]
     limit = int(os.environ.get("DETOUR_MAX_LLM_CALLS") or DEFAULT_MAX_CALLS_PER_PROCESS)
     with _call_lock:
         if _call_count >= limit:

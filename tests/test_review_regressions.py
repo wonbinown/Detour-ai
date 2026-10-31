@@ -138,7 +138,7 @@ class ReportCopyTest(unittest.TestCase):
                                "target": {"text": "CUSTOMER", "target_type": "navigation"}}]}
         v = _view({"steps": [CLICK_NAV, FINISH_OK], "success": True}, _judgement("SUCCESS"), friction)
         titles = [f["title"] for f in v["findings"]]
-        self.assertIn("‘CUSTOMER’ — 이름이 목적을 잘 설명하지 못할 수 있습니다", titles)
+        self.assertIn("메뉴 이름 ‘CUSTOMER’만으로는 목적을 알기 어려울 수 있습니다", titles)
 
     def test_environment_finding_does_not_repeat_rationale(self):  # R-22
         j = _judgement("FAILURE", "environment_failure")

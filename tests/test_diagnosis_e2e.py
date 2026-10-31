@@ -13,6 +13,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -25,6 +26,17 @@ from src import web_app
 FIXTURES = Path(__file__).resolve().parent / "fixtures_e2e"
 
 
+class SlowFixtureHandler(http.server.SimpleHTTPRequestHandler):
+    """수행 중 상태를 매번 관찰할 수 있게 fixture 응답을 늦춘다(AC-2·AC-3을 조건부가 아니라 항상 검증)."""
+
+    def do_GET(self):
+        time.sleep(0.4)
+        super().do_GET()
+
+    def log_message(self, *args):
+        pass
+
+
 def no_overflow(page):
     return page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0
 
@@ -32,8 +44,7 @@ def no_overflow(page):
 class DiagnosisE2ETest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(FIXTURES))
-        handler.log_message = lambda *a: None
+        handler = functools.partial(SlowFixtureHandler, directory=str(FIXTURES))
         cls.site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         cls.site_url = f"http://127.0.0.1:{cls.site.server_address[1]}/index.html"
         threading.Thread(target=cls.site.serve_forever, daemon=True).start()
@@ -61,7 +72,7 @@ class DiagnosisE2ETest(unittest.TestCase):
     def test_full_diagnosis_flow(self):
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -99,11 +110,18 @@ class DiagnosisE2ETest(unittest.TestCase):
 
             # 3. 진행 화면: 수행 중인 과제와 실제 단계 기록이 보이고, 새로고침해도 이어진다(AC-2, AC-3)
             page.wait_for_selector(".run-tasks", timeout=10000)
-            page.wait_for_selector(".run-task.tone-active .run-live, [data-testid=report]", timeout=90000)
-            if page.locator("[data-testid=report]").count() == 0:
-                self.shot(page, "12_progress")
-                page.reload()
-                page.wait_for_selector(".run-tasks, [data-testid=report]", timeout=10000)
+            # AC-3: 수행 중 과제의 노선(지나간 역)과 실제로 저장된 단계 화면이 보인다
+            page.wait_for_selector(".run-task.tone-active .route .route-stop", timeout=90000)
+            page.wait_for_function("() => { const i = document.querySelector('.run-task.tone-active .run-shot');"
+                                   " return i && i.complete && i.naturalWidth > 0; }", timeout=30000)
+            self.shot(page, "12_progress")
+            # AC-2: 새로고침해도 같은 진단의 진행 상태가 이어서 보인다
+            done_before = page.inner_text("[data-testid=diagnosis-status]")
+            page.reload()
+            page.wait_for_selector(".run-tasks", timeout=10000)
+            self.assertIn("수행 중", page.inner_text("[data-testid=diagnosis-status]"))
+            self.assertIn("수행 중", done_before)
+            self.assertGreaterEqual(page.locator(".run-tasks .run-task").count(), 3)
 
             # 4. 리포트(AC-4, AC-5)
             page.wait_for_selector("[data-testid=report]", timeout=240000)

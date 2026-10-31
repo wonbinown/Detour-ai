@@ -26,7 +26,7 @@
   {% endif %}
   <main class="page" id="main">
     {% if flow_step %}
-    {% set FLOW = flow_labels or ['주소 입력', '과제 선택', '수행·판정', '결과'] %}
+    {% set FLOW = flow_labels or ['주소 입력', '과제 검토', '수행', '리포트'] %}
     <ol class="flow" aria-label="진행 단계">
       {% for name in FLOW %}<li class="{{ 'done' if loop.index < flow_step else ('now' if loop.index == flow_step else '') }}"{% if loop.index == flow_step %} aria-current="step"{% endif %}><span>{{ '%02d'|format(loop.index) }}</span>{{ name }}</li>{% endfor %}
     </ol>

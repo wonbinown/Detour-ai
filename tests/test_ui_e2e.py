@@ -67,7 +67,7 @@ class UiE2ETest(unittest.TestCase):
     def test_user_flow_failure_and_success_paths(self):
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
 
