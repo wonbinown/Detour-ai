@@ -1,0 +1,57 @@
+/* DETOUR AI 모션 — 명세: docs/product/MOTION_SITE_PROMPT.md §5 (D-026).
+   transform·opacity(개별 속성 scale·translate 포함)만 움직인다. 서버가 그린 화면이 최종 상태이고,
+   움직임은 그 위에 잠깐 얹힌다 — 처음부터 숨겨 두는 규칙은 없다. 움직임 줄이기 설정이면 전부 끈다. */
+
+:root {
+  --dur-press: 100ms; --dur-fast: 160ms; --dur-state: 240ms; --dur-enter: 420ms; --dur-draw: 260ms; --dur-hop: 560ms; --dwell: 380ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-in: cubic-bezier(.4, 0, 1, 1); --ease-inout: cubic-bezier(.65, 0, .35, 1);
+  /* linear()를 모르는 브라우저용 대체 곡선 */
+  --ease-spring-soft: cubic-bezier(.22, 1, .36, 1); --dur-spring-soft: 480ms;
+  --ease-spring-pop: cubic-bezier(.34, 1.4, .64, 1); --dur-spring-pop: 600ms;
+  --stagger: 60ms; --stagger-stop: 200ms; --stagger-row: 110ms; --rise: 12px;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* tools/spring_easing.py 출력. soft: bounce 0, visualDuration .42s(넘침 없음, 476ms에 98%) */
+    --ease-spring-soft: linear(0, 0.02, 0.068, 0.134, 0.208, 0.286, 0.363, 0.437, 0.505, 0.568, 0.625, 0.676, 0.721, 0.761, 0.796, 0.826, 0.852, 0.875, 0.894, 0.91, 0.924, 0.936, 0.947, 0.955, 0.962, 0.969, 0.974, 0.978, 0.982, 0.985, 0.987, 0.989, 0.991, 0.993, 0.994, 0.995, 0.996, 0.997, 0.997, 0.998, 1);
+    --dur-spring-soft: 680ms;
+    /* pop: bounce .3, visualDuration .5s(최고 104.6%, 304ms에 98%) */
+    --ease-spring-pop: linear(0, 0.014, 0.053, 0.109, 0.178, 0.255, 0.335, 0.416, 0.495, 0.571, 0.643, 0.708, 0.767, 0.82, 0.866, 0.906, 0.939, 0.967, 0.99, 1.008, 1.022, 1.032, 1.039, 1.043, 1.045, 1.046, 1.045, 1.043, 1.04, 1.037, 1.034, 1.03, 1.026, 1.023, 1.019, 1.016, 1.013, 1.01, 1.008, 1.006, 1.004, 1.003, 1.001, 1, 1, 0.999, 0.998, 0.998, 0.998, 0.998, 0.998, 0.998, 1);
+    --dur-spring-pop: 880ms;
+  }
+}
+
+/* ── 에이전트 표지(히어로 재생): 브랜드 마름모와 같은 모양. 기본은 보이지 않고, 재생 중에만 motion.js가 보인다 ── */
+.route-agent { position: absolute; left: 0; top: 0; width: 18px; height: 18px; z-index: 3; pointer-events: none; opacity: 0; }
+.route-agent::before { content: ""; position: absolute; inset: 0; border-radius: 3px; background: var(--amber); transform: rotate(45deg); box-shadow: 0 0 0 3px var(--night); }
+.route-agent-ping { position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--amber); opacity: 0; }
+
+/* ── 지금 수행 중인 역·준비 단계: 퍼지는 고리(L3, 화면에서 유일한 반복) ── */
+.route.is-live .route-end .route-dot::after,
+.stage-now .stage-mark::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--teal); opacity: 0; pointer-events: none; }
+.stage-now .stage-mark::after { inset: -5px; border-color: var(--amber); }
+@keyframes ping { from { scale: 1; opacity: .55; } to { scale: 2.2; opacity: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .route.is-live .route-end .route-dot::after, .stage-now .stage-mark::after { animation: ping 1.6s var(--ease-out) infinite; }
+
+  /* L0 반응 */
+  .btn { transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), scale var(--dur-press) var(--ease-out); }
+  .btn:active:not(:disabled) { scale: .97; }
+  .switch-ui::after { transition: transform var(--dur-spring-soft) var(--ease-spring-soft), background var(--dur-fast); }
+  .diag-card, .issue a, .result-row-link, .task-edit, .choice { transition: border-color var(--dur-fast), background var(--dur-fast); }
+  /* 아래쪽 목록(.reveal)은 motion.js가 화면에 들어오기 직전에 올린다. CSS 스크롤 연동(view())은 쓰지 않는다:
+     화면 밖 요소를 미리 투명하게 두어 전체 화면 캡처·인쇄에서 내용이 빠졌다(2026-10-31 실측) */
+
+  /* 화면 전환: 같은 사이트 안 이동은 교차 페이드, 같은 과제 노선은 제자리로 옮겨 간다 */
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
+  ::view-transition-group(*) { animation-duration: 360ms; animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+}
+
+/* 움직임 줄이기: 신호는 움직이지 않는 이중 고리, 다시 재생은 숨김 */
+@media (prefers-reduced-motion: reduce) {
+  .route.is-live .route-end .route-dot::after, .stage-now .stage-mark::after { opacity: .5; }
+  .switch-ui::after { transition: background var(--dur-fast); }
+  [data-replay-again] { display: none; }
+}

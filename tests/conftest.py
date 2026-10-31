@@ -14,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-BROWSER_MODULES = {"test_observer", "test_path_executor", "test_browser_safety", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_live_e2e", "test_diagnosis_e2e"}
+BROWSER_MODULES = {"test_observer", "test_path_executor", "test_browser_safety", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_live_e2e", "test_diagnosis_e2e", "test_motion"}
 
 
 def pytest_collection_modifyitems(config, items):

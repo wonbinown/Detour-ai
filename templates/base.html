@@ -6,8 +6,12 @@
   <title>{% block title %}DETOUR AI{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='diagnosis.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='motion.css') }}">
+  {# 첫 그리기 직전(pagereveal)을 가장 먼저 듣는다(D-026): (1) 본문 끝 motion.js보다 먼저 오면 이벤트를 보관해 이어받게 한다
+     (2) POST 뒤 이동처럼 전환이 취소될 때 브라우저가 만든 약속의 거부를 받아 둔다(받지 않으면 오류로 찍혔다) #}
+  <script>addEventListener("pagereveal", function (e) { window.__detourReveal = e; var v = e.viewTransition; if (v) ["ready", "finished", "updateCallbackDone"].forEach(function (k) { if (v[k]) v[k].catch(function () {}); }); });</script>
 </head>
-<body>
+<body{% block body_attr %}{% endblock %}>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
@@ -24,7 +28,9 @@
     MOCK 모드(DETOUR_LLM_PROVIDER=fake): Task·판정·점수는 규칙으로 만든 가짜 결과입니다. 화면·흐름 검증용이며 분석 결과로 쓰면 안 됩니다.
   </div>
   {% endif %}
-  <main class="page" id="main">
+  <main id="main">
+    {% block bleed %}{% endblock %}
+    <div class="page">
     {% if flow_step %}
     {% set FLOW = flow_labels or ['주소 입력', '과제 검토', '수행', '리포트'] %}
     <ol class="flow" aria-label="진행 단계">
@@ -32,12 +38,14 @@
     </ol>
     {% endif %}
     {% block content %}{% endblock %}
+    </div>
   </main>
   <footer class="footer">
     <p>DETOUR AI는 AI 에이전트가 사이트를 직접 사용해 본 기록을 보여 줍니다. 실제 사용자 테스트를 대신하지 않습니다.
       <a href="{{ url_for('about') }}">방법과 한계</a></p>
   </footer>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='motion.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -48,3 +48,8 @@
 - 2차(수정 확인): 29건 해결, 7건 일부, 수정·리디자인이 만든 새 결함 약 15건(중간 2: 프로세스 안전망 상실, 노선 종점 오류) → 모두 수정, `SecondRoundTest`.
 - 3차(단일 검증자, 2차 항목): 9개 묶음 중 6 해결·3 일부, 새 결함 10건(중간 3: 재시작 복구가 꺼져 있던 시간을 수행 시간에 더함, 완료 안 된 과제로의 링크 404, 클릭 뒤 관찰 실패 시 단계 누락) → 모두 수정, `ThirdRoundTest`.
 - 최종: 전체 테스트 318 passed / 1 skipped(live), 실제 서버 QA 38페이지 문제 0건.
+
+## 2026-10-31 모션 (`docs/product/MOTION_SITE_PROMPT.md`)
+| ID | 요구사항 | 구현 | 검증 | 상태 |
+|---|---|---|---|---|
+| D-026 | 모션 사이트 방향(MotionSites 프롬프트 형식 + Motion 원칙), 첫 화면 노선 재생, 노선 그리기, 수행 중 변화, 화면 전환 | `docs/product/MOTION_SITE_PROMPT.md`, `static/motion.css`, `static/motion.js`, `templates/home.html`, `_route.html`, `diagnosis_view.hero_replay` | `tests/test_motion.py` 12개(실제 Chromium: 최종 상태 일치, 4.6초 이내, 움직임 줄이기 0개, 화면 밖 숨김 없음, 바뀐 곳만 움직임, 전환 이름, POST 이동 오류 없음, 늦은 스크립트 깜빡임 없음), 스크린샷 `docs/test_artifacts/motion` | 승인 |

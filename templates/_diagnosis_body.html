@@ -1,6 +1,6 @@
 {% from "_route.html" import route %}
 {% set d = v.d %}
-<header class="diag-head">
+<header class="diag-head" data-enter>
   <div>
     <h1 class="page-title">{{ d.site }}</h1>
     <p class="meta">
@@ -58,7 +58,7 @@
     {% endif %}
     <ul class="task-edit-list">
       {% for r in v.rows %}{% set t = r.task %}
-      <li class="task-edit{% if not r.editable %} is-disabled{% endif %}">
+      <li class="task-edit{% if not r.editable %} is-disabled{% endif %}" data-enter>
         <label class="switch">
           <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not r.editable %}disabled{% endif %}
             aria-label="과제 {{ loop.index }} 수행: {{ t.goal }}"{% if r.reasons %} aria-describedby="reasons-{{ t.task_id }}"{% endif %}>
@@ -94,10 +94,10 @@
   <h2 class="section-title" id="progress-title">과제 수행</h2>
   {% if v.queue_position %}<p class="notice">앞에 진행 중인 진단이 {{ v.queue_position }}개 있습니다. 차례가 되면 바로 시작합니다.</p>{% endif %}
   <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ v.progress.total }}" aria-valuenow="{{ v.progress.done }}"
-    aria-label="끝난 과제 {{ v.progress.done }}개, 전체 {{ v.progress.total }}개"><span style="width: {{ (100 * v.progress.done / v.progress.total)|round|int if v.progress.total else 0 }}%"></span></div>
+    aria-label="끝난 과제 {{ v.progress.done }}개, 전체 {{ v.progress.total }}개">{% set p = (v.progress.done / v.progress.total)|round(3) if v.progress.total else 0 %}<span data-p="{{ p }}" style="--p: {{ p }}"></span></div>
   <ol class="run-tasks">
     {% for r in v.rows if r.task.status != 'off' and (r.task.status != 'rejected' or r.task.enabled) %}{% set t = r.task %}
-    <li class="run-task tone-{{ r.tone }}">
+    <li class="run-task tone-{{ r.tone }}" data-task="{{ t.task_id }}" data-status="{{ t.status }}">
       <div class="run-task-body">
         <p class="run-task-goal">{{ t.goal }}</p>
         <p class="run-task-status">{% if r.kind_text %}{{ r.kind_text }}{% else %}{{ r.status_text }}{% endif %}{% if r.phase_text %}. {{ r.phase_text }}{% endif %}{% if r.duration %} ({{ r.duration }}){% endif %}{% if t.error %}. {{ t.error }}{% endif %}{% if t.status == 'rejected' %}. {{ r.reasons|join(', ') }}{% endif %}</p>
@@ -123,8 +123,8 @@
 </section>
 {% endif %}
 <section class="report-head" data-testid="report">
-  <p class="report-headline">{{ rep.headline }}</p>
-  <ul class="kind-chips">
+  <p class="report-headline" data-enter>{{ rep.headline }}</p>
+  <ul class="kind-chips" data-enter>
     {% for kind, n in rep.counts.items() if n %}<li class="chip chip-kind-{{ kind }}">{{ kind_text[kind] }} {{ n }}</li>{% endfor %}
   </ul>
   {% if rep.judged %}
@@ -146,7 +146,7 @@
       <div class="result-row-link{% if r.detail_url %} is-link{% endif %}">
         <span class="result-kind">{{ r.kind_text or r.status_text }}</span>
         <span class="result-goal">{% if r.detail_url %}<a class="result-goal-link" href="{{ r.detail_url }}">{{ t.goal }}</a>{% else %}{{ t.goal }}{% endif %}{% if t.source == 'user' or t.goal != t.original_goal %} <span class="tag">직접 작성</span>{% endif %}</span>
-        {{ route(r.route, out.kind if out else 'undetermined') }}
+        {{ route(r.route, out.kind if out else 'undetermined', vt=('route-' ~ t.task_id) if r.detail_url else None, draw=True) }}
         <span class="result-meta">
           {%- if out and out.behavior %}클릭 {{ out.behavior.clicks }}번, {{ out.behavior.steps }}단계{% endif %}
           {%- if r.review_text %}. 검수: {{ r.review_text }}{% endif %}
@@ -164,7 +164,7 @@
   {% if rep.top_issues %}
   <ol class="issue-list" data-testid="top-issues">
     {% for f in rep.top_issues %}
-    <li class="issue basis-{{ f.basis }}">
+    <li class="issue basis-{{ f.basis }} reveal">
       <a href="{{ f.url }}">
         <span class="issue-top"><span class="basis">{{ f.basis_text }}</span><span class="issue-title">{{ f.title }}</span></span>
         <span class="issue-evidence">{{ f.evidence }}</span>

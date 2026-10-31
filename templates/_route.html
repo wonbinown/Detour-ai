@@ -1,10 +1,14 @@
-{# 노선도: 에이전트가 지나간 화면 = 역, 클릭 = 구간, 결과 = 종점 모양(D-023).
-   stops: diagnosis_view.route_stops / trail_stops. kind: reached · not_reached · blocked · no_navigation · undetermined · live #}
-{% macro route(stops, kind, label='에이전트가 지나간 길') %}
+{# 노선도: 에이전트가 지나간 화면 = 역, 클릭 = 구간, 결과 = 종점 모양(D-023). 모션은 MOTION_SITE_PROMPT §5.4·§6.1(D-026).
+   stops: diagnosis_view.route_stops / trail_stops. kind: reached · not_reached · blocked · no_navigation · undetermined · live
+   vt: 화면 전환에서 같은 노선을 잇는 이름(리포트 줄 ↔ 과제 결과). 전환하는 순간에만 motion.js가 view-transition-name으로 붙인다.
+   draw: 처음 열 때 역 순서대로 그린다. size: '' 또는 'route-hero' #}
+{% macro route(stops, kind, label='에이전트가 지나간 길', vt=None, draw=False, size='') %}
 {% if stops %}
-<ol class="route route-{{ kind }}{% if kind == 'live' %} is-live{% endif %}" aria-label="{{ label }}">
+<ol class="route route-{{ kind }}{% if kind == 'live' %} is-live{% endif %}{% if size %} {{ size }}{% endif %}" aria-label="{{ label }}"
+  {%- if vt %} data-vt="{{ vt }}"{% endif %}{% if draw %} data-draw{% endif %}>
   {% for s in stops %}
   <li class="route-stop hop-{{ s.effect or 'none' }}{% if loop.last %} route-end{% endif %}">
+    {% if not loop.last %}<span class="route-line" aria-hidden="true"></span>{% endif %}
     <span class="route-dot" aria-hidden="true"></span>
     <span class="route-name">{{ s.title }}</span>
     {% if s.hop %}<span class="route-hop">{{ s.hop }}</span>{% endif %}

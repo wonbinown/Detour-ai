@@ -215,6 +215,45 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
     return view
 
 
+# 첫 화면 노선 재생(MOTION_SITE_PROMPT §5.4 B). 실제 기록이 없을 때만 쓰는 설명 그림 — 화면에 "설명 그림"이라고 밝힌다.
+HERO_ILLUSTRATION = [{"title": "첫 화면", "hop": "‘메뉴’ 클릭", "effect": "navigation"},
+                     {"title": "메뉴 페이지", "hop": "‘목표 링크’ 클릭", "effect": "navigation"},
+                     {"title": "목표 화면", "hop": None, "effect": None}]
+HERO_KINDS = ("reached", "not_reached", "blocked")
+
+
+def hero_replay(project_root: Path, diags: list, urls, scan: int = 5) -> dict:
+    """가장 최근에 끝난 진단의 실제 과제 기록 하나를 고른다. 도착한 과제를 먼저 고르고, MOCK 기록은 쓰지 않는다.
+    없으면 설명 그림(real=False). diags는 최근 순(DiagnosisStore.list)."""
+    scanned = 0
+    for d in diags:
+        if d["status"] not in ("completed", "interrupted"):
+            continue
+        scanned += 1
+        if scanned > scan:
+            break
+        fallback = None
+        for t in d["tasks"]:
+            if t["status"] != "done":
+                continue
+            run = result_view.load_run(Path(project_root), t.get("path_run_id") or "")
+            if not run or result_view.is_mock(run["path_result"]):
+                continue
+            out = diagnosis.task_outcome(project_root, t)
+            stops = route_stops(out.get("journey") or [], out.get("arrival"))
+            if out["kind"] not in HERO_KINDS or len(stops) < 2:
+                continue
+            hero = {"real": True, "stops": stops, "kind": out["kind"], "kind_text": diagnosis.KIND_TEXT[out["kind"]],
+                    "site": d["site"], "goal": t["goal"], "clicks": out["behavior"]["clicks"],
+                    "url": urls["task"](d["diagnosis_id"], t["task_id"])}
+            if out["kind"] == "reached":
+                return hero
+            fallback = fallback or hero
+        if fallback:
+            return fallback
+    return {"real": False, "stops": HERO_ILLUSTRATION, "kind": "reached"}
+
+
 def home_cards(project_root: Path, diags: list, urls) -> list:
     cards = []
     for d in diags:

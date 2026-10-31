@@ -1,25 +1,51 @@
 {% extends "base.html" %}
+{% from "_route.html" import route %}
 {% block title %}DETOUR AI — 사이트 진단{% endblock %}
-{% block content %}
-<section class="hero home-hero" aria-labelledby="hero-title">
-  <h1 id="hero-title"><span>사용자는 당신의 화면에서</span> <span>무엇을 하려 할까요?</span></h1>
-  <p class="answer"><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
-    고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
-  <p class="who"><b>UX 리서처·기획자를 위해:</b> 테스트 과제를 빈 문서에서 쓰지 않고, 화면에서 찾은 후보를 검토하는 데서 시작하세요.</p>
-
-  <form method="post" action="{{ url_for('create_diagnosis') }}" id="new" class="analyze" data-testid="new-diagnosis">
-    <label class="field-label" for="url">진단할 사이트 주소</label>
-    <div class="field">
-      <input type="url" id="url" name="url" placeholder="https://www.python.org/" required
-        inputmode="url" autocomplete="url" spellcheck="false" value="{{ prefill_url or '' }}">
-      <button class="btn solid" type="submit">진단 시작</button>
+{% block body_attr %} class="is-home"{% endblock %}
+{% block bleed %}
+{# 히어로: 밤의 아스팔트 무대(MOTION_SITE_PROMPT §7.1). 문구 H1 A·답 C·대상 1번은 사용자 확정 — 바꾸지 않는다 #}
+<section class="night night-hero" aria-labelledby="hero-title">
+  <div class="night-hero-inner">
+    <h1 id="hero-title" data-enter><span>사용자는 당신의 화면에서</span> <span>무엇을 하려 할까요?</span></h1>
+    <div class="hero-copy">
+      <p class="answer" data-enter><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
+        고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
+      <p class="who" data-enter><b>UX 리서처·기획자를 위해:</b> 테스트 과제를 빈 문서에서 쓰지 않고, 화면에서 찾은 후보를 검토하는 데서 시작하세요.</p>
     </div>
-    {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
-    <p class="field-note">사이트 첫 화면 주소를 넣으세요. 과제 후보를 먼저 보여 드리고, 고른 과제만 수행합니다(과제당 1~2분).
-      로그인·결제·제출은 하지 않습니다. 결과는 AI 에이전트의 실행 기록이며, 실제 사용자 시험을 대신하지 않습니다.</p>
-  </form>
-</section>
 
+    <form method="post" action="{{ url_for('create_diagnosis') }}" id="new" class="analyze hero-form" data-testid="new-diagnosis" data-enter>
+      <label class="field-label" for="url">진단할 사이트 주소</label>
+      <div class="field on-night">
+        <input type="url" id="url" name="url" placeholder="https://www.python.org/" required
+          inputmode="url" autocomplete="url" spellcheck="false" value="{{ prefill_url or '' }}">
+        <button class="btn amber" type="submit">진단 시작</button>
+      </div>
+      {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
+      <p class="field-note">사이트 첫 화면 주소를 넣으세요. 과제 후보를 먼저 보여 드리고, 고른 과제만 수행합니다(과제당 1~2분).
+        로그인·결제·제출은 하지 않습니다. 결과는 AI 에이전트의 실행 기록이며, 실제 사용자 시험을 대신하지 않습니다.</p>
+    </form>
+
+    <figure class="replay" data-replay data-testid="hero-replay" data-real="{{ 1 if hero.real else 0 }}">
+      <div class="replay-track">
+        {{ route(hero.stops, hero.kind, label=('최근 진단에서 에이전트가 지나간 길' if hero.real else '진단 결과 노선도 설명 그림'), size='route-hero') }}
+      </div>
+      <figcaption class="replay-foot">
+        {% if hero.real %}
+        <span><span class="replay-site">{{ hero.site }}</span>에서 ‘<span class="replay-goal">{{ hero.goal.rstrip('. ') }}</span>’ 과제를 수행한 실제 기록을 빠르게 다시 그렸습니다.
+          <span class="replay-result">결과는 {{ hero.kind_text }}, 클릭 {{ hero.clicks }}번입니다.</span></span>
+        {% else %}
+        <span>설명 그림입니다. 진단을 하면 에이전트가 실제로 지나간 페이지가 이 자리에 역으로 그려지고, 끝에 결과 모양이 붙습니다.</span>
+        {% endif %}
+        <span class="replay-actions">
+          {% if hero.real %}<a href="{{ hero.url }}">이 과제 결과 보기</a>{% endif %}
+          <button type="button" class="btn ghost-night sm" data-replay-again hidden>다시 재생</button>
+        </span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+{% endblock %}
+{% block content %}
 <section class="home-list" aria-labelledby="recent-title">
   <div class="section-head">
     <h2 class="section-title" id="recent-title">최근 진단</h2>
@@ -31,7 +57,7 @@
   {% if cards %}
   <ul class="diag-cards" data-testid="diagnosis-list">
     {% for c in cards %}
-    <li>
+    <li class="reveal">
       <a class="diag-card" href="{{ c.url }}">
         <span class="diag-thumb">{% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">{% else %}<span class="diag-thumb-empty" aria-hidden="true">{{ c.d.site[:1]|upper }}</span>{% endif %}</span>
         <span class="diag-card-body">

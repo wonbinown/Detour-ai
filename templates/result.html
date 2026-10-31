@@ -9,7 +9,7 @@
   <a href="{{ url_for('diagnosis_task', diagnosis_id=parent.diagnosis_id, task_id=parent.task_id) }}">진단 안에서 보기(판정 검수)</a>{% endif %}
 </nav>
 {% endif %}{% endblock %}
-<header class="result-head">
+<header class="result-head" data-enter>
   <p class="small">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행, 가짜 결과</span>{% endif %}</p>
   <h1 class="page-title goal">{{ r.goal }}</h1>
   <p class="meta">
@@ -19,7 +19,7 @@
 </header>
 
 {# 1. 무엇을 분석했고 결과는: 독립 판정 / 2. 근거 #}
-<section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title">
+<section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title" data-enter>
   <div class="verdict-main">
     <p class="verdict-title" id="verdict-title">{{ v.title }}</p>
     <p class="verdict-explain">{{ v.explain }}</p>
@@ -52,12 +52,12 @@
 {# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
   <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
-  {% if r.route %}{% from "_route.html" import route %}{{ route(r.route, r.route_kind) }}{% endif %}
+  {% if r.route %}{% from "_route.html" import route %}{{ route(r.route, r.route_kind, vt=('route-' ~ task.task_id) if task is defined and task else None, draw=True) }}{% endif %}
   <p class="small journey-legend">단계마다 에이전트가 행동을 고르기 직전에 저장한 화면입니다. 빨간 테두리는 클릭하려고 고른 요소의 영역이고, 실제로 누른 지점은 아닙니다. 에이전트는 이 이미지가 아니라 화면 요소 목록의 글자를 보고 고릅니다.</p>
   <ol class="journey">
     {% for s in r.journey %}
     {% set t = s.target %}
-    <li class="leg effect-{{ s.effect or s.action }}" id="step-{{ s.no }}" tabindex="-1">
+    <li class="leg effect-{{ s.effect or s.action }} reveal" id="step-{{ s.no }}" tabindex="-1">
       <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener"{% if t %} style="aspect-ratio: {{ t.ratio }}"{% endif %}>
         <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 화면: {{ s.title }}" loading="lazy">
         {% if t and not t.offscreen %}<span class="target-box" aria-hidden="true" style="left: {{ t.left }}%; top: {{ t.top }}%; width: {{ t.width }}%; height: {{ t.height }}%"></span>{% endif %}
@@ -73,7 +73,7 @@
     </li>
     {% endfor %}
     {% if r.arrival and r.arrival.screenshot %}
-    <li class="leg arrival">
+    <li class="leg arrival reveal">
       <a class="shot" href="{{ r.arrival.screenshot }}" target="_blank" rel="noopener">
         <img src="{{ r.arrival.screenshot }}" alt="도착 화면: {{ r.arrival.title }}" loading="lazy">
       </a>
@@ -125,7 +125,7 @@
   {% endif %}
   <ol class="findings">
     {% for f in r.findings %}
-    <li class="finding basis-{{ f.basis }}">
+    <li class="finding basis-{{ f.basis }} reveal">
       <p class="finding-title"><span class="basis">{{ f.basis_text }}</span>{{ f.title }}</p>
       <dl>
         <div><dt>근거</dt><dd>{{ f.evidence }}</dd></div>

@@ -312,10 +312,12 @@ def validation_text(code):
 
 def _home(form_error=None, prefill_url=None, status=200):
     store, _ = _diag_runtime()
-    cards = diagnosis_view.home_cards(PROJECT_ROOT, store.list(limit=30), DIAG_URLS)
+    diags = store.list(limit=30)
+    cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
     quality = diagnosis.review_agreement(PROJECT_ROOT)
+    hero = diagnosis_view.hero_replay(PROJECT_ROOT, diags, DIAG_URLS)
     return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
-                           prefill_url=prefill_url), status
+                           prefill_url=prefill_url, hero=hero), status
 
 
 @app.route("/")

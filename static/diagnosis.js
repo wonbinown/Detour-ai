@@ -24,7 +24,10 @@
       return fetch(window.location.pathname, { headers: { "X-Partial": "body" }, cache: "no-store" })
         .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
         .then(function (html) {
+          // 바뀌기 전 모습을 적어 두고, 새 본문에서 바뀐 곳만 움직인다(새 역, 상태, 진행 막대 — motion.js)
+          var before = window.DetourMotion ? window.DetourMotion.snapshot(body) : null;
           body.innerHTML = html;
+          if (before) window.DetourMotion.settle(body, before);
           if (focusId) {
             var again = document.getElementById(focusId);
             if (again) again.focus({ preventScroll: true });
@@ -43,7 +46,8 @@
           if (String(state.revision) === String(revision)) { next(); return; }
           if (!state.active) {
             // 준비가 끝나거나 진단이 끝나면 화면 구조가 바뀌므로 전체를 다시 읽는다(단계 표시·제목 포함).
-            window.location.reload();
+            // reload()는 화면 전환 대상이 아니라 브라우저가 전환을 취소하며 오류를 남겼다 — 같은 주소로 바꿔 읽는다(D-026).
+            window.location.replace(window.location.href);
             return;
           }
           // 다시 그리기에 성공했을 때만 revision을 넘긴다(실패하면 다음 확인에서 다시 시도)

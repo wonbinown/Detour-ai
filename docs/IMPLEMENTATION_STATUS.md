@@ -64,3 +64,9 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 
 다음 시작점: (1) 판정 검수를 실제로 해서 일치율을 재기 시작 (2) R2: 사이트별 기록·지난 진단과 비교(B-04), 관찰 확장(B-10), 행동 확장(B-08)
 (3) Plex Sans KR 서브셋(B-14), React 미리보기 정리 또는 제거 결정.
+
+## 2026-10-31 모션(D-026)
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| 첫 화면 노선 재생, 노선 그리기, 수행 중 변화, 화면 전환, 움직임 줄이기 | E2E Verified (Chromium) | `tests/test_motion.py`, 가짜 LLM 진단을 끝까지 돌린 프레임, `docs/test_artifacts/motion` |
+| Safari·Firefox, 저사양 휴대폰 | 미검증 | 교차 문서 화면 전환은 Chromium 계열만. 나머지는 전환 없이 이동 |

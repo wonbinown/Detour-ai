@@ -26,8 +26,34 @@
 .panel .section-title { margin-top: 0; }
 
 /* ── 홈 ── */
-.home-hero { padding-bottom: 8px; }
-.home-list { margin-top: 64px; }
+.home-list { margin-top: 8px; }
+
+/* 히어로: 밤의 아스팔트 무대. 제목 → 설명·입력 → 노선 재생(MOTION_SITE_PROMPT §7.1) */
+.night-hero { background: var(--night); padding: clamp(36px, 6vw, 72px) clamp(16px, 4vw, 48px) clamp(28px, 4vw, 48px); }
+.night-hero-inner { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-areas: "title title" "copy form" "stage stage"; gap: 28px clamp(24px, 4vw, 56px); align-items: start; }
+.night-hero h1 { grid-area: title; font: 600 var(--fs-display)/1.08 var(--body); letter-spacing: -.04em; color: var(--night-ink); margin: 0; }
+.night-hero h1 span { display: block; }
+.hero-copy { grid-area: copy; }
+.night-hero .answer { font-size: 17px; line-height: 1.7; color: var(--night-ink-2); margin-bottom: 14px; }
+.night-hero .answer b { color: var(--night-ink); }
+.night-hero .who { font-size: var(--fs-s); color: var(--night-ink-2); margin-bottom: 0; }
+.night-hero .who b { color: var(--night-ink); }
+.hero-form { grid-area: form; max-width: none; }
+.night .field-label { color: var(--night-ink); }
+.night .field-note { color: var(--night-ink-2); font-size: 13px; }
+.night .field-error { color: var(--night-no); }
+.field.on-night { background: var(--night-2); border-color: var(--night-ink-2); }
+.field.on-night input { color: var(--night-ink); }
+.field.on-night input::placeholder { color: #8A928D; }
+
+.replay { grid-area: stage; margin: 20px 0 0; padding-top: 28px; border-top: 1px solid var(--night-line); }
+.replay-track { position: relative; }
+.replay-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; margin-top: 22px; font-size: var(--fs-s); color: var(--night-ink-2); }
+.replay-foot > span:first-child { max-width: 46em; }
+.replay-site, .replay-goal { color: var(--night-ink); }
+.replay-actions { display: inline-flex; align-items: center; gap: 16px; }
+.replay-actions a { color: var(--night-ink); font-weight: 600; }
 .diag-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .diag-card { display: grid; grid-template-columns: 144px minmax(0, 1fr); gap: 18px; padding: 12px; background: var(--sheet);
   border-radius: var(--r-card); border: 1.5px solid transparent; text-decoration: none; }
@@ -53,12 +79,11 @@
 /* ── 준비 단계: 지금 단계만 움직인다 ── */
 .stage-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }
 .stage { display: flex; align-items: center; gap: 12px; color: var(--ink-2); }
-.stage-mark { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--rule); flex: none; background: var(--paper); }
+.stage-mark { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--rule); flex: none; background: var(--paper); }
 .stage-done { color: var(--ink); }
 .stage-done .stage-mark { background: var(--ok); border-color: var(--ok); }
 .stage-now { color: var(--ink); font-weight: 600; }
-.stage-now .stage-mark { border-color: var(--amber); background: var(--amber); animation: pulse 1.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .stage-now .stage-mark { animation: none; } }
+.stage-now .stage-mark { border-color: var(--amber); background: var(--amber); }
 .start-shot { margin: 18px 0 0; }
 .start-shot img { display: block; width: 100%; max-width: 560px; border-radius: var(--r-card); background: var(--mute-bg); box-shadow: 0 0 0 1px var(--rule); }
 .start-shot figcaption { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
@@ -97,12 +122,12 @@
   .switch-ui::after { background: ButtonText; }
   .switch input:checked + .switch-ui { background: Highlight; border-color: Highlight; }
   .switch input:checked + .switch-ui::after { background: HighlightText; }
-  .route-stop::before { background: CanvasText; }
+  .route-line { background: CanvasText; }
 }
 
 /* ── 수행 진행 ── */
 .progress-bar { height: 6px; background: var(--mute-bg); border-radius: 3px; overflow: hidden; margin: 4px 0 20px; }
-.progress-bar span { display: block; height: 100%; background: var(--teal); transition: width 400ms ease; }
+.progress-bar span { display: block; height: 100%; background: var(--teal); transform-origin: left center; scale: var(--p, 0) 1; }
 .run-tasks { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
 .run-task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 16px 18px; background: var(--sheet); border-radius: var(--r-card); }
 .run-task.tone-idle, .run-task.tone-muted { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
@@ -154,9 +179,8 @@
    도착: 이중 원 종점 · 도달 못 함: 붉은 차단 막대 · 제한으로 멈춤: 호박색 마름모 · 클릭 후 변화 없음: 빈 고리 */
 .route { list-style: none; margin: 10px 0 2px; padding: 0; display: flex; align-items: flex-start; overflow-x: auto; scrollbar-width: thin; }
 .route-stop { position: relative; flex: 1 1 0; min-width: 120px; max-width: 260px; padding: 26px 16px 0 0; }
-/* 선 그리기 애니메이션은 뺐다: transform 애니메이션이 일부 렌더링 환경에서 끝까지 그려지지 않아 선이 토막으로 남았다(2026-10-31 실측) */
-.route-stop::before { content: ""; position: absolute; left: 8px; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--amber); }
-.route-stop.route-end::before { display: none; }
+/* 구간 선은 실제 요소다. 기본 상태는 다 그려진 선이고, 그리는 움직임은 motion.js가 잠깐 얹는다(끝나면 원래 스타일, D-026) */
+.route-line { position: absolute; left: 8px; right: 0; top: 7px; height: 4px; border-radius: 2px; background: var(--amber); transform-origin: left center; }
 .route-dot { position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--paper); border: 4px solid var(--ink); z-index: 1; }
 .route-name { display: block; font-size: 13px; color: var(--ink-2); line-height: 1.4; max-height: 2.8em; overflow: hidden; }
 .route-hop { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--ink); }
@@ -169,12 +193,23 @@
 .route-blocked .route-end .route-dot { width: 16px; height: 16px; top: 1px; left: 1px; border: 0; border-radius: 2px; background: var(--amber); transform: rotate(45deg); }
 .route-undetermined .route-end .route-dot, .route-missing .route-end .route-dot { border-color: var(--ink-2); border-style: dotted; }
 .route-end .route-name { color: var(--ink); font-weight: 600; }
-/* 수행 중: 지금 역 하나만 깜빡인다(화면에서 유일한 반복 움직임) */
-.route.is-live .route-end .route-dot { border-color: var(--teal); animation: pulse 1.4s ease-in-out infinite; }
+/* 수행 중: 지금 역에서 고리가 퍼진다(화면에서 유일한 반복 움직임, motion.css) */
+.route.is-live .route-end .route-dot { border-color: var(--teal); }
 
-@media (prefers-reduced-motion: reduce) {
-  .route.is-live .route-end .route-dot { animation: none; }
-}
+/* 히어로 크기(MOTION_SITE_PROMPT §6.1): 점 26px, 선 6px, 이름 16px — 밤 바탕 */
+.route-hero { margin: 0; overflow: visible; }
+.route-hero .route-stop { min-width: 0; max-width: none; padding: 44px 20px 0 0; }
+.route-hero .route-end { flex: 0 0 200px; max-width: 200px; padding-right: 0; } /* 고정 폭: 역 위치가 글꼴 로딩에 따라 움직이지 않게 */
+.route-hero .route-line { left: 13px; top: 10px; height: 6px; border-radius: 3px; }
+.route-hero .route-dot { width: 26px; height: 26px; border: 5px solid var(--night-ink); background: var(--night); }
+.route-hero .route-name { font-size: 16px; color: var(--night-ink); }
+.route-hero .route-hop { margin-top: 4px; font-size: var(--fs-s); color: var(--amber); }
+.route-hero .hop-no_observable_change .route-dot, .route-hero .hop-error .route-dot { border-color: var(--night-no); }
+.route-hero .hop-no_observable_change .route-hop, .route-hero .hop-error .route-hop { color: var(--night-no); }
+.route-hero.route-reached .route-end .route-dot { background: var(--night-ok); border-color: var(--night-ok); box-shadow: 0 0 0 4px var(--night), 0 0 0 7px var(--night-ok); }
+.route-hero.route-not_reached .route-end .route-dot { width: 8px; height: 36px; top: -5px; left: 9px; border: 0; border-radius: 2px; background: var(--night-no); box-shadow: none; }
+.route-hero.route-blocked .route-end .route-dot { width: 22px; height: 22px; top: 2px; left: 2px; border: 0; border-radius: 3px; background: var(--amber); }
+.route-hero .route-end .route-name { color: var(--night-ink); }
 
 /* 과제 화면의 단계 카드도 같은 노선으로 잇는다 */
 .journey { gap: 16px 22px; }
@@ -201,6 +236,7 @@
 .prose .kv div { grid-template-columns: 7em 1fr; }
 
 @media (max-width: 760px) {
+  .night-hero-inner { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "copy" "form" "stage"; gap: 22px; }
   .review-layout { grid-template-columns: 1fr; }
   .start-shot.sticky { position: static; }
   .run-task { grid-template-columns: 1fr; }
@@ -213,8 +249,12 @@
 @media (max-width: 560px) {
   .route { flex-direction: column; overflow: visible; }
   .route-stop { max-width: none; min-width: 0; padding: 0 0 16px 32px; }
-  .route-stop::before { left: 7px; right: auto; top: 12px; bottom: 0; width: 4px; height: auto; }
+  .route-line { left: 7px; right: auto; top: 12px; bottom: 0; width: 4px; height: auto; transform-origin: center top; }
   .route-not_reached .route-end .route-dot { width: 26px; height: 6px; top: 6px; left: -4px; }
+  .route-hero .route-stop { flex: 0 0 auto; padding: 0 0 26px 46px; }
+  .route-hero .route-end { flex: 0 0 auto; max-width: none; padding-bottom: 0; }
+  .route-hero .route-line { left: 10px; top: 16px; width: 6px; }
+  .route-hero.route-not_reached .route-end .route-dot { width: 36px; height: 8px; top: 9px; left: -5px; }
   .diag-card { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
   .diag-issue { white-space: normal; }
 }
