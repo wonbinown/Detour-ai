@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}개선 전후 비교 — {{ ts.name }} · DETOUR AI{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="위치">
+  {% if ts.project_id %}<a href="{{ url_for('project_detail', project_id=ts.project_id) }}">{{ ts.start_url.split('/')[2] }}</a><span aria-hidden="true">›</span>{% endif %}
+  <a href="{{ url_for('task_set_page', set_id=ts.set_id) }}">{{ ts.name }}</a><span aria-hidden="true">›</span><span aria-current="page">비교</span>
+</nav>
+<h1 class="page-title">개선 전후 비교</h1>
+
+<dl class="contract compare-head" data-testid="compare-head">
+  <div><dt>이전</dt><dd><a href="{{ url_for('diagnosis_page', diagnosis_id=a.diagnosis_id) }}">{{ a.created_at[:16].replace('T', ' ') }}</a>{% if a.task_set %} <span class="sub">v{{ a.task_set.version }}</span>{% endif %}</dd></div>
+  <div><dt>이후</dt><dd><a href="{{ url_for('diagnosis_page', diagnosis_id=b.diagnosis_id) }}">{{ b.created_at[:16].replace('T', ' ') }}</a>{% if b.task_set %} <span class="sub">v{{ b.task_set.version }}</span>{% endif %}</dd></div>
+  <div class="contract-next"><dt>그 사이 바꾼 점</dt><dd>{{ b.change_note or '기록 없음' }}</dd></div>
+</dl>
+
+{% if error %}
+<div class="notice" role="alert" data-testid="compare-refused"><strong>같은 조건으로 비교할 수 없습니다.</strong> {{ error }}</div>
+<p><a class="btn line sm" href="{{ url_for('task_set_page', set_id=ts.set_id) }}">과제 세트로 돌아가기</a></p>
+{% else %}
+<p class="small">조건: 과제 세트 v{{ c.version.version }}, {{ c.conditions_text }}. 두 진단 모두 같은 과제 문장·성공 기준·조건으로 돌았습니다.
+  <b>진단마다 에이전트 한 번의 실행이라, 차이를 개선 효과로 단정할 수 없습니다.</b> 중요한 판단은 같은 조건으로 여러 번 돌리거나 사람이 확인하세요.</p>
+<ul class="kind-chips" data-testid="compare-counts">
+  {% for key, n in c.counts.items() if n %}<li class="chip chip-change-{{ key }}">{{ {'better': '나아짐', 'worse': '나빠짐', 'same': '같음', 'shorter': '더 짧은 길', 'longer': '더 긴 길', 'na': '비교할 수 없음'}[key] }} {{ n }}</li>{% endfor %}
+</ul>
+<table class="data-table compare-table" data-testid="compare-table">
+  <thead><tr><th scope="col">과제</th><th scope="col">이전</th><th scope="col">이후</th><th scope="col">변화(AI 판정)</th><th scope="col">사람 검수</th></tr></thead>
+  <tbody>
+    {% for r in c.rows %}
+    <tr class="change-{{ r.change }}">
+      <td data-label="과제">{{ r.item.goal }}{% if not r.fair %} <span class="tag tag-signal">기준이 새로 만들어진 과제</span>{% endif %}</td>
+      {% for side, d in ((r.a, a), (r.b, b)) %}
+      <td data-label="{{ '이전' if loop.first else '이후' }}">
+        {% if side.kind %}<a href="{{ url_for('diagnosis_task', diagnosis_id=d.diagnosis_id, task_id=side.task_id) }}">{{ side.kind_text }}</a>
+          <span class="sub">클릭 {{ side.clicks }}번, {{ side.steps }}단계{% if side.signals %}, 걸림돌 신호 {{ side.signals }}{% endif %}</span>
+        {% else %}<span class="sub">{{ side.status_text }}</span>{% endif %}
+      </td>
+      {% endfor %}
+      <td data-label="변화(AI 판정)"><b>{{ r.change_text }}</b></td>
+      <td data-label="사람 검수"><span class="sub">이전: {{ r.a.review_text or '없음' }}<br>이후: {{ r.b.review_text or '없음' }}</span>
+        {% if r.human_change %}<br>사람 결론 기준: {{ {'better': '나아짐', 'worse': '나빠짐', 'same': '같음', 'shorter': '같음', 'longer': '같음', 'na': '비교할 수 없음'}[r.human_change] }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

@@ -30,14 +30,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import result_view
+from . import result_view, reviews
 
 MAX_TASKS = 5
 MAX_GOAL_CHARS = 120
 DEFAULT_MAX_CALLS = 120          # 진단 1회 LLM 호출 상한(AC-10). DETOUR_DIAGNOSIS_MAX_CALLS로 조정
 PER_TASK_CALL_RESERVE = 35       # 과제 1개가 쓸 수 있는 최대 호출 추정(수행 8 + 판정 1 + 마찰 3×8 + 여유)
 _ID_RE = re.compile(r"^D[0-9]{8}T[0-9]{6}_[0-9a-f]{6}$")
-_TASK_ID_RE = re.compile(r"^[TU]-[0-9]{3}$")
+_TASK_ID_RE = re.compile(r"^[TUS]-[0-9]{3}$")  # T: 과제 찾기, U: 직접 추가, S: 과제 세트(F3)
 
 ACTIVE = ("preparing", "queued", "running")
 TASK_FINAL = ("done", "error", "rejected", "skipped_budget", "interrupted", "off")
@@ -225,6 +225,17 @@ class Engine:
         diag["start_title"] = evidence["page"].get("title")
         diag["tasks"] = [_task_from_spec(s) for s in specs["task_specs"][:MAX_TASKS]]
 
+    def observe(self, diag: dict, set_stage) -> None:
+        """과제 세트로 다시 진단할 때(F3): 관찰만 한다. 과제·성공 기준은 세트에서 이미 정해져 있다(LLM 호출 없음)."""
+        from . import browser_safety, observer, task_discovery
+
+        obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root,
+                                    policy=browser_safety.default_policy())
+        diag["observation_run_id"] = obs["run_id"]
+        evidence = task_discovery.load_evidence(self.root / "data" / "runs" / obs["run_id"] / "evidence.json")
+        diag["start_url"] = evidence["page"]["url"]
+        diag["start_title"] = evidence["page"].get("title")
+
     def validate_user_tasks(self, diag: dict, tasks: list) -> dict:
         """고친·추가한 과제를 다시 검증하고 성공 기준을 만든다(AC-6). 결과는 진단 폴더에만 저장."""
         from . import task_discovery, task_validator
@@ -246,8 +257,14 @@ class Engine:
         task_info = {"task_method": "diagnosis", "task_id": task["task_id"], "task": task["goal"],
                      "start_url": diag.get("start_url") or diag["url"],
                      "source_observation_run_id": diag["observation_run_id"]}
+        cond = diag.get("conditions")  # 과제 세트 버전의 실행 조건(F3). 없으면 기존 기본값
+        extra = {}
+        if cond:
+            from . import task_sets
+
+            extra = {"max_steps": task_sets.clean_conditions(cond)["max_steps"], "viewport": task_sets.viewport_size(cond)}
         pr = path_executor.execute_path(self.root, path_run_id, task_info, headless=self.headless,
-                                        policy=browser_safety.default_policy(), on_step=on_step)
+                                        policy=browser_safety.default_policy(), on_step=on_step, **extra)
         set_phase("judge")
         judgement = outcome_judge.judge_and_classify(self.root, path_run_id, spec)
         verdict = judgement["judgement"]["verdict"]
@@ -273,6 +290,28 @@ def _task_from_spec(spec: dict) -> dict:
         "enabled": runnable and not predicted_met,
         "status": "pending" if runnable and not predicted_met else ("rejected" if not runnable else "off"),
     }
+
+
+def create_for_task_set(store: "DiagnosisStore", ts: dict, version_no: int, change_note: str = "") -> dict:
+    """과제 세트 버전으로 새 진단을 만든다(F3). 과제·성공 기준·조건을 세트에서 그대로 가져온다.
+    change_note: 지난 측정 뒤 사이트에서 무엇을 바꿨는지(개선 전후 비교에 표시)."""
+    from . import task_sets
+
+    v = task_sets.version(ts, version_no)
+    if not v:
+        raise ValueError("과제 세트 버전을 찾을 수 없습니다.")
+    tasks, specs = task_sets.tasks_for_run(ts, v)
+    diag = store.create(ts["start_url"])
+
+    def fill(d):
+        d["task_set"] = {"set_id": ts["set_id"], "version": v["version"], "name": ts["name"]}
+        d["conditions"] = task_sets.clean_conditions(v["conditions"])
+        d["change_note"] = " ".join((change_note or "").split())[:200]
+        d["tasks"] = tasks
+
+    store.update(diag["diagnosis_id"], fill)
+    store.save_specs(diag["diagnosis_id"], specs)
+    return store.load(diag["diagnosis_id"])
 
 
 # ---------------------------------------------------------------------------
@@ -362,7 +401,10 @@ class Worker:
         with llm_client.call_budget(diag["max_calls"]):
             start_calls = self.engine.calls_made()
             try:
-                self.engine.prepare(diag, set_stage)
+                if diag.get("task_set"):
+                    self.engine.observe(diag, set_stage)  # 과제·기준은 세트에서(과제 찾기·기준 생성 생략)
+                else:
+                    self.engine.prepare(diag, set_stage)
             except Exception as e:  # noqa: BLE001
                 diag["status"], diag["error"] = "failed", friendly_error(e)
                 diag["llm_calls"] = self.engine.calls_made() - start_calls
@@ -627,35 +669,40 @@ def resume(diag: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 사람 검수(B-06) — 원 판정 파일은 바꾸지 않고 별도 파일에 둔다(D-021)
+# 사람 검수(B-06 → F2) — 원 판정 파일은 바꾸지 않는다(D-021). 여러 검수·최종 판단은 src/reviews.py(덧붙이기 기록, D-029)
 # ---------------------------------------------------------------------------
 
-REVIEW_CHOICES = {"agree": "판정이 맞음", "disagree": "판정이 틀림", "unsure": "판단 보류"}
+REVIEW_CHOICES = reviews.REVIEW_CHOICES
 
 
 def review_path(project_root: Path, path_run_id: str) -> Path:
+    """예전 형식(실행당 1건) 파일 위치. 새 검수는 여기에 쓰지 않는다(읽기만 — reviews._legacy)."""
     return Path(project_root) / "data" / "human_reviews" / f"{path_run_id}.json"
 
 
 def load_review(project_root: Path, path_run_id: str | None) -> dict | None:
+    """리포트·목록이 쓰는 검수 요약. choice는 사람 쪽 결론(최종 판단 > 일치한 의견), 의견이 갈리면 None."""
     if not path_run_id:
         return None
     try:
-        return json.loads(review_path(project_root, path_run_id).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        s = reviews.summary(project_root, path_run_id)
+    except reviews.ReviewError:
         return None
+    if s["status"] == "none":
+        return None
+    last = (s["opinions"] or [{}])[-1]
+    return {"choice": s["effective_choice"], "reason": last.get("reason", ""), "status": s["status"],
+            "text": reviews.summary_text(s), "count": len(s["reviews"])}
 
 
-def save_review(project_root: Path, path_run_id: str, choice: str, reason: str, judge_verdict: str | None) -> dict:
-    if choice not in REVIEW_CHOICES:
-        raise ReviewError("검수 선택지가 올바르지 않습니다.")
-    review = {"path_run_id": path_run_id, "choice": choice, "reason": " ".join((reason or "").split())[:300],
-              "judge_verdict_at_review": judge_verdict, "reviewed_at": _now(),
-              "note": "검수자 1명의 의견이며 실제 사용자 검증이 아니다."}
-    path = review_path(project_root, path_run_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(review, ensure_ascii=False, indent=2), encoding="utf-8")
-    return review
+def save_review(project_root: Path, path_run_id: str, choice: str, reason: str, judge_verdict: str | None,
+                reviewer: str = "", evidence: list | None = None) -> dict:
+    """검수 1건을 덧붙인다(이전 검수를 덮지 않는다)."""
+    try:
+        return reviews.add_review(project_root, path_run_id, choice, reason, reviewer=reviewer, evidence=evidence,
+                                  judge_verdict=judge_verdict)
+    except reviews.ReviewError as e:
+        raise ReviewError(str(e)) from e
 
 
 # ---------------------------------------------------------------------------
@@ -774,20 +821,20 @@ def find_by_path_run(store: "DiagnosisStore", path_run_id: str) -> dict | None:
 
 
 def review_agreement(project_root: Path) -> dict:
-    """전체 검수 집계: 판정 일치율(PRODUCT_STRATEGY 품질 지표). 판단 보류는 분모에서 뺀다."""
-    base = Path(project_root) / "data" / "human_reviews"
-    agree = disagree = unsure = 0
-    if base.exists():
-        for p in base.glob("*.json"):
-            try:
-                c = json.loads(p.read_text(encoding="utf-8")).get("choice")
-            except (OSError, json.JSONDecodeError):
-                continue
-            agree += c == "agree"
-            disagree += c == "disagree"
-            unsure += c == "unsure"
+    """전체 검수 집계: 판정 일치율(PRODUCT_STRATEGY 품질 지표). 실행마다 사람 쪽 결론 하나로 센다(최종 판단 > 일치한 의견).
+    판단 보류는 분모에서 빼고, 검수자 의견이 갈린 실행은 따로 센다."""
+    agree = disagree = unsure = split = 0
+    for run_id in reviews.all_run_ids(project_root):
+        s = reviews.summary(project_root, run_id)
+        if s["status"] == "split":
+            split += 1
+            continue
+        c = s["effective_choice"]
+        agree += c == "agree"
+        disagree += c == "disagree"
+        unsure += c == "unsure"
     decided = agree + disagree
-    return {"agree": agree, "disagree": disagree, "unsure": unsure,
+    return {"agree": agree, "disagree": disagree, "unsure": unsure, "split": split,
             "rate": round(100 * agree / decided) if decided else None}
 
 

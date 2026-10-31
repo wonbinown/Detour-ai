@@ -218,9 +218,9 @@ class MotionBrowserTest(unittest.TestCase):
         # POST 제출 뒤 303 이동은 화면 전환이 취소된다. 그 거부가 오류로 찍히지 않아야 한다(2026-10-31 실측 회귀)
         page = self.page()
         page.goto(self.report_url() + "/t/T-002")
-        page.check("input[name=choice][value=agree]")
-        page.click(".review-form button[type=submit]")
-        page.wait_for_url("**saved=1**")
+        page.check("[data-testid=review-form] input[name=choice][value=agree]")
+        page.click("[data-testid=review-form] button[type=submit]")
+        page.wait_for_url("**saved=review**")  # F2: 공용 검수 경로(/runs/<id>/reviews)
         page.wait_for_timeout(600)
         self.assertEqual(self.errors, [])
 

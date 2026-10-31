@@ -60,9 +60,9 @@
 <section class="home-list" aria-labelledby="recent-title">
   <div class="section-head">
     <h2 class="section-title" id="recent-title">최근 진단</h2>
-    {% if quality.agree or quality.disagree or quality.unsure %}
-    <p class="section-meta" data-testid="review-quality">판정 검수 {{ quality.agree + quality.disagree + quality.unsure }}건
-      {%- if quality.rate is not none %}, 판정과 같음 {{ quality.rate }}%{% endif %}{% if quality.unsure %}, 판단 보류 {{ quality.unsure }}건{% endif %}</p>
+    {% if quality.agree or quality.disagree or quality.unsure or quality.split %}
+    <p class="section-meta" data-testid="review-quality">판정 검수 {{ quality.agree + quality.disagree + quality.unsure + quality.split }}건
+      {%- if quality.rate is not none %}, 판정과 같음 {{ quality.rate }}%{% endif %}{% if quality.unsure %}, 판단 보류 {{ quality.unsure }}건{% endif %}{% if quality.split %}, 검수자 의견 갈림 {{ quality.split }}건{% endif %}</p>
     {% endif %}
   </div>
   {% if cards %}

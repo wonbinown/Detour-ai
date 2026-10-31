@@ -29,6 +29,7 @@ STAGES = [("observe", "첫 화면 관찰"), ("discover", "과제 후보 찾기")
 VALIDATION_TEXT = {
     **result_view.VALIDATION_TEXT,
     "likely_met_on_start_page": "시작 화면에서 이미 이룰 수 있어 보입니다. 켜면 길찾기 평가가 되지 않을 수 있습니다",
+    "criteria_from_validator": "과제 세트에서 고친 과제라 성공 기준이 없습니다. 진단을 시작할 때 새로 만듭니다(이 과제만 이전 버전과 같은 조건이 아님)",
 }
 
 RUN_TONE = {"reached": "ok", "no_navigation": "ok", "not_reached": "no", "blocked": "warn",
@@ -173,9 +174,10 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
 def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict:
     """진단 화면 전체 값. urls: {"screenshot": f(pid, file), "observation": f(run_id), "task": f(did, tid)}."""
     status = diag["status"]
-    stage_index = next((i for i, (k, _) in enumerate(STAGES) if k == diag.get("stage")), len(STAGES))
+    stage_list = STAGES[:1] if diag.get("task_set") else STAGES  # 과제 세트 재진단은 관찰만(F3)
+    stage_index = next((i for i, (k, _) in enumerate(stage_list) if k == diag.get("stage")), len(stage_list))
     stages = [{"label": label, "state": "done" if i < stage_index else ("now" if i == stage_index and status == "preparing" else "todo")}
-              for i, (_, label) in enumerate(STAGES)]
+              for i, (_, label) in enumerate(stage_list)]
     rows = task_rows(project_root, diag, urls)
     to_run = [r for r in rows if r["task"]["status"] != "off" and (r["task"]["status"] != "rejected" or r["task"].get("enabled"))]
     finished = [r for r in to_run if r["task"]["status"] in ("done", "error", "skipped_budget", "interrupted", "rejected")]
@@ -208,7 +210,7 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
             r["route"] = route_stops(out["journey"], out.get("arrival")) if out and out["kind"] != "missing" else None
             r["tone"] = KIND_TONE.get(out["kind"], "muted") if out else TASK_TONE.get(r["task"]["status"], "idle")
             r["detail_url"] = urls["task"](diag["diagnosis_id"], r["task"]["task_id"]) if out and out["kind"] != "missing" else None
-            r["review_text"] = diagnosis.REVIEW_CHOICES.get((out or {}).get("review", {}).get("choice") if out and out.get("review") else "", "")
+            r["review_text"] = (out or {}).get("review", {}).get("text", "") if out and out.get("review") else ""
         for f in report["top_issues"]:
             f["url"] = urls["task"](diag["diagnosis_id"], f["task_id"]) + "#findings"
         view["report"] = report

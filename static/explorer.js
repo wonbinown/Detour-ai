@@ -8,7 +8,7 @@
   var legs = Array.prototype.slice.call(box.querySelectorAll(".journey > .leg"));
   var index = box.querySelector(".step-index");
   var nav = box.querySelector(".explorer-nav");
-  if (legs.length < 2 || !index || !nav) return;
+  if (legs.length < 1 || !index || !nav) return; // 한 단계여도 켠다: 직전·직후 화면을 함께 보여 주는 곳이 여기다(C1)
   var links = Array.prototype.slice.call(index.querySelectorAll("a[data-step]"));
   var pos = nav.querySelector("[data-pos]");
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

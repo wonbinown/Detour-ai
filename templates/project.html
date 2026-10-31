@@ -14,14 +14,14 @@
     <button class="btn solid" type="submit">이 사이트 다시 진단</button>
   </form>
 </header>
-<p class="small">다시 진단하면 과제 후보부터 새로 찾습니다. 같은 과제 세트로 다시 재는 기능(재측정 비교)은 아직 없습니다.</p>
+<p class="small">다시 진단하면 과제 후보부터 새로 찾습니다. 같은 과제로 다시 재려면 아래 과제 세트에서 시작하세요.</p>
 
 <section aria-labelledby="diag-history-title">
   <h2 class="section-title" id="diag-history-title">진단 이력</h2>
   {% if p.diagnoses %}
   <p class="small">진단마다 판정까지 끝난 과제 수와 그중 목표에 도달한 수입니다. 에이전트 한 번씩의 실행이며 사람의 성공률이 아닙니다.</p>
   <table class="data-table" data-testid="diagnosis-history">
-    <thead><tr><th scope="col">진단 시작</th><th scope="col">상태</th><th scope="col">과제</th><th scope="col">판정 근거 확보</th><th scope="col">목표 도달</th></tr></thead>
+    <thead><tr><th scope="col">진단 시작</th><th scope="col">상태</th><th scope="col">과제</th><th scope="col">판정 근거 확보</th><th scope="col">목표 도달</th><th scope="col">사람 검수</th></tr></thead>
     <tbody>
       {% for d in p.diagnoses %}
       <tr>
@@ -30,12 +30,28 @@
         <td data-label="과제">{{ d.task_count }}개</td>
         <td data-label="판정 근거 확보">{{ d.judged }}개{% if d.runs > d.judged %} <span class="sub">판정 불가 {{ d.runs - d.judged }}개</span>{% endif %}</td>
         <td data-label="목표 도달">{{ d.reached }}개{% if d.mock %} <span class="tag tag-mock">MOCK {{ d.mock }}</span>{% endif %}</td>
+        <td data-label="사람 검수">{% if d.reviewed %}{{ d.reviewed }}개 검수{% if d.split %} <span class="tag tag-signal">의견 갈림 {{ d.split }}</span>{% endif %}{% if d.final %} <span class="sub">최종 판단 {{ d.final }}</span>{% endif %}{% else %}<span class="sub">없음</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   {% else %}
   <p class="empty-state">진단 없이 실행된 과제 기록만 있습니다(이전 버전에서 과제 하나씩 실행한 기록). "이 사이트 다시 진단"으로 시작할 수 있습니다.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="sets-title">
+  <h2 class="section-title" id="sets-title">과제 세트</h2>
+  {% if task_sets %}
+  <ul class="run-list" data-testid="project-task-sets">
+    {% for s in task_sets %}{% set lv = s.versions[-1] %}
+    <li><a class="run-row" href="{{ url_for('task_set_page', set_id=s.set_id) }}">
+      <span class="run-verdict">v{{ lv.version }}</span><span class="run-goal">{{ s.name }}</span>
+      <span class="run-meta"><span>과제 {{ lv['items']|length }}개</span><span>{{ conditions_text(lv.conditions) }}</span></span></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty-state">아직 과제 세트가 없습니다. 진단 리포트에서 "이 과제들을 과제 세트로 저장"을 누르면 같은 과제로 다시 재고 비교할 수 있습니다.</p>
   {% endif %}
 </section>
 
@@ -52,6 +68,7 @@
         <span class="run-verdict">{{ kind_text.get(r.outcome_kind, r.outcome_kind) }}</span>
         <span class="run-goal">{{ r.goal }}</span>
         <span class="run-meta"><span>{{ (r.started_at or '')[:16].replace('T', ' ') }}</span><span>{{ r.steps }}단계</span><span>{{ r.model }}</span>
+          <span>검수: {{ r.review_text }}</span>
           {% if r.mock %}<span class="tag tag-mock">MOCK</span>{% endif %}{% if r.executor_status == 'error' %}<span class="tag tag-signal">실행 오류</span>{% endif %}</span>
       </a>
     </li>

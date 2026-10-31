@@ -102,10 +102,11 @@ class UiE2ETest(unittest.TestCase):
             widths = []
             for link in page.locator(".step-index a").all():
                 link.click()
-                img = page.locator(".journey > .leg.is-current img")
-                img.evaluate("e => e.decode ? e.decode().catch(() => {}) : null")
-                page.wait_for_function("e => e.complete", arg=img.element_handle(), timeout=10000)
-                widths.append(img.evaluate("e => e.naturalWidth"))
+                # 행동 직전과(있으면) 직후 화면(C1) 모두 실제로 뜨는지
+                for img in page.locator(".journey > .leg.is-current img").all():
+                    img.evaluate("e => e.decode ? e.decode().catch(() => {}) : null")
+                    page.wait_for_function("e => e.complete", arg=img.element_handle(), timeout=10000)
+                    widths.append(img.evaluate("e => e.naturalWidth"))
             self.assertTrue(widths and all(w > 0 for w in widths), widths)
             # 성공 기준(Judge 전용)은 Task 선택 화면에 노출되지 않았다(결과 화면의 판정 근거로만 표시).
 

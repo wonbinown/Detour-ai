@@ -1,0 +1,82 @@
+{# 사람 검수와 최종 판단(F2, D-029). AI 판정은 바꾸지 않는다. 로그인이 없으므로 이름은 '입력한 이름'일 뿐이다.
+   필요한 값: rv(reviews.summary + 표시용), r(결과 화면 값), review_action, final_action, next_url #}
+{% set s = rv.summary %}
+<section class="review-panel" id="review" aria-labelledby="review-title" data-testid="review-panel">
+  <div class="review-intro">
+    <h2 class="sub-title" id="review-title">이 판정이 맞나요?</h2>
+    <p class="small">AI 판정: <b>{{ r.verdict.title }}</b>. 도착 화면과 판정 근거를 보고 검수해 주세요. 검수는 판정 정확도를 재는 데 쓰며 AI 판정 기록은 바꾸지 않습니다.
+      검수자 한 명의 의견이며 실제 사용자 검증이 아닙니다.</p>
+    <p class="review-state" data-testid="review-state"><span class="chip chip-{{ 'warn' if s.status == 'split' else ('done' if s.status in ('final', 'agreed', 'single') else 'idle') }}">{{ rv.status_text }}</span>
+      {% if s.reviews %}<span class="small">검수 {{ s.reviews|length }}건, 의견 {{ s.opinions|length }}명</span>{% endif %}</p>
+    {% if saved %}<p class="saved" role="status">{{ saved }}</p>{% endif %}
+  </div>
+
+  <form method="post" action="{{ review_action }}" class="review-form" data-testid="review-form">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <fieldset>
+      <legend class="field-label">내 의견</legend>
+      {% for key, label in rv.choices.items() %}
+      <label class="choice"><input type="radio" name="choice" value="{{ key }}" required><span>{{ label }}</span></label>
+      {% endfor %}
+    </fieldset>
+    <label class="field-label" for="review-reason">이유 <span class="sub">선택 사항, 한 줄</span></label>
+    <input class="task-goal" type="text" id="review-reason" name="reason" maxlength="300" placeholder="예: 도착 화면에 요금표가 보이지 않는다">
+    <fieldset class="evidence-picks">
+      <legend class="field-label">판단할 때 본 근거 <span class="sub">선택 사항. 고른 곳은 검수 기록에 링크로 남습니다</span></legend>
+      {% for st in r.journey %}<label class="pick"><input type="checkbox" name="evidence" value="step-{{ st.no }}"><span>{{ '%02d'|format(st.no) }}단계</span></label>{% endfor %}
+      {% if r.arrival and r.arrival.screenshot %}<label class="pick"><input type="checkbox" name="evidence" value="step-arrival"><span>도착 화면</span></label>{% endif %}
+      <label class="pick"><input type="checkbox" name="evidence" value="verdict"><span>판정 근거</span></label>
+    </fieldset>
+    <label class="field-label" for="review-name">검수자 이름 <span class="sub">선택 사항. 로그인이 없어 확인하지 않는 이름입니다</span></label>
+    <input class="task-goal" type="text" id="review-name" name="reviewer" maxlength="40" autocomplete="name">
+    <button class="btn solid sm" type="submit">검수 남기기</button>
+    <p class="small">다시 남기면 이전 검수는 이력으로 남고, 같은 이름의 가장 최근 의견만 집계합니다.</p>
+  </form>
+
+  <div class="review-others">
+    <details data-testid="review-history"{% if s.status == 'split' %} open{% endif %}>
+      <summary>다른 검수자 의견과 이력 보기 ({{ s.reviews|length }}건)</summary>
+      <p class="small">먼저 자기 판단을 남긴 뒤 열어 보면 다른 의견에 끌려가는 것을 줄일 수 있습니다.</p>
+      {% if s.disagreement %}<p class="notice" data-testid="review-split"><strong>검수자 의견이 갈렸습니다.</strong> 아래 최종 판단으로 사람 쪽 결론을 남길 수 있습니다. 갈린 의견은 지우지 않고 그대로 둡니다.</p>{% endif %}
+      {% if s.reviews %}
+      <ol class="review-list">
+        {% for e in s.reviews|reverse %}
+        <li class="review-item choice-{{ e.choice }}{% if e not in s.opinions %} is-superseded{% endif %}">
+          <span class="review-who">{{ e.reviewer or '이름 없음' }}{% if e.source == 'legacy_file' %} <span class="tag">예전 검수</span>{% endif %}{% if e not in s.opinions %} <span class="tag">같은 이름의 새 검수로 대체됨</span>{% endif %}</span>
+          <span class="review-choice">{{ rv.choices[e.choice] }}</span>
+          {% if e.reason %}<span class="review-reason">{{ e.reason }}</span>{% endif %}
+          {% if e.evidence %}<span class="review-evidence">근거: {% for ref in e.evidence %}<a href="#{{ 'verdict-title' if ref == 'verdict' else ref }}">{{ rv.evidence_text(ref) }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+          <span class="review-meta">{{ (e.created_at or '')[:16].replace('T', ' ') }}{% if e.judge_verdict_at_review %}, 당시 AI 판정 {{ e.judge_verdict_at_review }}{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="empty-state">아직 검수가 없습니다.</p>{% endif %}
+    </details>
+  </div>
+
+  <div class="final-decision" data-testid="final-decision">
+    <h3 class="sub-title">최종 판단 <span class="sub">사람 쪽 결론. AI 판정 기록은 그대로 남습니다</span></h3>
+    {% if s.final %}
+    <p class="final-current"><span class="chip chip-done">{{ rv.finals[s.final.decision] }}</span> {{ s.final.reason }}
+      <span class="review-meta">{{ s.final.decider or '이름 없음' }}, {{ (s.final.created_at or '')[:16].replace('T', ' ') }}{% if s.finals|length > 1 %}, 이전 최종 판단 {{ s.finals|length - 1 }}건은 이력으로 남음{% endif %}</span></p>
+    {% endif %}
+    {% if s.reviews %}
+    <form method="post" action="{{ final_action }}" class="review-form final-form">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <fieldset>
+        <legend class="sr">최종 판단 선택</legend>
+        {% for key, label in rv.finals.items() %}
+        <label class="choice"><input type="radio" name="decision" value="{{ key }}" required><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <label class="field-label" for="final-reason">이유 <span class="sub">필수</span></label>
+      <input class="task-goal" type="text" id="final-reason" name="reason" maxlength="300" required placeholder="예: 두 검수자 모두 도착 화면에서 요금표를 확인했다">
+      <label class="field-label" for="final-name">판단자 이름 <span class="sub">선택 사항, 확인하지 않는 이름</span></label>
+      <input class="task-goal" type="text" id="final-name" name="decider" maxlength="40">
+      <button class="btn line sm" type="submit">{{ '최종 판단 다시 남기기' if s.final else '최종 판단 남기기' }}</button>
+    </form>
+    {% else %}
+    <p class="small" data-testid="final-disabled">검수가 1건 이상 있어야 최종 판단을 남길 수 있습니다.</p>
+    {% endif %}
+  </div>
+</section>

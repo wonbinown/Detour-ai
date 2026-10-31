@@ -299,6 +299,16 @@ def build_journey(path_result: dict, screenshot_url, targets: dict | None = None
             "signals": [text for key, text in SIGNAL_TEXT.items() if s.get("step_no") in signals[key]],
             "target": targets.get(s.get("step_no")),
         })
+    # 직후 화면(C1, D-030): 실제로 저장된 파일만 쓴다. 없으면 이유를 보여 주고 다른 이미지로 대신하지 않는다
+    legacy = (path_result.get("evidence_version") or 1) < 2
+    for st, s in zip(steps, path_result.get("steps") or []):
+        if s.get("after_screenshot_path"):
+            st["after_screenshot"] = screenshot_url(f"step_{s.get('step_no', 0):03d}_after.png")
+            st["after_missing"] = None
+        else:
+            st["after_screenshot"] = None
+            st["after_missing"] = ("이 기록은 직후 화면을 저장하기 전 버전에서 실행됐습니다" if legacy
+                                   else s.get("after_missing_reason") or "직후 화면 기록 없음")
     final = path_result.get("final_state") or {}
     arrival = None
     if final.get("captured"):

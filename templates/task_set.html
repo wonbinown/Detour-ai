@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{{ ts.name }} — 과제 세트 · DETOUR AI{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="위치">
+  <a href="{{ url_for('projects') }}">프로젝트</a><span aria-hidden="true">›</span>
+  {% if ts.project_id %}<a href="{{ url_for('project_detail', project_id=ts.project_id) }}">{{ ts.start_url.split('/')[2] }}</a><span aria-hidden="true">›</span>{% endif %}
+  <span aria-current="page">과제 세트</span>
+</nav>
+<header class="diag-head" data-enter>
+  <div>
+    <h1 class="page-title" data-testid="task-set-name">{{ ts.name }}</h1>
+    <p class="meta"><span>최신 v{{ latest.version }}</span><span>{{ conditions_text(latest.conditions) }}</span>
+      <a href="{{ ts.start_url }}" rel="noopener noreferrer" target="_blank">{{ ts.start_url }}</a>
+      {% if ts.copied_from %}<a href="{{ url_for('task_set_page', set_id=ts.copied_from.set_id) }}">원본 세트 v{{ ts.copied_from.version }}에서 복제</a>{% endif %}</p>
+  </div>
+  <form method="post" action="{{ url_for('task_set_duplicate', set_id=ts.set_id) }}"><button class="btn line sm" type="submit">세트 복제</button></form>
+</header>
+{% if saved %}<p class="notice" role="status">{{ {'created': '과제 세트를 만들었습니다.', 'version': '새 버전을 만들었습니다. 이전 버전과 그 결과는 그대로 남습니다.', 'copied': '복제했습니다. 원래 세트는 그대로입니다.'}[saved] }}</p>{% endif %}
+{% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+
+<section aria-labelledby="run-title">
+  <h2 class="section-title" id="run-title">이 세트로 다시 진단</h2>
+  <form method="post" action="{{ url_for('task_set_run', set_id=ts.set_id) }}" class="set-run" data-testid="task-set-run">
+    <div class="filter-field">
+      <label for="run-version">버전</label>
+      <select id="run-version" name="version">
+        {% for v in ts.versions|reverse %}<option value="{{ v.version }}">v{{ v.version }}: {{ conditions_text(v.conditions) }}{% if loop.first %} (최신){% endif %}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="filter-field set-run-note">
+      <label for="change-note">지난 측정 뒤 사이트에서 바꾼 점 <span class="sub">선택 사항. 비교 화면에 함께 보입니다</span></label>
+      <input type="text" id="change-note" name="change_note" maxlength="200" placeholder="예: 상단 메뉴 '고객지원'을 '요금·환불'로 바꿈">
+    </div>
+    <button class="btn solid" type="submit">다시 진단 준비</button>
+  </form>
+  <p class="small">첫 화면만 관찰한 뒤 과제 검토 화면에서 멈춥니다. 과제 찾기·성공 기준 만들기는 하지 않고 이 세트의 것을 그대로 씁니다.
+    실제 수행(에이전트 실행·판정, LLM 호출)은 과제 검토 화면에서 "진단 시작"을 눌러야 시작합니다.</p>
+</section>
+
+<section aria-labelledby="items-title">
+  <h2 class="section-title" id="items-title">과제 (v{{ latest.version }})</h2>
+  <ol class="set-items" data-testid="task-set-items">
+    {% for it in latest['items'] %}
+    <li><span class="set-goal">{{ it.goal }}</span>
+      <span class="small">{% if it.success_criteria %}성공 기준 {{ it.success_criteria|length }}개(처음 만든 진단의 기준 그대로){% else %}<span class="tag tag-signal">성공 기준 없음</span> 진단을 시작할 때 새로 만듭니다{% endif %}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section aria-labelledby="history-title">
+  <h2 class="section-title" id="history-title">이 세트로 한 진단</h2>
+  {% if runs %}
+  <table class="data-table" data-testid="task-set-runs">
+    <thead><tr><th scope="col">진단 시작</th><th scope="col">버전</th><th scope="col">상태</th><th scope="col">판정·도달</th><th scope="col">바꾼 점</th></tr></thead>
+    <tbody>
+      {% for r in runs %}{% set d = r.d %}
+      <tr>
+        <td data-label="진단 시작"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.created_at[:16].replace('T', ' ') }}</a></td>
+        <td data-label="버전">v{{ d.task_set.version }}</td>
+        <td data-label="상태">{{ {'preparing': '준비 중', 'ready': '과제 검토 대기', 'queued': '수행 대기', 'running': '수행 중', 'completed': '수행 끝남', 'interrupted': '중단됨', 'failed': '실패'}.get(d.status, d.status) }}</td>
+        <td data-label="판정·도달">{% if r.judged is not none %}판정 {{ r.judged }}개 중 도달 {{ r.reached }}개{% else %}<span class="sub">아직 없음</span>{% endif %}</td>
+        <td data-label="바꾼 점">{{ d.change_note or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if pairs %}
+  <p class="small strong">같은 버전으로 연달아 한 진단 비교</p>
+  <ul class="plain" data-testid="compare-links">
+    {% for a, b in pairs|reverse %}<li><a href="{{ url_for('task_set_compare', set_id=ts.set_id, a=a.diagnosis_id, b=b.diagnosis_id) }}">v{{ a.task_set.version }}: {{ a.created_at[:16].replace('T', ' ') }} → {{ b.created_at[:16].replace('T', ' ') }}</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if runs|length > 1 %}
+  <form method="get" action="{{ url_for('task_set_compare', set_id=ts.set_id) }}" class="set-run" data-testid="compare-form">
+    <div class="filter-field"><label for="cmp-a">이전</label><select id="cmp-a" name="a">{% for r in runs %}<option value="{{ r.d.diagnosis_id }}"{% if loop.index == runs|length - 1 %} selected{% endif %}>v{{ r.d.task_set.version }} {{ r.d.created_at[:16].replace('T', ' ') }}</option>{% endfor %}</select></div>
+    <div class="filter-field"><label for="cmp-b">이후</label><select id="cmp-b" name="b">{% for r in runs %}<option value="{{ r.d.diagnosis_id }}"{% if loop.last %} selected{% endif %}>v{{ r.d.task_set.version }} {{ r.d.created_at[:16].replace('T', ' ') }}</option>{% endfor %}</select></div>
+    <button class="btn line sm" type="submit">두 진단 비교</button>
+  </form>
+  {% endif %}
+  {% else %}
+  <p class="empty-state">아직 이 세트로 한 진단이 없습니다. 위의 "다시 진단 준비"로 시작하세요.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="edit-title" id="edit">
+  <h2 class="section-title" id="edit-title">수정해 새 버전 만들기</h2>
+  <p class="small">수정하면 새 버전(v{{ latest.version + 1 }})이 생기고 이전 버전과 그 진단 결과는 그대로 남습니다. 문장을 그대로 둔 과제는 성공 기준을 이어받고,
+    고치거나 새로 넣은 과제는 기준이 없어 진단을 시작할 때 새로 만듭니다. 버전이 다르면 결과를 같은 조건으로 비교하지 않습니다.</p>
+  <form method="post" action="{{ url_for('task_set_new_version', set_id=ts.set_id) }}" class="set-edit" data-testid="task-set-edit">
+    <label class="field-label" for="set-name">세트 이름</label>
+    <input class="task-goal" type="text" id="set-name" name="name" maxlength="60" value="{{ ts.name }}">
+    {% for i in range(max_items) %}{% set it = latest['items'][i] if i < latest['items']|length else none %}
+    <label class="field-label" for="goal-{{ i }}">과제 {{ i + 1 }}{% if not it %} <span class="sub">선택 사항</span>{% endif %}</label>
+    <input class="task-goal" type="text" id="goal-{{ i }}" name="goal" maxlength="120" value="{{ it.goal if it else '' }}">
+    {% endfor %}
+    <fieldset class="set-conditions">
+      <legend class="field-label">실행 조건</legend>
+      {% for key, vp in viewports.items() %}<label class="choice"><input type="radio" name="viewport" value="{{ key }}"{% if latest.conditions.viewport == key %} checked{% endif %}><span>{{ vp.label }}</span></label>{% endfor %}
+      <label class="choice">최대 단계 <select name="max_steps" aria-label="최대 단계">{% for n in steps_range %}<option value="{{ n }}"{% if latest.conditions.max_steps == n %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+    </fieldset>
+    <label class="field-label" for="set-note">무엇을 바꿨나 <span class="sub">버전 기록에 남습니다</span></label>
+    <input class="task-goal" type="text" id="set-note" name="note" maxlength="200">
+    <button class="btn line" type="submit">새 버전 만들기</button>
+  </form>
+</section>
+
+<section aria-labelledby="versions-title">
+  <h2 class="section-title" id="versions-title">버전 기록</h2>
+  <ol class="set-versions" reversed>
+    {% for v in ts.versions|reverse %}
+    <li><b>v{{ v.version }}</b> {{ v.created_at[:16].replace('T', ' ') }}, {{ conditions_text(v.conditions) }}. {{ v.note }}
+      {% if v.source.type == 'diagnosis' %}<a href="{{ url_for('diagnosis_page', diagnosis_id=v.source.diagnosis_id) }}">처음 만든 진단</a>{% endif %}
+      <ul class="plain">{% for it in v['items'] %}<li>{{ it.goal }}{% if not it.success_criteria %} <span class="sub">(기준 없음)</span>{% endif %}</li>{% endfor %}</ul></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

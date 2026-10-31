@@ -52,6 +52,9 @@ from . import (
     path_executor,
     platform_db,
     result_view,
+    reviews,
+    comparison,
+    task_sets,
     step_friction_analyzer,
     task_discovery,
     task_validator,
@@ -67,7 +70,7 @@ TASK_METHOD = "constrained"
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
 _SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-_SAFE_SCREENSHOT_RE = re.compile(r"^(step_\d{3}|final)\.png$")
+_SAFE_SCREENSHOT_RE = re.compile(r"^(step_\d{3}(_after)?|final)\.png$")  # _after: 단계 직후 화면(C1)
 
 METRIC_LABELS = {
     "predicted_findability": "Target Findability",
@@ -326,6 +329,121 @@ def index():
     return _home()
 
 
+# ── 과제 세트(F3)와 개선 전후 비교(D-031) ──
+def _task_set_or_404(set_id):
+    ts = task_sets.load(PROJECT_ROOT, set_id)
+    if not ts:
+        abort(404)
+    return ts
+
+
+def _set_diagnoses(set_id: str) -> list:
+    """이 세트로 돈 진단(오래된 순)과 진단별 판정·도달 수(리포트와 같은 계산)."""
+    store, _ = _diag_runtime()
+    out = []
+    for d in store.list(limit=100000):
+        if (d.get("task_set") or {}).get("set_id") == set_id:
+            c = diagnosis.build_report(PROJECT_ROOT, d)["counts"] if d["status"] in ("completed", "interrupted") else None
+            out.append({"d": d, "judged": sum(c[k] for k in ("reached", "not_reached", "blocked", "no_navigation")) if c else None,
+                        "reached": c["reached"] if c else None})
+    return sorted(out, key=lambda x: x["d"]["created_at"])
+
+
+def _spec_for(worker, diag: dict, task_id: str) -> dict | None:
+    store = worker.store
+    spec = store.load_spec(diag["diagnosis_id"], task_id)
+    if spec:
+        return spec
+    try:
+        return worker.engine.load_original_spec(diag, task_id) if diag.get("observation_run_id") else None
+    except Exception:  # noqa: BLE001 — 기준 파일이 없으면 기준 없는 과제로 저장한다
+        return None
+
+
+@app.route("/d/<diagnosis_id>/task-set", methods=["POST"])
+def create_task_set(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    specs = [s for s in (_spec_for(worker, diag, t["task_id"]) for t in diag["tasks"]) if s]
+    try:
+        ts = task_sets.create_from_diagnosis(PROJECT_ROOT, diag, specs, name=request.form.get("name") or "")
+    except task_sets.TaskSetError:
+        abort(400)
+    return redirect(url_for("task_set_page", set_id=ts["set_id"], saved="created"), code=303)
+
+
+@app.route("/task-sets/<set_id>")
+def task_set_page(set_id):
+    ts = _task_set_or_404(set_id)
+    runs = _set_diagnoses(set_id)
+    same_version_pairs = []
+    for v in ts["versions"]:
+        done = [r for r in runs if r["d"]["task_set"]["version"] == v["version"] and r["d"]["status"] == "completed"]
+        same_version_pairs += [(done[i]["d"], done[i + 1]["d"]) for i in range(len(done) - 1)]
+    return render_template("task_set.html", ts=ts, latest=task_sets.latest(ts), runs=runs, pairs=same_version_pairs,
+                           viewports=task_sets.VIEWPORTS, steps_range=range(task_sets.MAX_STEPS_RANGE[0], task_sets.MAX_STEPS_RANGE[1] + 1),
+                           conditions_text=task_sets.conditions_text, max_items=task_sets.MAX_ITEMS,
+                           saved=request.args.get("saved"), error=request.args.get("error"))
+
+
+@app.route("/task-sets/<set_id>/versions", methods=["POST"])
+def task_set_new_version(set_id):
+    _task_set_or_404(set_id)
+    try:
+        task_sets.add_version(PROJECT_ROOT, set_id, request.form.getlist("goal"),
+                              {"viewport": request.form.get("viewport"), "max_steps": request.form.get("max_steps")},
+                              note=request.form.get("note") or "", name=request.form.get("name"))
+    except task_sets.TaskSetError as e:
+        return redirect(url_for("task_set_page", set_id=set_id, error=str(e)) + "#edit", code=303)
+    return redirect(url_for("task_set_page", set_id=set_id, saved="version"), code=303)
+
+
+@app.route("/task-sets/<set_id>/duplicate", methods=["POST"])
+def task_set_duplicate(set_id):
+    _task_set_or_404(set_id)
+    ts = task_sets.duplicate(PROJECT_ROOT, set_id)
+    return redirect(url_for("task_set_page", set_id=ts["set_id"], saved="copied"), code=303)
+
+
+@app.route("/task-sets/<set_id>/run", methods=["POST"])
+def task_set_run(set_id):
+    """같은 과제·성공 기준·조건으로 다시 진단한다. 준비는 관찰만 하고, 수행은 사용자가 과제 검토 화면에서 시작한다."""
+    ts = _task_set_or_404(set_id)
+    try:
+        number = int(request.form.get("version") or task_sets.latest(ts)["version"])
+    except ValueError:
+        abort(400)
+    if not task_sets.version(ts, number):
+        abort(400)
+    try:
+        url = observer.validate_url(ts["start_url"])
+    except observer.ObserverError:
+        abort(400)
+    if _unsafe_url_reason(url):
+        abort(400)
+    store, worker = _diag_runtime()
+    diag = diagnosis.create_for_task_set(store, ts, number, request.form.get("change_note") or "")
+    worker.submit("prepare", diag["diagnosis_id"])
+    return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
+
+
+@app.route("/task-sets/<set_id>/compare")
+def task_set_compare(set_id):
+    ts = _task_set_or_404(set_id)
+    store, _ = _diag_runtime()
+    a, b = store.load(request.args.get("a") or ""), store.load(request.args.get("b") or "")
+    if not a or not b:
+        abort(404)
+    a, b = sorted((a, b), key=lambda d: d["created_at"])  # 이전 → 이후
+    try:
+        if (a.get("task_set") or {}).get("set_id") != set_id or (b.get("task_set") or {}).get("set_id") != set_id:
+            raise comparison.CompareError("이 과제 세트로 돈 진단이 아닙니다.")
+        result = comparison.compare(PROJECT_ROOT, ts, a, b)
+        error = None
+    except comparison.CompareError as e:
+        result, error = None, str(e)
+    return render_template("compare.html", ts=ts, a=a, b=b, c=result, error=error, kind_text=diagnosis.KIND_TEXT)
+
+
 @app.route("/projects")
 def projects():
     """사이트별 프로젝트(F1). 기존 진단·실행 기록을 origin으로 묶은 색인을 보여 준다. 원본 JSON은 읽기만 한다."""
@@ -341,7 +459,8 @@ def project_detail(project_id):
     runs = project["recent_runs"]
     site = result_view.site_label(runs[0]["start_url"]) if runs else project["host"]
     return render_template("project.html", p=project, runs_site=site, status_text=diagnosis_view.STATUS_TEXT,
-                           kind_text=diagnosis.KIND_TEXT)
+                           kind_text=diagnosis.KIND_TEXT, task_sets=task_sets.list_sets(PROJECT_ROOT, project_id),
+                           conditions_text=task_sets.conditions_text)
 
 
 @app.route("/about")
@@ -382,7 +501,13 @@ def diagnosis_page(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id)
     v = _diagnosis_view(diag, worker)
     origin = platform_db.origin_of(diag.get("url"))
-    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT, "project_id": platform_db.project_id_for(origin) if origin else None}
+    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT, "project_id": platform_db.project_id_for(origin) if origin else None,
+           "prev_same": None}
+    ts_info = diag.get("task_set")
+    if ts_info and diag["status"] == "completed":  # 같은 세트·같은 버전의 바로 이전 진단(비교 바로가기)
+        earlier = [r["d"] for r in _set_diagnoses(ts_info["set_id"]) if r["d"]["task_set"]["version"] == ts_info["version"]
+                   and r["d"]["status"] == "completed" and r["d"]["created_at"] < diag["created_at"]]
+        ctx["prev_same"] = earlier[-1] if earlier else None
     if request.headers.get("X-Partial") == "body":
         return render_template("_diagnosis_body.html", **ctx)
     return render_template("diagnosis.html", **ctx)
@@ -449,9 +574,8 @@ def diagnosis_task(diagnosis_id, task_id):
     return render_template(
         "diagnosis_task.html", r=_with_review(diagnosis_view.with_route(view), path_run_id), metric_labels=METRIC_LABELS,
         diag=diag, task=task,
-        review=diagnosis.load_review(PROJECT_ROOT, path_run_id), review_choices=diagnosis.REVIEW_CHOICES,
         prev_task=others[idx - 1] if idx > 0 else None, next_task=others[idx + 1] if idx + 1 < len(others) else None,
-        saved=request.args.get("saved") == "1")
+        **_review_ctx(path_run_id, url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id)))
 
 
 @app.route("/d/<diagnosis_id>/t/<task_id>/review", methods=["POST"])
@@ -460,7 +584,8 @@ def review_diagnosis_task(diagnosis_id, task_id):
     verdict = ((run.get("judgement") or {}).get("judgement") or {}).get("verdict")
     try:
         diagnosis.save_review(PROJECT_ROOT, run["path_result"]["path_run_id"], request.form.get("choice") or "",
-                              request.form.get("reason") or "", verdict)
+                              request.form.get("reason") or "", verdict, reviewer=request.form.get("reviewer") or "",
+                              evidence=request.form.getlist("evidence"))
     except diagnosis.ReviewError:
         abort(400)
     return redirect(url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id, saved=1) + "#review", code=303)
@@ -621,10 +746,73 @@ def run_task():
     return _render_result(run)
 
 
+EVIDENCE_TEXT = {"step-arrival": "도착 화면", "verdict": "판정 근거"}
+SAVED_TEXT = {"review": "검수를 남겼습니다.", "final": "최종 판단을 남겼습니다.", "1": "검수를 남겼습니다."}
+
+
 def _with_review(view: dict, path_run_id: str) -> dict:
-    review = diagnosis.load_review(PROJECT_ROOT, path_run_id)
-    text = diagnosis.REVIEW_CHOICES[review["choice"]] + (f": {review['reason']}" if review.get("reason") else "") if review else "아직 안 함"
-    return {**view, "human_review_text": text}
+    """결과 화면 값에 사람 검수 요약을 붙인다(F2). 요약 6칸의 '판정' 칸에 사람 쪽 상태를 덧붙인다(AI 판정은 그대로)."""
+    s = reviews.summary(PROJECT_ROOT, path_run_id)
+    text = reviews.summary_text(s)
+    out = {**view, "human_review_text": text}
+    if s["status"] != "none" and view.get("overview"):
+        rows = [dict(r) for r in view["overview"]["rows"]]
+        for r in rows:
+            if r["key"] == "judged":
+                r["value"] = f"{r['value']} (사람 검수: {text})"
+        out["overview"] = {**view["overview"], "rows": rows}
+    return out
+
+
+def _review_ctx(path_run_id: str, next_url: str) -> dict:
+    s = reviews.summary(PROJECT_ROOT, path_run_id)
+    return {"rv": {"summary": s, "status_text": reviews.STATUS_TEXT[s["status"]], "choices": reviews.REVIEW_CHOICES,
+                   "finals": reviews.FINAL_DECISIONS,
+                   "evidence_text": lambda ref: EVIDENCE_TEXT.get(ref, ref.replace("step-", "") + "단계")},
+            "review_action": url_for("add_run_review", path_run_id=path_run_id),
+            "final_action": url_for("add_run_final", path_run_id=path_run_id),
+            "next_url": next_url, "saved": SAVED_TEXT.get(request.args.get("saved") or "")}
+
+
+def _safe_next(value: str | None, fallback: str) -> str:
+    """검수 뒤 돌아갈 주소: 이 서비스의 과제 화면 경로만(외부 주소로 보내지 않는다)."""
+    if value and re.fullmatch(r"/(runs/[A-Za-z0-9_\-]+|d/[A-Za-z0-9_\-]+/t/[A-Za-z0-9_\-]+)", value):
+        return value
+    return fallback
+
+
+@app.route("/runs/<path_run_id>/reviews", methods=["POST"])
+def add_run_review(path_run_id):
+    run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    if run is None:
+        abort(404)
+    j = run.get("judgement") or {}
+    try:
+        reviews.add_review(PROJECT_ROOT, path_run_id, request.form.get("choice") or "", request.form.get("reason") or "",
+                           reviewer=request.form.get("reviewer") or "", evidence=request.form.getlist("evidence"),
+                           judge_verdict=(j.get("judgement") or {}).get("verdict"), judge_version=j.get("judge_version"))
+    except reviews.ReviewError:
+        abort(400)
+    nxt = _safe_next(request.form.get("next"), url_for("run_detail", path_run_id=path_run_id))
+    return redirect(f"{nxt}?saved=review#review", code=303)
+
+
+@app.route("/runs/<path_run_id>/final", methods=["POST"])
+def add_run_final(path_run_id):
+    run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    if run is None:
+        abort(404)
+    s = reviews.summary(PROJECT_ROOT, path_run_id)
+    if not s["reviews"]:
+        abort(400)  # 검수 없이 최종 판단을 남기지 않는다(화면에서도 막는다)
+    try:
+        reviews.add_final(PROJECT_ROOT, path_run_id, request.form.get("decision") or "", request.form.get("reason") or "",
+                          decider=request.form.get("decider") or "", review_ids=[r["id"] for r in s["opinions"]],
+                          judge_verdict=((run.get("judgement") or {}).get("judgement") or {}).get("verdict"))
+    except reviews.ReviewError:
+        abort(400)
+    nxt = _safe_next(request.form.get("next"), url_for("run_detail", path_run_id=path_run_id))
+    return redirect(f"{nxt}?saved=final#review", code=303)
 
 
 def _render_result(run: dict):
@@ -635,7 +823,8 @@ def _render_result(run: dict):
     )
     store, _ = _diag_runtime()
     return render_template("result.html", r=_with_review(diagnosis_view.with_route(view), path_run_id),
-                           metric_labels=METRIC_LABELS, parent=diagnosis.find_by_path_run(store, path_run_id))
+                           metric_labels=METRIC_LABELS, parent=diagnosis.find_by_path_run(store, path_run_id),
+                           **_review_ctx(path_run_id, url_for("run_detail", path_run_id=path_run_id)))
 
 
 @app.route("/runs")

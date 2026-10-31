@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import result_view
+from . import result_view, reviews
 
 LOCAL_WORKSPACE = "ws_local"
 LOCAL_USER = "user_local"
@@ -234,10 +234,14 @@ def sync(project_root: Path, conn: sqlite3.Connection | None = None) -> dict:
 
 
 # ── 읽기 ──
-def _diagnosis_counts(conn: sqlite3.Connection, diagnosis_id: str) -> dict:
-    rows = conn.execute("SELECT outcome_kind, mock FROM run_index WHERE diagnosis_id = ?", (diagnosis_id,)).fetchall()
-    return {"runs": len(rows), "judged": sum(1 for r in rows if r["outcome_kind"] in JUDGED_KINDS),
-            "reached": sum(1 for r in rows if r["outcome_kind"] == "reached"), "mock": sum(r["mock"] for r in rows)}
+def _diagnosis_counts(conn: sqlite3.Connection, diagnosis_id: str, project_root: Path | None = None) -> dict:
+    rows = conn.execute("SELECT path_run_id, outcome_kind, mock FROM run_index WHERE diagnosis_id = ?", (diagnosis_id,)).fetchall()
+    out = {"runs": len(rows), "judged": sum(1 for r in rows if r["outcome_kind"] in JUDGED_KINDS),
+           "reached": sum(1 for r in rows if r["outcome_kind"] == "reached"), "mock": sum(r["mock"] for r in rows)}
+    if project_root is not None:  # 사람 검수(F2): 검수 기록 파일에서 읽는다(DB에 복사하지 않음)
+        states = [reviews.summary(project_root, r["path_run_id"])["status"] for r in rows]
+        out.update(reviewed=sum(1 for s in states if s != "none"), split=states.count("split"), final=states.count("final"))
+    return out
 
 
 def list_projects(project_root: Path) -> list:
@@ -267,10 +271,11 @@ def get_project(project_root: Path, project_id: str, recent: int = 5) -> dict | 
         p = conn.execute("SELECT * FROM projects WHERE id = ? AND workspace_id = ?", (project_id, LOCAL_WORKSPACE)).fetchone()
         if not p:
             return None
-        diags = [{**dict(d), **_diagnosis_counts(conn, d["diagnosis_id"])}
+        diags = [{**dict(d), **_diagnosis_counts(conn, d["diagnosis_id"], project_root)}
                  for d in conn.execute("SELECT * FROM diagnosis_index WHERE project_id = ? ORDER BY created_at DESC", (project_id,))]
-        runs = [dict(r) for r in conn.execute(
-            "SELECT * FROM run_index WHERE project_id = ? ORDER BY started_at DESC LIMIT ?", (project_id, recent))]
+        runs = [{**dict(r), "review_text": reviews.summary_text(reviews.summary(project_root, r["path_run_id"]))}
+                for r in conn.execute("SELECT * FROM run_index WHERE project_id = ? ORDER BY started_at DESC LIMIT ?",
+                                      (project_id, recent))]
         total_runs = conn.execute("SELECT COUNT(*) FROM run_index WHERE project_id = ?", (project_id,)).fetchone()[0]
     return {"id": p["id"], "name": p["name"], "origin": p["origin"], "host": urlparse(p["origin"]).netloc,
             "diagnoses": diags, "recent_runs": runs, "total_runs": total_runs,

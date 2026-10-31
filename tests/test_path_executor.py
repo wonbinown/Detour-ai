@@ -654,3 +654,56 @@ class PathExecutorTestCase(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StepEvidenceTest(unittest.TestCase):
+    """C1(D-030): 클릭 단계의 직후 화면 저장, 기록 없음 사유, 입력 영역 마스킹. 가짜 결정 함수만 쓴다(LLM 호출 없음).
+    fixture 서버 준비만 PathExecutorTestCase에서 빌린다(상속하면 그 테스트들이 한 번 더 돈다)."""
+    setUpClass = classmethod(PathExecutorTestCase.setUpClass.__func__)
+    tearDownClass = classmethod(PathExecutorTestCase.tearDownClass.__func__)
+    setUp = PathExecutorTestCase.setUp
+    tearDown = PathExecutorTestCase.tearDown
+
+    def _run(self, page_name, run_id):
+        task_info = {"task_method": "constrained", "task_id": "T-001", "task": "다운로드 페이지로 이동한다",
+                     "start_url": f"{self.base_url}/{page_name}", "source_observation_run_id": "RUN-C1"}
+        return path_executor.execute_path(self.tmp_dir, run_id, task_info,
+                                          llm_call=fake_llm_click_then_finish_success("E-0001"), headless=True)
+
+    def test_click_step_saves_after_screenshot_and_other_steps_say_why_not(self):
+        result = self._run("start.html", "PATHRUN-C1")
+        run_dir = self.tmp_dir / "data" / "path_runs" / "PATHRUN-C1"
+        click, finish = result["steps"]
+        self.assertEqual(result["evidence_version"], 2)
+        self.assertEqual(result["screenshot_policy"]["masked"], "form_fields")
+        after = run_dir / "step_001_after.png"
+        self.assertTrue(after.exists())
+        self.assertEqual(after.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertNotEqual(after.read_bytes(), (run_dir / "step_001.png").read_bytes())  # 다운로드 페이지로 바뀐 화면
+        self.assertTrue(click["after_screenshot_path"].endswith("step_001_after.png"))
+        self.assertIsNone(click["after_missing_reason"])
+        self.assertIsNone(finish["after_screenshot_path"])
+        self.assertIn("화면을 바꾸는 행동을 하지 않았습니다", finish["after_missing_reason"])
+        self.assertFalse((run_dir / "step_002_after.png").exists())  # 없는 화면을 만들지 않는다
+
+    def test_form_fields_are_masked_in_saved_screenshots(self):
+        self._run("form_page.html", "PATHRUN-C2")
+        png = (self.tmp_dir / "data" / "path_runs" / "PATHRUN-C2" / "step_001.png").read_bytes()
+        from playwright.sync_api import sync_playwright
+        import base64
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            page = b.new_page()
+            page.set_content("<canvas id=c></canvas>")
+            pixels = page.evaluate("""async (src) => {
+                const img = new Image(); img.src = src; await img.decode();
+                const c = document.getElementById('c'); c.width = img.width; c.height = img.height;
+                const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+                const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
+                return {input: at(220, 160), textarea: at(220, 280), page: at(700, 400)};
+            }""", "data:image/png;base64," + base64.b64encode(png).decode())
+            b.close()
+        mask = [0x7A, 0x82, 0x7C]
+        self.assertEqual(pixels["input"], mask)      # 입력값(SECRET-1234)이 있던 자리
+        self.assertEqual(pixels["textarea"], mask)
+        self.assertEqual(pixels["page"], [255, 255, 255])  # 본문 바탕은 그대로

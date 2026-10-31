@@ -223,7 +223,25 @@
 
 /* ── 과제 상세(진단 안) ── */
 .crumbs { display: flex; flex-wrap: wrap; gap: 8px; font-size: var(--fs-s); color: var(--ink-2); margin-bottom: 16px; }
-.review-panel { margin-top: 18px; padding: 20px 24px; background: var(--sheet); border-radius: var(--r-card); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 28px; }
+.review-panel { margin-top: 18px; padding: 20px 24px; background: var(--sheet); border-radius: var(--r-card); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 28px; }
+.review-intro .review-state { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.review-others, .final-decision { grid-column: 1 / -1; border-top: 1px solid var(--rule); padding-top: 14px; }
+.review-others > details > summary { cursor: pointer; font-weight: 600; }
+.review-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.review-item { display: grid; gap: 2px; padding: 10px 12px; background: var(--paper); border-radius: var(--r-ctl); box-shadow: inset 3px 0 0 var(--ink-2); }
+.review-item.choice-agree { box-shadow: inset 3px 0 0 var(--ok); }
+.review-item.choice-disagree { box-shadow: inset 3px 0 0 var(--no); }
+.review-item.choice-unsure { box-shadow: inset 3px 0 0 var(--amber); }
+.review-item.is-superseded { opacity: .75; }
+.review-who { font-weight: 600; }
+.review-choice { font-weight: 600; font-size: var(--fs-s); }
+.review-reason, .review-evidence { font-size: var(--fs-s); }
+.review-meta { font-size: 12px; color: var(--ink-2); }
+.evidence-picks { gap: 6px !important; }
+.pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: var(--r-sign); font-size: 13px; cursor: pointer; }
+.pick:has(input:checked) { border-color: var(--ink); background: var(--paper); }
+.final-current { margin: 4px 0 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.final-form { max-width: 640px; }
 .review-panel .sub-title { margin-top: 0; }
 .review-panel .saved { grid-column: 1 / -1; color: var(--ok); font-weight: 600; }
 .review-form { display: grid; gap: 8px; align-content: start; }
@@ -361,3 +379,32 @@
   .data-table td { display: grid; grid-template-columns: 8em 1fr; gap: 8px; padding: 4px 14px; border: 0; }
   .data-table td::before { content: attr(data-label); color: var(--ink-2); }
 }
+
+/* ── 단계 직전·직후(C1) ── */
+.shot-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.shot-fig { margin: 0; }
+.shot-fig figcaption { font-size: 12px; color: var(--ink-2); padding: 4px 10px 0; }
+.shot-after { display: none; } /* 격자(여러 단계)에서는 직전 화면만, 한 단계를 볼 때 직후를 함께 */
+.explorer.is-on .leg.is-current .shot-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; }
+.explorer.is-on .leg.is-current .shot-after { display: block; }
+.explorer.is-on .leg.is-current .shot { max-height: 60vh; }
+.shot-missing { display: grid; place-content: center; gap: 4px; aspect-ratio: 16 / 10; padding: 16px; text-align: center;
+  background: repeating-linear-gradient(135deg, var(--mute-bg) 0 10px, var(--sheet) 10px 20px); color: var(--ink-2); font-size: 13px; border: 1px dashed var(--rule); }
+.shot-missing b { color: var(--ink); }
+@media (max-width: 760px) { .explorer.is-on .leg.is-current .shot-pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── 과제 세트·비교(F3) ── */
+.set-run { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px 16px; background: var(--sheet); border-radius: var(--r-card); margin-bottom: 8px; }
+.set-run-note { flex: 1 1 320px; }
+.set-items { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.set-goal { display: block; font-weight: 600; }
+.set-edit { display: grid; gap: 8px; max-width: 720px; }
+.set-edit .btn { justify-self: start; margin-top: 6px; }
+.set-conditions { border: 0; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.set-conditions select { margin-left: 6px; min-height: 30px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--paper); color: var(--ink); }
+.set-versions { padding-left: 22px; display: grid; gap: 10px; }
+.compare-head { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
+.compare-table tr.change-better td:nth-child(4) b { color: var(--ok); }
+.compare-table tr.change-worse td:nth-child(4) b { color: var(--no); }
+.chip-change-better { background: var(--ok-bg); color: var(--ok); }
+.chip-change-worse { background: var(--no-bg); color: var(--no); }

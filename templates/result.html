@@ -84,10 +84,25 @@
     {% for s in r.journey %}
     {% set t = s.target %}
     <li class="leg effect-{{ s.effect or s.action }} reveal" id="step-{{ s.no }}" tabindex="-1">
-      <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener"{% if t %} style="aspect-ratio: {{ t.ratio }}"{% endif %}>
-        <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 화면: {{ s.title }}" loading="lazy">
-        {% if t and not t.offscreen %}<span class="target-box" aria-hidden="true" style="left: {{ t.left }}%; top: {{ t.top }}%; width: {{ t.width }}%; height: {{ t.height }}%"></span>{% endif %}
-      </a>
+      {# 행동 직전 | 직후(C1). 직후는 실제로 저장된 화면만, 없으면 이유(추정 이미지 금지) #}
+      <div class="shot-pair">
+        <figure class="shot-fig">
+          <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener"{% if t %} style="aspect-ratio: {{ t.ratio }}"{% endif %}>
+            <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 행동 직전 화면: {{ s.title }}" loading="lazy">
+            {% if t and not t.offscreen %}<span class="target-box" aria-hidden="true" style="left: {{ t.left }}%; top: {{ t.top }}%; width: {{ t.width }}%; height: {{ t.height }}%"></span>{% endif %}
+          </a>
+          <figcaption>행동 직전</figcaption>
+        </figure>
+        <figure class="shot-fig shot-after" data-testid="after-shot">
+          {% if s.after_screenshot %}
+          <a class="shot" href="{{ s.after_screenshot }}" target="_blank" rel="noopener"><img src="{{ s.after_screenshot }}" alt="{{ s.no }}단계 행동 직후 화면" loading="lazy"></a>
+          <figcaption>행동 직후</figcaption>
+          {% else %}
+          <div class="shot-missing" data-testid="after-missing"><b>직후 화면 기록 없음</b><span>{{ s.after_missing }}</span></div>
+          <figcaption>행동 직후</figcaption>
+          {% endif %}
+        </figure>
+      </div>
       <div class="leg-body">
         <p class="leg-no">{{ '%02d'|format(s.no) }}</p>
         <p class="leg-page">{{ s.title }}</p>
@@ -171,7 +186,7 @@
     에이전트 한 번의 실행이므로 모든 항목은 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
 </section>
 
-{% block result_review %}{% endblock %}
+{% block result_review %}{% include "_review_panel.html" %}{% endblock %}
 
 {# 참고 자료: 접어 둔다. 점수는 이 한 곳에만 있다. #}
 <section class="more" aria-label="참고 자료">

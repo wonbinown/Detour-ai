@@ -260,6 +260,22 @@ _STEP_OBSERVE_JS = r"""
 # 실행 종료 시점의 화면 상태. Outcome Judge의 입력이다(Executor의 추론은 담지 않는다).
 FINAL_TEXT_MAX_CHARS = 8000
 
+# 스크린샷 저장 정책(C1, D-030): 입력칸·텍스트 영역·선택 상자·편집 가능 영역은 회색으로 가린다.
+# 입력값·비밀번호·자동완성 개인정보가 이미지로 남거나(로컬 기록) LLM으로 넘어가지(마찰 추정) 않게 한다.
+# 버튼·체크박스처럼 값을 담지 않는 입력은 가리지 않는다. 화면 본문 글자는 가리지 않는다(about에 고지).
+SCREENSHOT_MASK_SELECTOR = (
+    "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image])"
+    ":not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
+)
+SCREENSHOT_MASK_COLOR = "#7A827C"
+SCREENSHOT_POLICY = {"version": 1, "masked": "form_fields", "selector": SCREENSHOT_MASK_SELECTOR}
+EVIDENCE_VERSION = 2  # 2: 클릭 단계마다 직후 화면(step_NNN_after.png)을 함께 저장
+
+
+def safe_screenshot(page) -> bytes:
+    """보이는 영역만, 입력 영역을 가린 스크린샷(모든 저장 경로가 이 함수를 쓴다)."""
+    return page.screenshot(full_page=False, mask=[page.locator(SCREENSHOT_MASK_SELECTOR)], mask_color=SCREENSHOT_MASK_COLOR)
+
 _FINAL_STATE_JS = r"""
 () => {
   const text = (document.body ? document.body.innerText : '') || '';
@@ -280,7 +296,7 @@ def capture_final_state(page, run_dir: Path, project_root: Path) -> dict:
     try:
         data = page.evaluate(_FINAL_STATE_JS)
         shot = run_dir / "final.png"
-        shot.write_bytes(page.screenshot(full_page=False))
+        shot.write_bytes(safe_screenshot(page))
         text = data.get("text") or ""
         return {
             "captured": True,
@@ -581,12 +597,16 @@ def execute_path(
     policy=None,
     max_run_seconds: float = MAX_RUN_SECONDS,
     on_step: Callable[[dict], None] | None = None,
+    viewport: dict | None = None,
 ) -> dict:
     """브라우저를 열어 Step을 반복하며 Path를 실행하고, 매 Step 결과를 즉시
     디스크에 저장한다(중간에 중단돼도 이미 진행된 Step은 남아있게 하기 위함).
     마지막에 path_result.json도 저장하고 그 내용을 반환한다.
     """
     run_dir = project_root / "data" / "path_runs" / path_run_id
+    # 실행 조건(F3): 화면 크기는 과제 세트 버전의 조건에서 온다. 없으면 기존 기본값(1280×800)
+    viewport_used = {"width": int((viewport or {}).get("width") or VIEWPORT_WIDTH),
+                     "height": int((viewport or {}).get("height") or VIEWPORT_HEIGHT)}
     steps_dir = run_dir / "steps"
     steps_dir.mkdir(parents=True, exist_ok=True)
 
@@ -618,7 +638,7 @@ def execute_path(
         try:
             # 실행마다 새 컨텍스트(쿠키·저장소 격리), 다운로드 금지, 모든 요청에 네트워크 가드.
             context = browser.new_context(
-                viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
+                viewport=viewport_used,
                 accept_downloads=False,
             )
             browser_safety.install_network_guard(context, policy, guard_log)
@@ -670,7 +690,7 @@ def execute_path(
                     valid_ids = {e["element_id"] for e in elements}
 
                     t0 = time.perf_counter()
-                    screenshot_bytes = page.screenshot(full_page=False)
+                    screenshot_bytes = safe_screenshot(page)
                     screenshot_ms = (time.perf_counter() - t0) * 1000
                     screenshot_path = run_dir / f"step_{step_no:03d}.png"
                     screenshot_path.write_bytes(screenshot_bytes)
@@ -740,6 +760,7 @@ def execute_path(
                     outcome_check_ms = None
                     outcome = None
                     click_error = None
+                    after_shot, after_missing = None, None
 
                     gate = browser_safety.check_action(
                         action, next((e for e in elements if e["element_id"] == element_id), None)
@@ -781,6 +802,15 @@ def execute_path(
                             after_url = browser_safety.redact_url(page.url)
                             after_fp = _dom_fingerprint(after_observation["elements"]) if not observe_failure else before_fp
                             outcome_check_ms = (time.perf_counter() - t0) * 1000
+                            # 직후 화면(C1): 클릭이 실행되고 클릭 뒤 화면을 관찰했을 때만 저장한다. 못 찍으면 이유만 남긴다
+                            if observe_failure:
+                                after_missing = "클릭 뒤 화면을 관찰하지 못했습니다"
+                            else:
+                                try:
+                                    after_shot = run_dir / f"step_{step_no:03d}_after.png"
+                                    after_shot.write_bytes(safe_screenshot(page))
+                                except (PlaywrightTimeoutError, PlaywrightError) as e:
+                                    after_shot, after_missing = None, f"직후 화면을 저장하지 못했습니다({type(e).__name__})"
 
                             popup_occurred = popup_state["count"] > popup_before
                             outcome = _build_action_outcome(
@@ -808,6 +838,10 @@ def execute_path(
                             )
 
                     total_ms = (time.perf_counter() - step_start) * 1000
+                    if action == "click" and click_error is not None:
+                        after_missing = "클릭이 실행되지 않았습니다"
+                    elif action != "click" or repeated or not (gate is None or gate.allowed):
+                        after_missing = after_missing or "이 단계에서는 화면을 바꾸는 행동을 하지 않았습니다"
 
                     step_entry = {
                         "step_no": step_no,
@@ -818,6 +852,8 @@ def execute_path(
                         "element_text": element_text,
                         "reason": reason,
                         "screenshot_path": _relative(project_root, screenshot_path),
+                        "after_screenshot_path": _relative(project_root, after_shot) if after_shot else None,
+                        "after_missing_reason": None if after_shot else after_missing,
                         "repeated_action_detected": repeated,
                         "outcome": outcome,
                         "timing": _round_timing(
@@ -895,6 +931,9 @@ def execute_path(
         "total_llm_ms": total_llm_ms,
         "total_browser_ms": total_browser_ms,
         "final_state": final_state,
+        "evidence_version": EVIDENCE_VERSION,
+        "conditions": {"viewport": viewport_used, "max_steps": max_steps, "max_run_seconds": max_run_seconds},
+        "screenshot_policy": SCREENSHOT_POLICY,
         "safety": {
             "network_guard": guard_log.summary(),
             "action_gateway_blocks": gateway_blocks,

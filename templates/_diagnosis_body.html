@@ -147,6 +147,17 @@
   <p class="small">도달 여부는 과제를 수행한 에이전트가 아니라, 성공 기준을 따로 받은 판정자가 정했습니다.
     판정 검수 {{ rep.reviewed }}/{{ rep.judged }}{% if rep.reviewed %}, 판정과 같음 {{ rep.agreed }}건, 다름 {{ rep.disagreed }}건{% endif %}.</p>
   {% endif %}
+  {# 과제 세트(F3): 이 진단이 어느 세트·버전·조건으로 돌았는지, 이전 진단과 비교 / 세트로 저장 #}
+  {% if d.task_set %}
+  <p class="small" data-testid="report-task-set">과제 세트 <a href="{{ url_for('task_set_page', set_id=d.task_set.set_id) }}">{{ d.task_set.name }}</a> v{{ d.task_set.version }}로 진단했습니다.
+    {%- if d.change_note %} 지난 측정 뒤 바꾼 점: {{ d.change_note }}.{% endif %}
+    {%- if prev_same %} <a href="{{ url_for('task_set_compare', set_id=d.task_set.set_id, a=prev_same.diagnosis_id, b=d.diagnosis_id) }}" data-testid="compare-prev">바로 이전 진단과 비교</a>{% endif %}</p>
+  {% elif d.status in ('completed', 'interrupted') %}
+  <form method="post" action="{{ url_for('create_task_set', diagnosis_id=d.diagnosis_id) }}" class="inline-actions" data-testid="save-task-set">
+    <button class="btn line sm" type="submit">이 과제들을 과제 세트로 저장</button>
+    <span class="small">같은 과제·성공 기준·조건으로 나중에 다시 재고, 결과를 비교할 수 있습니다.</span>
+  </form>
+  {% endif %}
   {% if d.status == 'completed' and rep.retryable %}
   <form method="post" action="{{ url_for('resume_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
     <button class="btn line sm" type="submit">오류·건너뛴 과제 {{ rep.retryable }}개 다시 수행</button>
