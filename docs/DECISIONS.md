@@ -464,3 +464,24 @@ SDK timeout은 바이트 사이 대기 한도라 전체 시간을 막지 못했�
 - **DB**: 마이그레이션 6(`research_groups`, `research_group_sites`, `research_members`, `group_invites`, `shared_reviews`). `task_sets.create_from_goals` 추가.
 - **아직 없는 것**: PLAT-11 고정 평가셋·전략 평가, PLAT-12 파일럿 운영, 공개 모집 연구의 심사, 이미지 포함 제공(T54 가림).
 - **테스트**: `tests/test_community.py`.
+
+## D-039 (2026-11-01) 운영 준비: 운영 서버·보안 헤더·시작 전 점검·상태 확인·DB 백업/복원
+- **배경**: ‘실제 배포 예정 프로그램으로’ 지시(2026-11-01). 배포 자체(외부 공개)는 사용자 승인 사항이라 하지 않았다. 절차는 `docs/DEPLOYMENT.md`.
+- **운영 서버**: `python -m src.serve`(waitress, 단일 프로세스·다중 스레드). 진단 작업 스레드가 같은 프로세스에 있으므로 다중 프로세스 금지. `requirements.txt`에 waitress 3.0.2를 추가했다.
+- **시작 전 점검**: `server_config.check()`가 데이터 폴더 쓰기와 DB 무결성을 본다. `DETOUR_ENV=production`이면 다음이 하나라도 빠질 때 시작하지 않는다.
+  - `DETOUR_AUTH=on`
+  - 32자 이상 `DETOUR_SECRET_KEY`
+  - 관리자 지정
+  - Secure 쿠키
+  - fake LLM이 아닐 것
+- **보안**:
+  - 세션 12시간 만료, HttpOnly·SameSite=Lax·(운영) Secure.
+  - CSP: 외부 출처 없음. 인라인 스크립트는 템플릿 조각 때문에 허용하며, 걷어 내는 것은 후속이다.
+  - X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS(Secure일 때).
+  - 프록시 뒤에서는 `DETOUR_TRUST_PROXY=1`(ProxyFix 한 번만)로 출처 검사가 실제 공개 주소 기준으로 동작한다.
+- **상태 확인**: `/healthz`(로그인 없이, 스키마 번호만. DB를 못 열면 503).
+- **DB 백업/복원**: `tools/db_backup.py`(SQLite 온라인 백업 API, 무결성 검사).
+  - 복원은 `--yes`와 서버 정지가 필요하다. 지금 DB는 `.before-restore`로 보관한다.
+  - Windows에서 연결이 닫히지 않아 파일이 잠기던 결함을 테스트로 찾아 고쳤다(`contextlib.closing`).
+- **공개 전 남은 차단 조건**: 메일 기반 이메일 확인·비밀번호 재설정, 약관·개인정보 처리방침, 사용자별 비용 예산, 대상 사이트 정책 확인, 브라우저 격리, 독립 보안 검토, 백업 예약·복원 연습(DEPLOYMENT.md 8절).
+- **테스트**: `tests/test_deploy.py`.

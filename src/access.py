@@ -17,7 +17,7 @@ from flask import g, request, session
 from . import diagnosis, platform_db
 
 LOCAL = platform_db.LOCAL_WORKSPACE
-PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "about"}
+PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "about", "healthz"}
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}
 # 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)

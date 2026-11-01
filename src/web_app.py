@@ -45,6 +45,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 
 from . import (
     access,
+    server_config,
     catalog,
     community,
     contributions,
@@ -93,6 +94,7 @@ app.logger.setLevel(logging.INFO)
 # 로그인 모드(PLAT-01, D-034)는 시작할 때 서명 키를 정한다. 세션은 요청 처리보다 먼저 열리므로 여기서 해야 한다.
 if access.enabled():
     access.ensure_secret(app)
+server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-039)
 # 값 자체는 절대 로그에 남기지 않는다 — .llm_client가 .env를 이미 읽은
 # 뒤이므로(위 import 시점에 처리됨), 여기서는 그 결과만 확인한다. 매번
 # 새 PowerShell 세션에서 $env:OPENAI_API_KEY를 다시 설정했는지 헷갈릴 때
@@ -1114,6 +1116,7 @@ def _login_next(value: str | None) -> str:
 
 def _start_session(user_id: str, workspace_id: str | None) -> None:
     session.clear()  # 세션 고정 방지
+    session.permanent = True  # 12시간 뒤 만료(server_config)
     session["uid"] = user_id
     if workspace_id:
         session["ws"] = workspace_id
@@ -1674,6 +1677,20 @@ def group_contribution_decide(group_id, cid):
     except (community.CommunityError, contributions.ContributionError) as e:
         return group_contribution(group_id, cid, error=str(e)), 400
     return redirect(url_for("group_page", group_id=group_id), code=303)
+
+
+@app.route("/healthz")
+def healthz():
+    """상태 확인(로드 밸런서·모니터링용). 데이터 내용은 돌려주지 않는다."""
+    try:
+        conn = platform_db.connect(PROJECT_ROOT)
+        try:
+            version = platform_db.schema_version(conn)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — DB를 못 열면 503
+        return jsonify({"status": "error"}), 503
+    return jsonify({"status": "ok", "schema": version})
 
 
 def main():
