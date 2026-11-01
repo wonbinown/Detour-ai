@@ -10,7 +10,8 @@
     <div><dt>관찰 날짜</dt><dd>{{ pl.observed_at }}</dd></div>
   </dl>
   {% if pl.steps %}
-  <ol class="recv-steps">{% for st in pl.steps %}<li><span class="sub">{{ st.step_no }}</span> {{ st.title or st.page }} — {{ st.action }}{% if st.element_text %} ‘{{ st.element_text }}’{% endif %}</li>{% endfor %}</ol>
+  {% set ACT = {'click': '클릭', 'finish_success': '여기서 목표를 이룰 수 있다고 판단', 'finish_failure': '더 갈 곳이 없다고 판단'} %}
+  <ol class="recv-steps">{% for st in pl.steps %}<li>{{ st.title or st.page }} — {{ st.label or ((('‘' ~ st.element_text ~ '’ ') if st.element_text else '') ~ ACT.get(st.action, '다음 행동을 정하지 못함')) }}</li>{% endfor %}</ol>
   {% endif %}
   {% if removed %}<p class="small">뺀 것: {{ removed|join(', ') }}</p>{% endif %}
 </div>

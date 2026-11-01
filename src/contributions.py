@@ -48,6 +48,14 @@ def _clean_url(url: str | None) -> str:
     return f"{p.scheme}://{p.netloc.lower()}{p.path or '/'}"
 
 
+def action_label(step: dict) -> str:
+    """결과 화면(result_view.build_journey)과 같은 행동 문구. 내부 행동 이름을 그대로 보이지 않는다."""
+    action = step.get("action")
+    if action == "click":
+        return f"{result_view.element_ref(step.get('element_text'))} 클릭"
+    return {"finish_success": "여기서 목표를 이룰 수 있다고 판단", "finish_failure": "더 갈 곳이 없다고 판단"}.get(action, "다음 행동을 정하지 못함")
+
+
 def derive(root: Path, path_run_id: str, include_steps: bool = True) -> dict:
     """원본 실행 → 받는 사람에게 보일 파생본. 무엇을 뺐는지도 함께 돌려준다."""
     run = result_view.load_run(root, path_run_id)
@@ -65,7 +73,8 @@ def derive(root: Path, path_run_id: str, include_steps: bool = True) -> dict:
             if not isinstance(s, dict):
                 continue
             steps.append({"step_no": s.get("step_no"), "page": _clean_url(s.get("url")), "title": (s.get("title") or "")[:120],
-                          "action": s.get("action"), "element_text": (s.get("element_text") or "")[:80]})
+                          "action": s.get("action"), "element_text": (s.get("element_text") or "")[:80],
+                          "label": action_label(s)})
     else:
         removed.append("단계 기록")
     payload = {
