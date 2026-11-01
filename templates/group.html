@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ grp.name }} — 공동 연구 · DETOUR AI{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('groups_page') }}">참여 중인 연구</a><span aria-hidden="true">›</span><span aria-current="page">{{ grp.name }}</span></nav>
+<h1 class="page-title" data-testid="group-name">{{ grp.name }}</h1>
+<p class="meta"><span class="chip">{{ roles[role] }}</span><span>{{ grp.starts_on }}~{{ grp.ends_on }}</span><span>{{ '진행 중' if grp.active else ('종료' if grp.status == 'closed' else '기간 밖') }}</span></p>
+{% if error %}<p class="field-error" role="alert" data-testid="group-error">{{ error }}</p>{% endif %}
+{% if new_link %}<div class="notice" role="status" data-testid="group-invite-link"><strong>초대 링크를 만들었습니다. 이 화면을 벗어나면 다시 볼 수 없습니다.</strong>
+  <p>7일 동안 한 번만 쓸 수 있습니다.</p><input class="task-goal" readonly value="{{ new_link }}" aria-label="초대 링크" onclick="this.select()"></div>{% endif %}
+<p>{{ grp.purpose }}</p>
+<dl class="kv">
+  <div><dt>대상 사이트</dt><dd>{% for s in grp.sites %}<a href="{{ url_for('site_page', site_id=s.id) }}">{{ s.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+  <div><dt>데이터 사용 목적</dt><dd>{% for p in grp.data_purposes %}{{ purposes[p][0] }}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+  {% if grp.condition_note %}<div><dt>공통 조건</dt><dd>{{ grp.condition_note }}</dd></div>{% endif %}
+  <div><dt>구성원</dt><dd>{% for m in grp.members %}{{ m.display_name }} <span class="sub">{{ roles[m.role] }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+</dl>
+<p class="small">기록을 이 연구에 보내려면 실행 결과 화면의 ‘공동 데이터 제공’에서 대상을 이 연구로 고르세요. 가입만으로는 아무 기록도 공유되지 않습니다.</p>
+
+<section aria-labelledby="gc-title"><h2 class="section-title" id="gc-title">검수할 기록</h2>
+  {% if data.usable %}<ul class="run-list" data-testid="group-records">{% for c in data.usable %}<li><a class="run-row" href="{{ url_for('group_contribution', group_id=grp.id, cid=c.id) }}">
+    <span class="run-verdict">{{ c.payload.verdict_title }}</span><span class="run-goal">{{ c.payload.goal }}</span>
+    <span class="run-meta"><span>{{ c.payload.origin }}</span><span>{{ c.payload.observed_at }}</span></span></a></li>{% endfor %}</ul>
+  {% else %}<p class="empty-state">아직 승인된 기록이 없습니다.</p>{% endif %}
+  {% if role == 'coordinator' and data.pending %}
+  <h3 class="sub-title">승인 대기</h3>
+  <ul class="run-list" data-testid="group-pending">{% for c in data.pending %}<li><a class="run-row" href="{{ url_for('group_contribution', group_id=grp.id, cid=c.id) }}">
+    <span class="run-verdict">승인 대기</span><span class="run-goal">{{ c.payload.goal }}</span></a></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+{% if role == 'coordinator' %}
+<section aria-labelledby="gi-title"><h2 class="section-title" id="gi-title">초대</h2>
+  <form method="post" action="{{ url_for('group_invite_new', group_id=grp.id) }}" class="inline-form">
+    <label class="sr" for="gi-role">역할</label><select id="gi-role" name="role"><option value="member">참여자</option><option value="reviewer">검수자</option></select>
+    <button class="btn line sm" type="submit">초대 링크 만들기</button></form>
+  {% if grp.status == 'open' %}<form method="post" action="{{ url_for('group_close', group_id=grp.id) }}" class="inline-actions"><button class="btn line sm" type="submit">연구 종료</button></form>{% endif %}
+</section>
+{% endif %}
+<form method="post" action="{{ url_for('group_leave', group_id=grp.id) }}" class="inline-actions"><button class="btn line sm" type="submit">연구에서 나가기</button>
+  <span class="small">나가도 이미 제공한 기록은 남습니다. 철회는 ‘내 데이터 제공’에서 합니다.</span></form>
+{% endblock %}

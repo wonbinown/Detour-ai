@@ -46,6 +46,8 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 from . import (
     access,
     catalog,
+    community,
+    contributions,
     browser_safety,
     diagnosis,
     diagnosis_view,
@@ -628,7 +630,7 @@ def diagnosis_task(diagnosis_id, task_id):
         "diagnosis_task.html", r=_with_review(diagnosis_view.with_route(view), path_run_id), metric_labels=METRIC_LABELS,
         diag=diag, task=task,
         prev_task=others[idx - 1] if idx > 0 else None, next_task=others[idx + 1] if idx + 1 < len(others) else None,
-        **_review_ctx(path_run_id, url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id)))
+        **_review_ctx(path_run_id, url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id)), **_contrib_ctx(path_run_id))
 
 
 @app.route("/d/<diagnosis_id>/t/<task_id>/review", methods=["POST"])
@@ -877,7 +879,7 @@ def _render_result(run: dict):
     store, _ = _diag_runtime()
     return render_template("result.html", r=_with_review(diagnosis_view.with_route(view), path_run_id),
                            metric_labels=METRIC_LABELS, parent=diagnosis.find_by_path_run(store, path_run_id),
-                           **_review_ctx(path_run_id, url_for("run_detail", path_run_id=path_run_id)))
+                           **_review_ctx(path_run_id, url_for("run_detail", path_run_id=path_run_id)), **_contrib_ctx(path_run_id))
 
 
 @app.route("/runs")
@@ -1334,8 +1336,19 @@ def site_page(site_id):
         abort(404)
     siblings = [x for x in catalog.institution_sites(PROJECT_ROOT, site["institution_id"]) if x["id"] != site_id] \
         if site.get("institution_id") else []
+    tab = request.args.get("tab") or "overview"
+    data = {}
+    if site["status"] == "approved":
+        if tab == "results":
+            data["results"] = community.site_results(PROJECT_ROOT, site_id)
+        elif tab == "cases":
+            data["cases"] = community.site_cases(PROJECT_ROOT, site_id)
+        elif tab == "tasks":
+            data["tasks"] = community.site_tasks(PROJECT_ROOT, site_id)
+            data["my_projects"] = platform_db.list_projects(PROJECT_ROOT, g.workspace_id)
     return render_template("site.html", site=site, siblings=siblings, categories=catalog.CATEGORIES,
-                           kinds=catalog.INSTITUTION_KINDS)
+                           kinds=catalog.INSTITUTION_KINDS, tab=tab, outcome_text=community.OUTCOME_TEXT,
+                           min_spaces=community.MIN_SPACES, **data)
 
 
 @app.route("/sites/suggest", methods=["GET", "POST"])
@@ -1382,6 +1395,285 @@ def admin_site_review(site_id):
         return render_template("admin_sites.html", pending=catalog.pending_sites(PROJECT_ROOT), categories=catalog.CATEGORIES,
                                kinds=catalog.INSTITUTION_KINDS, error=str(e)), 400
     return redirect(url_for("admin_sites"), code=303)
+
+
+# ── 데이터 제공·동의·검토·철회(PLAT-06·10, D-037) ──
+def _contrib_ctx(path_run_id: str) -> dict:
+    """실행 결과 화면의 ‘공동 데이터 제공’ 패널. 로그인 모드에서만."""
+    if not access.enabled() or not g.get("user"):
+        return {"contrib": None}
+    origin = contributions.run_origin(PROJECT_ROOT, path_run_id)
+    pid = platform_db.project_id_for(origin, g.workspace_id) if origin else None
+    run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    return {"contrib": {"rows": contributions.for_run(PROJECT_ROOT, g.workspace_id, path_run_id),
+                        "site": contributions.site_for_run(PROJECT_ROOT, pid), "project_id": pid, "run_id": path_run_id,
+                        "mock": bool(run and result_view.is_mock(run["path_result"])),
+                        "status_text": contributions.STATUS_TEXT}}
+
+
+def _contribution_or_404(cid: str) -> dict:
+    """제공 상세: 제공한 공간의 구성원이나 플랫폼 관리자만(다른 사람에게는 없는 것처럼)."""
+    c = contributions.get(PROJECT_ROOT, cid)
+    if not c or not (c["workspace_id"] == g.workspace_id or catalog.is_admin(g.user)):
+        abort(404)
+    return c
+
+
+@app.route("/contributions")
+def contributions_page():
+    _auth_only()
+    return render_template("contributions.html", rows=contributions.list_for_workspace(PROJECT_ROOT, g.workspace_id),
+                           status_text=contributions.STATUS_TEXT, purposes=contributions.PURPOSES)
+
+
+@app.route("/contributions/new", methods=["GET", "POST"])
+def contribution_new():
+    _auth_only()
+    run_id = request.values.get("run") or ""
+    if not access.owns_run(PROJECT_ROOT, run_id) or not result_view.load_run(PROJECT_ROOT, run_id):
+        abort(404)
+    ctx = _contrib_ctx(run_id)["contrib"]
+    error, preview = None, None
+    try:
+        preview = contributions.derive(PROJECT_ROOT, run_id, request.values.get("include_steps", "1") == "1")
+    except contributions.ContributionError as e:
+        error = str(e)
+    if request.method == "POST" and not error:
+        if not ctx["site"]:
+            error = "프로젝트를 승인된 사이트에 먼저 연결해 주세요."
+        else:
+            target = request.form.get("target") or "site"
+            group_id = None
+            if target != "site":
+                ok = {x["id"] for x in _contrib_groups(ctx["site"]["id"])}
+                if target not in ok:
+                    abort(400)
+                group_id = target
+            try:
+                cid = contributions.create(PROJECT_ROOT, g.user["id"], g.workspace_id, run_id, ctx["site"]["id"],
+                                           request.form.getlist("purpose"), request.form.get("include_steps") == "1", group_id)
+            except PermissionError:
+                abort(403)
+            except contributions.ContributionError as e:
+                error = str(e)
+            else:
+                return redirect(url_for("contribution_page", cid=cid), code=303)
+    return render_template("contribution_new.html", run_id=run_id, ctx=ctx, preview=preview, error=error,
+                           groups=_contrib_groups(ctx["site"]["id"]) if ctx["site"] else [],
+                           purposes=contributions.PURPOSES, policy=contributions.POLICY_VERSION,
+                           chosen=request.form.getlist("purpose")), (400 if error and request.method == "POST" else 200)
+
+
+@app.route("/contributions/<cid>")
+def contribution_page(cid):
+    _auth_only()
+    c = _contribution_or_404(cid)
+    return render_template("contribution.html", c=c, status_text=contributions.STATUS_TEXT, purposes=contributions.PURPOSES,
+                           can_manage=g.role in platform_db.MANAGE_ROLES and c["workspace_id"] == g.workspace_id,
+                           confirm=request.args.get("confirm") == "withdraw")
+
+
+@app.route("/contributions/<cid>/approve", methods=["POST"])
+def contribution_approve(cid):
+    _auth_only()
+    _contribution_or_404(cid)
+    try:
+        contributions.owner_approve(PROJECT_ROOT, g.user["id"], cid)
+    except PermissionError:
+        abort(403)
+    except contributions.ContributionError:
+        abort(400)
+    return redirect(url_for("contribution_page", cid=cid), code=303)
+
+
+@app.route("/contributions/<cid>/withdraw", methods=["POST"])
+def contribution_withdraw(cid):
+    _auth_only()
+    _contribution_or_404(cid)
+    try:
+        contributions.withdraw(PROJECT_ROOT, g.user["id"], cid)
+    except PermissionError:
+        abort(403)
+    except contributions.ContributionError:
+        abort(400)
+    return redirect(url_for("contribution_page", cid=cid), code=303)
+
+
+@app.route("/admin/contributions")
+def admin_contributions():
+    _auth_only()
+    if not catalog.is_admin(g.user):
+        abort(404)
+    return render_template("admin_contributions.html", rows=contributions.pending_reviews(PROJECT_ROOT),
+                           purposes=contributions.PURPOSES, error=None)
+
+
+@app.route("/admin/contributions/<cid>/review", methods=["POST"])
+def admin_contribution_review(cid):
+    _auth_only()
+    if not catalog.is_admin(g.user):
+        abort(404)
+    try:
+        contributions.review(PROJECT_ROOT, g.user, cid, request.form.get("decision") or "", request.form.get("note") or "")
+    except contributions.ContributionError as e:
+        return render_template("admin_contributions.html", rows=contributions.pending_reviews(PROJECT_ROOT),
+                               purposes=contributions.PURPOSES, error=str(e)), 400
+    return redirect(url_for("admin_contributions"), code=303)
+
+
+# ── 공동 연구·공동 검수·참고 과제(PLAT-05·07·08·09, D-038) ──
+def _contrib_groups(site_id: str) -> list:
+    """이 사이트를 대상으로 하는, 내가 참여 중이고 진행 중인 연구."""
+    return [x for x in community.groups_for(PROJECT_ROOT, g.user["id"]) if x["active"] and site_id in {s["id"] for s in x["sites"]}]
+
+
+def _group_or_404(group_id: str):
+    grp = community.get_group(PROJECT_ROOT, group_id)
+    role = community.group_role(PROJECT_ROOT, group_id, g.user["id"]) if grp else None
+    if not grp or not role:  # 참여하지 않은 연구는 없는 것처럼
+        abort(404)
+    return grp, role
+
+
+@app.route("/sites/<site_id>/import", methods=["POST"])
+def site_import_tasks(site_id):
+    _auth_only()
+    if not catalog.get_site(PROJECT_ROOT, site_id):
+        abort(404)
+    try:
+        ts = community.import_tasks(PROJECT_ROOT, g.user["id"], g.workspace_id, request.form.get("project_id") or "", site_id,
+                                    request.form.getlist("goal"))
+    except PermissionError:
+        abort(403)
+    except community.CommunityError:
+        abort(400)
+    return redirect(url_for("task_set_page", set_id=ts["set_id"], saved="created"), code=303)
+
+
+@app.route("/groups")
+def groups_page():
+    _auth_only()
+    return render_template("groups.html", groups=community.groups_for(PROJECT_ROOT, g.user["id"]), roles=community.GROUP_ROLES,
+                           sites=catalog.list_sites(PROJECT_ROOT, page=1)["rows"], purposes=contributions.PURPOSES, error=None, form={})
+
+
+@app.route("/groups/new", methods=["POST"])
+def group_new():
+    _auth_only()
+    form = {k: request.form.get(k) or "" for k in ("name", "purpose", "starts_on", "ends_on", "condition_note")}
+    try:
+        gid = community.create_group(PROJECT_ROOT, g.user["id"], form["name"], form["purpose"], request.form.getlist("site_id"),
+                                     form["starts_on"], form["ends_on"], request.form.getlist("data_purpose"), form["condition_note"])
+    except community.CommunityError as e:
+        return render_template("groups.html", groups=community.groups_for(PROJECT_ROOT, g.user["id"]), roles=community.GROUP_ROLES,
+                               sites=catalog.list_sites(PROJECT_ROOT, page=1)["rows"], purposes=contributions.PURPOSES,
+                               error=str(e), form=form), 400
+    return redirect(url_for("group_page", group_id=gid), code=303)
+
+
+@app.route("/groups/<group_id>")
+def group_page(group_id, new_link=None, error=None):
+    _auth_only()
+    grp, role = _group_or_404(group_id)
+    data = community.group_contributions(PROJECT_ROOT, group_id, g.user["id"])
+    return render_template("group.html", grp=grp, role=role, roles=community.GROUP_ROLES, data=data, purposes=contributions.PURPOSES,
+                           new_link=new_link, error=error)
+
+
+@app.route("/groups/<group_id>/invite", methods=["POST"])
+def group_invite_new(group_id):
+    _auth_only()
+    _group_or_404(group_id)
+    try:
+        token = community.create_group_invite(PROJECT_ROOT, g.user["id"], group_id, request.form.get("role") or "")
+    except PermissionError:
+        abort(403)
+    except community.CommunityError as e:
+        return group_page(group_id, error=str(e)), 400
+    return group_page(group_id, new_link=url_for("group_invite_accept", token=token, _external=True))
+
+
+@app.route("/group-invite/<token>", methods=["GET", "POST"])
+def group_invite_accept(token):
+    _auth_only()
+    inv = community.group_invite(PROJECT_ROOT, token)
+    grp = community.get_group(PROJECT_ROOT, inv["group_id"]) if inv else None
+    error = None
+    if request.method == "POST":
+        try:
+            gid = community.accept_group_invite(PROJECT_ROOT, token, g.user["id"])
+        except community.CommunityError as e:
+            error = str(e)
+        else:
+            return redirect(url_for("group_page", group_id=gid), code=303)
+    return render_template("group_invite.html", inv=inv, grp=grp, token=token, error=error, roles=community.GROUP_ROLES), \
+        (400 if error else (200 if inv else 404))
+
+
+@app.route("/groups/<group_id>/leave", methods=["POST"])
+def group_leave(group_id):
+    _auth_only()
+    _group_or_404(group_id)
+    try:
+        community.leave_group(PROJECT_ROOT, g.user["id"], group_id)
+    except community.CommunityError as e:
+        return group_page(group_id, error=str(e)), 400
+    return redirect(url_for("groups_page"), code=303)
+
+
+@app.route("/groups/<group_id>/close", methods=["POST"])
+def group_close(group_id):
+    _auth_only()
+    _group_or_404(group_id)
+    try:
+        community.close_group(PROJECT_ROOT, g.user["id"], group_id)
+    except PermissionError:
+        abort(403)
+    return redirect(url_for("group_page", group_id=group_id), code=303)
+
+
+def _group_contribution_or_404(group_id: str, cid: str):
+    grp, role = _group_or_404(group_id)
+    data = community.group_contributions(PROJECT_ROOT, group_id, g.user["id"])
+    c = next((x for x in data["usable"] + data["pending"] if x["id"] == cid), None)
+    if not c:
+        abort(404)
+    return grp, role, c
+
+
+@app.route("/groups/<group_id>/c/<cid>")
+def group_contribution(group_id, cid, error=None):
+    _auth_only()
+    grp, role, c = _group_contribution_or_404(group_id, cid)
+    return render_template("group_contribution.html", grp=grp, role=role, c=c, reviews=community.shared_reviews(PROJECT_ROOT, cid, group_id),
+                           choices=community.REVIEW_CHOICES, error=error, purposes=contributions.PURPOSES)
+
+
+@app.route("/groups/<group_id>/c/<cid>/review", methods=["POST"])
+def group_contribution_review(group_id, cid):
+    _auth_only()
+    _group_contribution_or_404(group_id, cid)
+    try:
+        community.add_shared_review(PROJECT_ROOT, g.user["id"], group_id, cid, request.form.get("choice") or "", request.form.get("reason") or "")
+    except PermissionError:
+        abort(403)
+    except community.CommunityError as e:
+        return group_contribution(group_id, cid, error=str(e)), 400
+    return redirect(url_for("group_contribution", group_id=group_id, cid=cid), code=303)
+
+
+@app.route("/groups/<group_id>/c/<cid>/decide", methods=["POST"])
+def group_contribution_decide(group_id, cid):
+    _auth_only()
+    _group_contribution_or_404(group_id, cid)
+    try:
+        community.review_group_contribution(PROJECT_ROOT, g.user["id"], group_id, cid, request.form.get("decision") or "",
+                                            request.form.get("note") or "")
+    except PermissionError:
+        abort(403)
+    except (community.CommunityError, contributions.ContributionError) as e:
+        return group_contribution(group_id, cid, error=str(e)), 400
+    return redirect(url_for("group_page", group_id=group_id), code=303)
 
 
 def main():

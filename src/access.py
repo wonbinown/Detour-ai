@@ -23,7 +23,8 @@ LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks
 # 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)
 WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "review_diagnosis_task", "create_task_set",
                    "task_set_new_version", "task_set_duplicate", "task_set_run", "add_run_review", "add_run_final",
-                   "project_category", "project_site_link", "site_suggest"}
+                   "project_category", "project_site_link", "site_suggest", "contribution_new", "contribution_approve",
+                   "contribution_withdraw", "site_import_tasks"}
 
 
 def enabled() -> bool:

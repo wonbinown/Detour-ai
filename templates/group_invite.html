@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}연구 초대 — DETOUR AI{% endblock %}
+{% block content %}
+<section class="auth-box" data-testid="group-invite-page">
+  {% if inv and grp %}
+  <h1 class="page-title">‘{{ grp.name }}’ 연구에 초대받았습니다</h1>
+  <p class="lede">역할: {{ roles[inv.role] }}. 기간 {{ grp.starts_on }}~{{ grp.ends_on }}.</p>
+  <p>{{ grp.purpose }}</p>
+  <p class="small">참여해도 내 기록은 공유되지 않습니다. 기록은 내가 고른 실행과 목적으로만 따로 제공합니다.</p>
+  {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('group_invite_accept', token=token) }}"><button class="btn solid" type="submit">참여하기</button></form>
+  {% else %}
+  <h1 class="page-title">초대를 찾을 수 없습니다</h1>
+  <p class="lede">링크가 만료됐거나 이미 쓰였습니다. 조정자에게 새 링크를 받아 주세요.</p>
+  {% endif %}
+</section>
+{% endblock %}

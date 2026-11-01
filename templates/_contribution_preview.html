@@ -1,0 +1,16 @@
+{# 받는 사람에게 보이는 화면(PLAT-06 4단계, D-037). payload는 파생본: 쿼리·스크린샷·계정 정보 없음 #}
+<div class="recv-preview" data-testid="receiver-preview">
+  <p class="eyebrow">받는 사람에게 보이는 내용</p>
+  <p class="strong">{{ pl.goal }}</p>
+  <dl class="kv">
+    <div><dt>사이트</dt><dd>{{ pl.origin }}</dd></div>
+    <div><dt>시작 화면</dt><dd>{{ pl.start_page }}</dd></div>
+    <div><dt>결과</dt><dd>{{ pl.verdict_title }}{% if pl.total_steps is not none %} · {{ pl.total_steps }}단계{% endif %}</dd></div>
+    <div><dt>조건</dt><dd>{{ pl.conditions.model or '모델 미상' }}{% if pl.conditions.viewport %} · {{ pl.conditions.viewport }}{% endif %}{% if pl.conditions.max_steps %} · 최대 {{ pl.conditions.max_steps }}단계{% endif %}</dd></div>
+    <div><dt>관찰 날짜</dt><dd>{{ pl.observed_at }}</dd></div>
+  </dl>
+  {% if pl.steps %}
+  <ol class="recv-steps">{% for st in pl.steps %}<li><span class="sub">{{ st.step_no }}</span> {{ st.title or st.page }} — {{ st.action }}{% if st.element_text %} ‘{{ st.element_text }}’{% endif %}</li>{% endfor %}</ol>
+  {% endif %}
+  {% if removed %}<p class="small">뺀 것: {{ removed|join(', ') }}</p>{% endif %}
+</div>

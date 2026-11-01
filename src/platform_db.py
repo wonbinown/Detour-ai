@@ -94,6 +94,45 @@ MIGRATIONS = [
             id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, site_id TEXT, action TEXT NOT NULL,
             actor TEXT, at TEXT NOT NULL);
     """),
+    (5, "PLAT-06/10: contributions, purpose consents, lineage", """
+        CREATE TABLE contributions (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), source_run_id TEXT NOT NULL,
+            target_kind TEXT NOT NULL CHECK (target_kind IN ('site', 'group')), target_id TEXT NOT NULL, site_id TEXT REFERENCES sites(id),
+            include_steps INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL CHECK (status IN ('draft', 'owner_pending', 'review_pending', 'approved', 'changes_requested', 'rejected', 'withdrawn')),
+            payload_json TEXT NOT NULL, removed_json TEXT, policy_version TEXT NOT NULL,
+            created_by TEXT NOT NULL, created_at TEXT NOT NULL, owner_approved_by TEXT, owner_approved_at TEXT,
+            reviewed_by TEXT, reviewed_at TEXT, review_note TEXT, withdrawn_by TEXT, withdrawn_at TEXT);
+        CREATE INDEX contributions_workspace ON contributions(workspace_id, created_at);
+        CREATE INDEX contributions_site ON contributions(site_id, status);
+        CREATE TABLE consent_grants (
+            contribution_id TEXT NOT NULL REFERENCES contributions(id), purpose TEXT NOT NULL, policy_version TEXT NOT NULL,
+            granted_by TEXT NOT NULL, granted_at TEXT NOT NULL, withdrawn_at TEXT, PRIMARY KEY (contribution_id, purpose));
+        CREATE TABLE lineage_edges (
+            source_ref TEXT NOT NULL, derived_ref TEXT NOT NULL, purpose TEXT NOT NULL, at TEXT NOT NULL,
+            PRIMARY KEY (source_ref, derived_ref, purpose));
+    """),
+    (6, "PLAT-05/07: research groups, members, invites, shared reviews", """
+        CREATE TABLE research_groups (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, purpose TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id),
+            created_at TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')), data_purposes TEXT NOT NULL, condition_note TEXT);
+        CREATE TABLE research_group_sites (group_id TEXT NOT NULL REFERENCES research_groups(id), site_id TEXT NOT NULL REFERENCES sites(id),
+            PRIMARY KEY (group_id, site_id));
+        CREATE TABLE research_members (
+            group_id TEXT NOT NULL REFERENCES research_groups(id), user_id TEXT NOT NULL REFERENCES users(id),
+            role TEXT NOT NULL CHECK (role IN ('coordinator', 'reviewer', 'member')), joined_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, user_id));
+        CREATE TABLE group_invites (
+            id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES research_groups(id), role TEXT NOT NULL CHECK (role IN ('reviewer', 'member')),
+            token_hash TEXT NOT NULL UNIQUE, created_by TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            used_at TEXT, used_by TEXT, revoked_at TEXT);
+        CREATE TABLE shared_reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, contribution_id TEXT NOT NULL REFERENCES contributions(id),
+            group_id TEXT NOT NULL REFERENCES research_groups(id), reviewer_id TEXT NOT NULL REFERENCES users(id),
+            choice TEXT NOT NULL CHECK (choice IN ('agree', 'disagree', 'unsure')), reason TEXT, created_at TEXT NOT NULL);
+        CREATE INDEX shared_reviews_contribution ON shared_reviews(contribution_id);
+    """),
 ]
 
 

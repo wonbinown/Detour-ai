@@ -135,6 +135,21 @@ def create_from_diagnosis(project_root: Path, diag: dict, specs: list, name: str
     return ts
 
 
+def create_from_goals(project_root: Path, project_id: str, start_url: str, goals: list, name: str, source: dict) -> dict:
+    """문장만 가진 세트 v1(PLAT-09 과제 가져오기, D-038). 성공 기준은 비워 두고, 진단을 시작할 때 기존 검증 흐름이 만든다."""
+    goals = [" ".join((g or "").split())[:120] for g in goals if (g or "").strip()][:MAX_ITEMS]
+    if not goals:
+        raise TaskSetError("가져올 과제가 없습니다.")
+    items = [_item(g, None, f"I-{i:03d}", "imported") for i, g in enumerate(goals, 1)]
+    ts = {"set_id": _new_id(), "name": (name or "").strip()[:60] or "가져온 과제 세트", "start_url": start_url,
+          "project_id": project_id, "created_at": _now(), "copied_from": None,
+          "versions": [{"version": 1, "created_at": _now(), "note": "공동 과제에서 가져옴(사이트에 맞는지 검토 필요)",
+                        "source": source, "conditions": clean_conditions(None), "items": items}]}
+    with _lock:
+        _save(project_root, ts)
+    return ts
+
+
 def add_version(project_root: Path, set_id: str, goals: list, conditions: dict, note: str = "", name: str | None = None) -> dict:
     """수정 = 새 버전. 문장이 그대로인 과제는 이전 기준을 이어받고(같은 item_id), 고치거나 새로 넣은 과제는 기준을 비운다."""
     with _lock:

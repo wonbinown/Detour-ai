@@ -1,0 +1,15 @@
+{# 실행 결과 화면의 공동 데이터 제공(PLAT-06, D-037). 로그인 모드에서만 #}
+<section class="contribute-panel" aria-labelledby="ctb-title" data-testid="contribute-panel">
+  <h2 class="section-title" id="ctb-title">공동 데이터 제공</h2>
+  {% if contrib.rows %}
+  <ul class="plain">{% for c in contrib.rows %}<li><a href="{{ url_for('contribution_page', cid=c.id) }}">{{ c.site_name or '대상' }}에 제공</a> · {{ contrib.status_text[c.status] }} <span class="sub">{{ c.created_at[:10] }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if contrib.mock %}
+  <p class="small">MOCK(가짜 결과) 실행은 공동 데이터로 제공할 수 없습니다.</p>
+  {% elif not contrib.site %}
+  <p class="small">이 실행의 프로젝트가 승인된 사이트에 연결돼 있어야 제공할 수 있습니다.{% if contrib.project_id %} <a href="{{ url_for('project_detail', project_id=contrib.project_id) }}#meta-title">프로젝트에서 사이트 연결</a>{% endif %}</p>
+  {% elif can_write %}
+  <p class="small">원본은 그대로 두고, 빼야 할 정보를 뺀 사본만 ‘{{ contrib.site.name }}’ 공동 데이터 검토에 보냅니다. 기본으로 아무 목적도 허용되지 않습니다.</p>
+  <a class="btn line sm" href="{{ url_for('contribution_new', run=contrib.run_id) }}">제공 준비</a>
+  {% endif %}
+</section>

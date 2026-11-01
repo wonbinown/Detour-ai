@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}내 데이터 제공 — DETOUR AI{% endblock %}
+{% block content %}
+<h1 class="page-title">내 데이터 제공</h1>
+<p class="lede">이 작업 공간에서 공동 데이터로 보낸 기록입니다. 원본은 그대로 남고, 승인된 사본만 공동 화면에 쓰입니다. 언제든 철회할 수 있습니다.</p>
+{% if rows %}
+<ul class="run-list" data-testid="contribution-list">
+  {% for c in rows %}
+  <li><a class="run-row" href="{{ url_for('contribution_page', cid=c.id) }}">
+    <span class="run-verdict">{{ status_text[c.status] }}</span>
+    <span class="run-goal">{{ c.payload.goal }}</span>
+    <span class="run-meta"><span>{{ c.site_name or '' }}</span><span>{{ c.created_at[:10] }}</span>
+      <span>{% for g in c.consents if not g.withdrawn_at %}{{ purposes[g.purpose][0] }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+      {% if c.usage %}<span>사용 {{ c.usage|length }}곳</span>{% endif %}</span></a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty-state" data-testid="contribution-empty"><p>아직 제공한 기록이 없습니다. 실행 결과 화면의 ‘공동 데이터 제공’에서 시작할 수 있습니다.</p></div>
+{% endif %}
+{% endblock %}

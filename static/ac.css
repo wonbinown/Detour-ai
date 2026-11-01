@@ -211,3 +211,14 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 .suggest-form select, .project-meta select { min-height: 40px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; }
 .review-item { padding: 16px 6px; border-bottom: 1px solid var(--rule); display: grid; gap: 6px; }
 .review-item .inline-form { flex-wrap: wrap; }
+
+/* ═══════ 데이터 제공(PLAT-06·10, D-037) ═══════ */
+.contribute-panel { margin-top: 32px; padding-top: 8px; border-top: 1px solid var(--rule); display: grid; gap: 8px; }
+.recv-preview { padding: 18px 20px; border-radius: 16px; background: var(--sheet); display: grid; gap: 8px; }
+.recv-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.contrib-form { display: grid; gap: 10px; max-width: 760px; }
+.contrib-form .sub-title { margin: 14px 0 2px; }
+.purpose-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.check { display: inline-flex; gap: 8px; align-items: center; font-size: 15px; }
+.check input { width: 18px; height: 18px; accent-color: var(--ink); }
+.result-group { margin-bottom: 10px; }

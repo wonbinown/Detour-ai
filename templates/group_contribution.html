@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}공동 검수 — DETOUR AI{% endblock %}
+{% block content %}
+{# 공동 검수(PLAT-07, D-038): 의견은 덧붙이기만, 원판정은 그대로. 이견은 다수결로 정리하지 않는다 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('group_page', group_id=grp.id) }}">{{ grp.name }}</a><span aria-hidden="true">›</span><span aria-current="page">기록 검수</span></nav>
+<h1 class="page-title">{{ c.payload.goal }}</h1>
+{% if error %}<p class="field-error" role="alert" data-testid="shared-review-error">{{ error }}</p>{% endif %}
+{% with pl=c.payload, removed=c.removed %}{% include "_contribution_preview.html" %}{% endwith %}
+{% if c.status == 'review_pending' and role == 'coordinator' %}
+<section aria-labelledby="dc-title"><h2 class="section-title" id="dc-title">이 연구에 받을지 결정</h2>
+  <form method="post" action="{{ url_for('group_contribution_decide', group_id=grp.id, cid=c.id) }}" class="inline-form">
+    <label class="sr" for="dc-note">메모</label><input class="task-goal" id="dc-note" name="note" maxlength="300" placeholder="메모(선택)">
+    <button class="btn solid sm" name="decision" value="approved" type="submit">승인</button>
+    <button class="btn line sm" name="decision" value="changes_requested" type="submit">보완 요청</button>
+    <button class="btn line sm" name="decision" value="rejected" type="submit">거절</button></form></section>
+{% else %}
+<section aria-labelledby="sr-title" data-testid="shared-reviews"><h2 class="section-title" id="sr-title">검수 의견</h2>
+  <p class="small">AI 판정: {{ c.payload.verdict_title }}. 의견은 이력으로 쌓이고 원판정은 바뀌지 않습니다.</p>
+  {% if reviews.latest %}
+  <p>{% for k, n in reviews.counts.items() if n %}{{ choices[k] }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}
+    {% if reviews.disagreement %}<span class="tag tag-signal" data-testid="disagreement">검수 의견이 일치하지 않습니다</span>{% endif %}</p>
+  <ul class="plain">{% for r in reviews.history %}<li>{{ r.display_name }} · {{ choices[r.choice] }}{% if r.reason %} — {{ r.reason }}{% endif %} <span class="sub">{{ r.created_at[:16].replace('T', ' ') }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="empty-state">아직 의견이 없습니다.</p>{% endif %}
+  {% if role in ('coordinator', 'reviewer') %}
+  <form method="post" action="{{ url_for('group_contribution_review', group_id=grp.id, cid=c.id) }}" class="contrib-form">
+    <fieldset class="purpose-list"><legend class="field-label">내 의견</legend>
+      {% for k, v in choices.items() %}<label class="check"><input type="radio" name="choice" value="{{ k }}" required> {{ v }}</label>{% endfor %}</fieldset>
+    <label class="field-label" for="sr-reason">이유 <span class="sub">선택 · 500자</span></label>
+    <textarea class="task-goal" id="sr-reason" name="reason" rows="2" maxlength="500"></textarea>
+    <button class="btn solid sm" type="submit">의견 남기기</button></form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -85,7 +85,8 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | 진단 리포트 4층(결론·비율·막대 → 먼저 볼 문제 → 과제별 길) | Locally Tested | 같은 검사 |
 | 앱 사이드바(PLAT-02 1단계, 구현된 메뉴만, 1080px 미만 메뉴 서랍) | Locally Tested | 같은 검사 |
 | PLAT-01 계정·작업 공간·역할·로컬 기록 연결(`DETOUR_AUTH=on`), PLAT-02 공간 전환 | Locally Tested | `tests/test_auth.py` AC-1~10, D-034 |
-| 플랫폼 PLAT-03~12(사이트 카탈로그·공동 연구·제공 동의·철회·지식·평가) | 설계만(미구현) | `docs/platform/COMMUNITY_DATA_PLATFORM.md`, BACKLOG 4절 |
+| 구성원·초대·팀 공간·로그인 잠금(D-035), 분류·사이트 카탈로그·연결(D-036), 데이터 제공·동의·철회·사용 이력(D-037), 공동 연구·공동 검수·사이트 공동 결과·과제 가져오기(D-038) | Locally Tested | test_members·test_catalog·test_contributions·test_community, 전체 405 통과 |
+| PLAT-11 평가셋·전략 평가, PLAT-12 파일럿 | 설계만(미구현) | `docs/platform/COMMUNITY_DATA_PLATFORM.md`, BACKLOG 4절 |
 | AC 2차(D-033): 과제 결과 세 축, 과제 근거 상자·실행 전 확인, 단계 재생, 검토 필요 기록 | Locally Tested | 전체 pytest 379 통과, qa_service 59화면 문제 0, AC 검사 12화면 0 |
 | AC U7(실행 중단)·U8(소개 장면 탭) | 보류 | D-033 |
 

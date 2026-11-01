@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}제공 검토 — DETOUR AI{% endblock %}
+{% block content %}
+<h1 class="page-title">제공 검토</h1>
+<p class="lede">받는 사람 화면에 개인정보나 로그인 뒤 내용이 남아 있지 않은지, 대상 사이트가 맞는지 확인하세요. 승인한 사본만 공동 화면에 반영됩니다.</p>
+{% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+{% if rows %}
+<ul class="plain" data-testid="pending-contributions">
+  {% for c in rows %}
+  <li class="review-item">
+    <p class="run-goal">{{ c.payload.goal }} <span class="sub">{{ c.site_name }} · 목적: {% for g in c.consents %}{{ purposes[g.purpose][0] }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+    {% with pl=c.payload, removed=c.removed %}{% include "_contribution_preview.html" %}{% endwith %}
+    <form method="post" action="{{ url_for('admin_contribution_review', cid=c.id) }}" class="inline-form">
+      <label class="sr" for="cn-{{ loop.index }}">검토 메모</label><input class="task-goal" id="cn-{{ loop.index }}" name="note" maxlength="300" placeholder="메모(선택)">
+      <button class="btn solid sm" name="decision" value="approved" type="submit">승인</button>
+      <button class="btn line sm" name="decision" value="changes_requested" type="submit">보완 요청</button>
+      <button class="btn line sm" name="decision" value="rejected" type="submit">거절</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="empty-state" data-testid="pending-contrib-empty">검토할 제공이 없습니다.</p>{% endif %}
+{% endblock %}

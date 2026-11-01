@@ -1,11 +1,55 @@
 {% extends "base.html" %}
 {% block title %}{{ site.name }} — 사이트 · DETOUR AI{% endblock %}
 {% block content %}
-{# 사이트 공동 페이지 개요(PLAT-03·07절, D-036). 연결한 프로젝트·분석한 사람은 보이지 않는다 #}
+{# 사이트 공동 페이지(PLAT-03·08·09, D-036·D-038). 연결한 프로젝트·분석한 사람은 보이지 않는다.
+   공동 결과·사례·과제는 승인되고 해당 목적에 동의한 제공만, 철회되면 바로 빠진다 #}
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('sites_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span aria-current="page">{{ site.name }}</span></nav>
 <h1 class="page-title" data-testid="site-name">{% if site.institution_name %}{{ site.institution_name }} · {% endif %}{{ site.name }}</h1>
 {% if site.status != 'approved' %}<p class="notice" role="status" data-testid="site-pending">{{ '관리자 확인을 기다리는 제안입니다. 승인 전에는 목록에 나오지 않습니다.' if site.status == 'pending' else '관리자가 거절한 제안입니다.' }}{% if site.review_note %} 메모: {{ site.review_note }}{% endif %}</p>{% endif %}
-<p class="lede">참여자가 제공하고 검토된 탐색 기록이 이곳에 모입니다. 전체 이용자의 사용성을 대표하지 않습니다.</p>
+<p class="lede">참여자가 제공하고 검토된 탐색 기록입니다. 전체 이용자의 사용성을 대표하지 않습니다.</p>
+{% if site.status == 'approved' %}
+<nav class="cat-filter" aria-label="사이트 화면">
+  {% for k, label in (('overview', '개요'), ('results', '공동 결과'), ('cases', '공개 사례'), ('tasks', '과제')) %}
+  <a href="{{ url_for('site_page', site_id=site.id, tab=k if k != 'overview' else None) }}"{% if tab == k %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
+
+{% if tab == 'results' and site.status == 'approved' %}
+<section aria-labelledby="res-title" data-testid="site-results"><h2 class="section-title" id="res-title">같은 조건의 탐색 결과</h2>
+  <p class="small">조건(모델·화면·단계 상한·관찰 방식)이 같은 기록끼리만 묶습니다. 서로 다른 제공 공간이 {{ min_spaces }}곳 미만이면 숫자를 보이지 않습니다. 에이전트 실행 결과이며 사람의 성공률이 아닙니다.</p>
+  {% if results %}
+  {% for r in results %}
+  <div class="recv-preview result-group">
+    <p class="strong">{% if r.condition %}{{ r.condition.model }} · {{ r.condition.viewport }} · 최대 {{ r.condition.max_steps }}단계 · {{ r.condition.task_method }}{% else %}조건 미확인{% endif %}</p>
+    <p class="small">제공된 실행 {{ r.runs }}건 · 제공 공간 {{ r.spaces }}곳 · 과제 {{ r.tasks }}개{% if r.period %} · {{ r.period[0] }}~{{ r.period[1] }}{% endif %}</p>
+    {% if r.shown %}
+    <dl class="kv">{% for k, n in r.counts.items() if n %}<div><dt>{{ outcome_text[k] }}</dt><dd>{{ n }} / {{ r.runs }}</dd></div>{% endfor %}</dl>
+    {% else %}<p data-testid="results-suppressed">{% if r.condition %}같은 조건의 자료가 부족합니다. 공개 비교에는 제공 공간 {{ min_spaces }}곳 이상이 필요합니다.{% else %}조건을 모르는 기록은 합산하지 않습니다.{% endif %}</p>{% endif %}
+  </div>
+  {% endfor %}
+  {% else %}<p class="empty-state" data-testid="results-empty">아직 제공된 공동 데이터가 없습니다.</p>{% endif %}
+</section>
+{% elif tab == 'cases' and site.status == 'approved' %}
+<section aria-labelledby="case-title" data-testid="site-cases"><h2 class="section-title" id="case-title">공개 사례</h2>
+  {% if cases %}{% for c in cases %}{% with pl=c.payload, removed=None %}{% include "_contribution_preview.html" %}{% endwith %}{% endfor %}
+  {% else %}<p class="empty-state">공개 사례로 제공된 기록이 없습니다.</p>{% endif %}
+</section>
+{% elif tab == 'tasks' and site.status == 'approved' %}
+<section aria-labelledby="task-title" data-testid="site-tasks"><h2 class="section-title" id="task-title">이 사이트에서 쓰인 과제</h2>
+  <p class="small">참고 지식으로 제공된 기록의 과제 문장입니다. 가져오면 성공 기준 없이 내 과제 세트 초안이 생기고, 내 사이트에 맞는지 검토한 뒤 실행합니다. 가져오기만으로 분석하지 않습니다.</p>
+  {% if tasks %}
+  <form method="post" action="{{ url_for('site_import_tasks', site_id=site.id) }}" class="contrib-form">
+    <ul class="purpose-list">{% for t in tasks %}<li><label class="check"><input type="checkbox" name="goal" value="{{ t.goal }}"> {{ t.goal }}</label>
+      <span class="sub">출처 {{ t.sources|length }}건 · 최근 {{ t.last }} · {% for o, n in t.outcomes.items() %}{{ outcome_text.get(o, o) }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}</ul>
+    {% if can_write and my_projects %}
+    <label class="field-label" for="imp-project">가져갈 프로젝트</label>
+    <select id="imp-project" name="project_id">{% for p in my_projects %}<option value="{{ p.id }}">{{ p.name }} ({{ p.origin }})</option>{% endfor %}</select>
+    <button class="btn solid sm" type="submit">고른 과제를 내 과제 세트로 가져오기</button>
+    {% elif can_write %}<p class="small">가져갈 프로젝트가 없습니다. 먼저 이 사이트를 진단해 주세요.</p>{% endif %}
+  </form>
+  {% else %}<p class="empty-state">참고 지식으로 제공된 과제가 없습니다.</p>{% endif %}
+</section>
+{% else %}
 <dl class="kv" data-testid="site-overview">
   <div><dt>분류</dt><dd>{{ categories[site.category] }}</dd></div>
   {% if site.institution_name %}<div><dt>운영 기관</dt><dd>{{ site.institution_name }}{% if site.institution_kind %} <span class="sub">{{ kinds.get(site.institution_kind, '') }}</span>{% endif %}</dd></div>{% endif %}
@@ -15,5 +59,6 @@
 <section aria-labelledby="sib-title"><h2 class="section-title" id="sib-title">같은 기관의 다른 사이트</h2>
   <p class="small">같은 기관이어도 사이트·과제·조건이 다르면 결과를 비교하지 않습니다.</p>
   <ul class="plain">{% for x in siblings %}<li><a href="{{ url_for('site_page', site_id=x.id) }}">{{ x.name }}</a> <span class="sub">{{ categories[x.category] }}</span></li>{% endfor %}</ul></section>
+{% endif %}
 {% endif %}
 {% endblock %}

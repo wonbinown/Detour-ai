@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}제공 상세 — DETOUR AI{% endblock %}
+{% block content %}
+{# 제공 상세(설계서 13절): 무엇을·누구에게·어떤 목적으로·무엇을 뺐는지·실제 사용 이력·철회 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('contributions_page') }}">내 데이터 제공</a><span aria-hidden="true">›</span><span aria-current="page">제공 상세</span></nav>
+<h1 class="page-title">{{ c.payload.goal }}</h1>
+<p class="meta"><span class="chip" data-testid="contribution-status">{{ status_text[c.status] }}</span><span>{{ c.site_name or '' }}</span><span>{{ c.created_at[:16].replace('T', ' ') }} 보냄</span>
+  {% if c.review_note %}<span>검토 메모: {{ c.review_note }}</span>{% endif %}</p>
+{% if c.status == 'withdrawn' %}<p class="notice" role="status">{{ c.withdrawn_at[:16].replace('T', ' ') }}에 철회했습니다. 새로 쓰이지 않습니다. 이미 내려받은 공개 사본까지 회수된 것은 아닙니다.</p>{% endif %}
+<section aria-labelledby="pp-title"><h2 class="section-title" id="pp-title">허용한 목적</h2>
+  <ul class="plain" data-testid="consents">{% for g in c.consents %}<li>{{ purposes[g.purpose][0] }} <span class="sub">{{ g.policy_version }} · {{ g.granted_at[:10] }}{% if g.withdrawn_at %} · 철회 {{ g.withdrawn_at[:10] }}{% endif %}</span></li>{% endfor %}</ul></section>
+<section aria-labelledby="rv-title"><h2 class="section-title" id="rv-title">받는 사람 화면</h2>
+  {% with pl=c.payload, removed=c.removed %}{% include "_contribution_preview.html" %}{% endwith %}</section>
+<section aria-labelledby="use-title"><h2 class="section-title" id="use-title">실제 사용</h2>
+  {% if c.usage %}<ul class="plain" data-testid="usage">{% for u in c.usage %}<li>{{ u.derived_ref }} · {{ purposes[u.purpose][0] if u.purpose in purposes else u.purpose }} <span class="sub">{{ u.at[:10] }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="empty-state" data-testid="usage-none">아직 쓰인 곳이 없습니다.{% if c.status != 'approved' %} 승인 전에는 어디에도 반영되지 않습니다.{% endif %}</p>{% endif %}</section>
+{% if c.status in ('owner_pending', 'changes_requested') and can_manage %}
+<form method="post" action="{{ url_for('contribution_approve', cid=c.id) }}" class="inline-actions"><button class="btn solid sm" type="submit">소유자 승인 후 검토로 보내기</button></form>
+{% endif %}
+{% if c.status not in ('withdrawn', 'rejected') and (can_manage or c.created_by == current_user.id) %}
+{% if confirm %}
+<div class="notice" role="alert" data-testid="withdraw-confirm"><strong>철회하면 바로 새 사용이 막힙니다.</strong>
+  {% if c.usage %}지금까지 {{ c.usage|length }}곳에서 쓰였고, 그곳에서 빠집니다.{% else %}아직 쓰인 곳은 없습니다.{% endif %} 원본 실행 기록은 지워지지 않습니다.
+  <form method="post" action="{{ url_for('contribution_withdraw', cid=c.id) }}" class="inline-actions"><button class="btn solid sm" type="submit">철회하기</button>
+    <a class="btn line sm" href="{{ url_for('contribution_page', cid=c.id) }}">취소</a></form></div>
+{% else %}
+<p><a class="btn line sm" href="{{ url_for('contribution_page', cid=c.id, confirm='withdraw') }}">제공 철회</a></p>
+{% endif %}
+{% endif %}
+{% endblock %}

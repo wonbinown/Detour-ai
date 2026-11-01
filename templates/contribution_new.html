@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}공동 데이터 제공 — DETOUR AI{% endblock %}
+{% block content %}
+{# 제공 4단계(설계서 9.1): 대상 → 포함 자료 → 사용 목적(각각, 기본 꺼짐) → 받는 사람 화면 미리보기 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('run_detail', path_run_id=run_id) }}">실행 결과</a><span aria-hidden="true">›</span><span aria-current="page">공동 데이터 제공</span></nav>
+<h1 class="page-title">공동 데이터 제공</h1>
+{% if error %}<p class="field-error" role="alert" data-testid="contribution-error">{{ error }}</p>{% endif %}
+{% if ctx.site and preview %}
+<form method="post" action="{{ url_for('contribution_new') }}" class="contrib-form" data-testid="contribution-form">
+  <input type="hidden" name="run" value="{{ run_id }}">
+  <h2 class="sub-title">1. 대상</h2>
+  <fieldset class="purpose-list"><legend class="sr">제공 대상</legend>
+    <label class="check"><input type="radio" name="target" value="site" checked> 사이트 공동 데이터: <b>{% if ctx.site.institution_name %}{{ ctx.site.institution_name }} · {% endif %}{{ ctx.site.name }}</b> <span class="sub">플랫폼 관리자가 검토</span></label>
+    {% for gr in groups %}<label class="check"><input type="radio" name="target" value="{{ gr.id }}"> 공동 연구: <b>{{ gr.name }}</b> <span class="sub">연구 조정자가 검토</span></label>{% endfor %}
+  </fieldset>
+  <h2 class="sub-title">2. 포함할 자료</h2>
+  <label class="check"><input type="checkbox" name="include_steps" value="1" checked> 단계 기록(쪽 제목·행동·누른 요소 이름)</label>
+  <p class="small">스크린샷은 개인정보 가림 검토 기능이 생기기 전까지 넣을 수 없습니다.</p>
+  <h2 class="sub-title">3. 사용 목적 <span class="sub">각각 따로 허용합니다. 기본은 모두 꺼짐</span></h2>
+  <ul class="purpose-list">
+    {% for key, (name, allowed, denied) in purposes.items() %}
+    <li><label class="check"><input type="checkbox" name="purpose" value="{{ key }}"{% if key in chosen %} checked{% endif %}> <b>{{ name }}</b></label>
+      <p class="small">허용: {{ allowed }}. 허용하지 않음: {{ denied }}.</p></li>
+    {% endfor %}
+  </ul>
+  <p class="small">모델 훈련 목적은 제공하지 않습니다. 동의 문구 버전 {{ policy }}.</p>
+  <h2 class="sub-title">4. 받는 사람 화면 미리보기</h2>
+  {% with pl=preview.payload, removed=preview.removed %}{% include "_contribution_preview.html" %}{% endwith %}
+  <p class="small">편집자가 보내면 이 작업 공간의 소유자·관리자가 먼저 승인합니다. 그다음 플랫폼 관리자가 검토하고, 승인된 뒤에만 공동 데이터에 반영됩니다.
+    보낸 뒤에도 언제든 철회할 수 있습니다.</p>
+  <button class="btn solid" type="submit">제공 보내기</button>
+</form>
+{% elif not ctx.site %}
+<p class="notice">이 실행의 프로젝트를 승인된 사이트에 먼저 연결해 주세요.{% if ctx.project_id %} <a href="{{ url_for('project_detail', project_id=ctx.project_id) }}#meta-title">프로젝트로 가기</a>{% endif %}</p>
+{% endif %}
+{% endblock %}
