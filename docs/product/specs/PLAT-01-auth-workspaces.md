@@ -31,7 +31,7 @@
 ## 수용 기준 (테스트: `tests/test_auth.py`)
 - AC-1 로그인 모드 끄기(기본): 로그인 화면 없이 기존 화면이 그대로 열린다(전체 기존 테스트 통과). → `test_auth_off_keeps_local_mode`
 - AC-2 비밀번호는 평문이 아닌 scrypt 해시로만 저장되고, 틀리면 로그인되지 않으며, 같은 오류 문구가 나온다. → `test_signup_hashes_password_and_login`
-- AC-3 로그인하지 않으면 데이터 화면은 로그인으로 보내고, 정적 파일·로그인·가입은 열린다. → `test_gate_redirects_to_login`
+- AC-3 로그인하지 않으면 데이터 화면(진단·프로젝트·과제 기록·공동 연구·데이터 제공)은 로그인으로 보내고, 정적 파일·로그인·가입·소개(홈·방법과 한계)·승인된 사이트 목록·사이트 개요·공개 사례는 열린다. 비회원 홈에는 누구의 기록도 보이지 않는다(D-041). → `test_gate_redirects_to_login`, `tests/test_guest_access.py`
 - AC-4 다른 공간의 진단·실행 기록·스크린샷·관찰 화면·과제 세트·프로젝트는 404(존재 누출 없음)이고, 목록·홈·재생에도 나오지 않는다. → `test_other_workspace_is_invisible`
 - AC-5 첫 가입자에게 기존 로컬 기록이 자동으로 귀속되지 않는다. → `test_first_user_gets_no_local_records`
 - AC-6 운영자가 아닌 계정은 로컬 기록 연결을 할 수 없고, 운영자가 연결하면 ‘이 컴퓨터’ 공간의 기존 ID가 그대로 보인다. → `test_local_records_link_by_operator_only`

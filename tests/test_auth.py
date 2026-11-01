@@ -76,10 +76,12 @@ class AuthTest(unittest.TestCase):
         self.assertEqual(self.signup(c, "a@example.com").status_code, 400)  # 중복 가입
         self.assertIn("10자 이상", self.signup(self.client(), "b@example.com", password="short").data.decode("utf-8"))
 
-    # AC-3
+    # AC-3 (D-041: 홈·방법과 한계·공개 사이트는 로그인 없이 연다 — tests/test_guest_access.py)
     def test_gate_redirects_to_login(self):
         c = self.client()
-        for path in ("/", "/runs", "/projects", f"/d/{self.local['diagnosis_id']}"):
+        self.assertEqual(c.get("/").status_code, 200)
+        self.assertNotIn("local.example", c.get("/").data.decode("utf-8"))
+        for path in ("/runs", "/projects", f"/d/{self.local['diagnosis_id']}"):
             r = c.get(path)
             self.assertEqual(r.status_code, 302, path)
             self.assertIn("/auth/login", r.headers["Location"])

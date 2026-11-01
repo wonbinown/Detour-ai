@@ -21,7 +21,7 @@ python -m venv .venv
 | 이름 | 값 | 뜻 |
 |---|---|---|
 | `DETOUR_ENV` | `production` | 시작 전 점검이 하나라도 실패하면 서버를 띄우지 않는다 |
-| `DETOUR_AUTH` | `on` | 로그인 모드(운영 필수) |
+| `DETOUR_AUTH` | `on` | 로그인 모드(운영 필수). 이 컴퓨터에서 로그인 모드로 켜기: `start_service.ps1 [-Owner 이메일]`(D-041) |
 | `DETOUR_SECRET_KEY` | 32자 이상 임의 문자열 | 세션 서명 키. 바꾸면 모든 로그인이 풀린다. 저장소·로그에 남기지 않는다 |
 | `DETOUR_PLATFORM_ADMINS` | `a@x.com,b@x.com` | 사이트 심사·제공 검토 관리자 |
 | `DETOUR_LOCAL_OPERATORS` | 이메일 | 이 컴퓨터의 기존 기록을 연결할 수 있는 사람(없으면 비워 둠) |

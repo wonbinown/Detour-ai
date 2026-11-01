@@ -59,3 +59,4 @@
 |---|---|---|---|---|
 | U7 | 실행 모니터: 마지막 기록 시각, 수행 멈추기(과제 사이) | `src/diagnosis.py`(Worker.request_cancel), `src/web_app.py`(`POST /d/<id>/cancel`), `templates/_diagnosis_body.html`, `docs/product/specs/U7-run-monitor-stop.md` | `tests/test_run_stop.py` AC-1~5, `tests/test_run_stop_e2e.py` | Locally Tested |
 | D-040 | 화면 겹침·끊김 정리, 같은 화면 다시 읽기 전환 생략 | `static/ac.css` 마감 다듬기, `static/motion.js`, `templates/base.html` | `tools/service_audit.py` 전후(`docs/test_artifacts/ac_d040/`), `tools/qa_service.py` | Locally Tested |
+| D-041 | 로그인 모드 기본 실행, 비회원 소개·공개 사이트, 로그인하면 내 기록만, 게시판은 로그인 뒤 | `src/access.py`, `src/web_app.py`, `templates/base.html`·`home.html`·`site.html`·`sites.html`, `start_service.ps1` | `tests/test_guest_access.py`, `tests/test_auth.py` AC-3 | Locally Tested |

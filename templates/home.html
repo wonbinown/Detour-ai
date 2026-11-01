@@ -11,7 +11,7 @@
   <p class="answer" data-enter><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
     고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
 
-  {% if can_write %}
+  {% if can_write or (auth_on and not current_user) %}{# 로그인하지 않은 방문자도 입력할 수 있고, 시작하면 로그인으로 이어진다(D-041) #}
   <form method="post" action="{{ url_for('create_diagnosis') }}" id="new" class="analyze ac-ask" data-testid="new-diagnosis" data-enter>
     <label class="field-label" for="url">진단할 사이트 주소</label>
     <div class="field">
@@ -20,7 +20,7 @@
       <button class="btn solid" type="submit">진단 시작</button>
     </div>
     {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
-    <p class="field-note">첫 화면 주소를 넣으면 과제 후보부터 보여 드립니다. 과제당 1~2분 걸립니다.</p>
+    <p class="field-note">{% if auth_on and not current_user %}진단을 시작하려면 로그인이 필요합니다. 로그인하면 넣은 주소로 이어서 시작합니다.{% else %}첫 화면 주소를 넣으면 과제 후보부터 보여 드립니다. 과제당 1~2분 걸립니다.{% endif %}</p>
     {# 기술 설명은 접어 둔다(Phase 1 홈 밀도). 원리를 몰라도 주소만 넣으면 시작할 수 있게 #}
     <details class="hero-more" data-testid="home-how">
       <summary>어떻게 진행되고, 무엇을 하지 않나요?</summary>
@@ -70,6 +70,16 @@
 <p class="who ac-who"><b>UX 리서처·기획자를 위해:</b> 테스트 과제를 빈 문서에서 쓰지 않고, 화면에서 찾은 후보를 검토하는 데서 시작하세요.</p>
 {% endblock %}
 {% block content %}
+{% if auth_on and not current_user %}
+{# 로그인하지 않은 방문자: 다른 사람의 기록은 보이지 않는다. 내 기록은 로그인 뒤에(D-041) #}
+<section class="home-list home-guest" aria-labelledby="guest-title" data-testid="home-guest">
+  <div class="empty-block">
+    <h2 class="section-title" id="guest-title">내 진단 기록은 로그인하면 보입니다</h2>
+    <p>진단·프로젝트·과제 기록은 내 작업 공간에만 저장되고, 다른 사람에게 보이지 않습니다. 공동 연구와 데이터 제공도 로그인 뒤에 쓸 수 있습니다.</p>
+    <p class="guest-acts"><a class="btn solid" href="{{ url_for('auth_login') }}">로그인</a> <a class="btn line" href="{{ url_for('auth_signup') }}">가입하기</a> <a class="text-link" href="{{ url_for('sites_page') }}">공개된 사이트 둘러보기</a></p>
+  </div>
+</section>
+{% else %}
 <section class="home-list" aria-labelledby="recent-title">
   <div class="section-head">
     <h2 class="section-title" id="recent-title">최근 진단</h2>
@@ -111,4 +121,5 @@
   </div>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

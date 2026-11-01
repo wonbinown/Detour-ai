@@ -3,7 +3,7 @@
 {% block content %}
 {# 사이트 카탈로그(PLAT-03, D-036): 관리자가 승인한 사이트만. 누가 어떤 프로젝트를 연결했는지는 보이지 않는다 #}
 <h1 class="page-title">사이트 탐색</h1>
-<p class="lede">관리자가 확인한 사이트 목록입니다. 내 프로젝트를 같은 주소의 사이트에 연결할 수 있습니다. 연결해도 내 기록은 공개되지 않습니다.</p>
+<p class="lede">관리자가 확인한 사이트 목록입니다. {% if current_user %}내 프로젝트를 같은 주소의 사이트에 연결할 수 있습니다. 연결해도 내 기록은 공개되지 않습니다.{% else %}로그인하면 내 프로젝트를 사이트에 연결하고, 사이트 등록을 제안할 수 있습니다.{% endif %}</p>
 <form class="run-filters" method="get" action="{{ url_for('sites_page') }}" role="search" aria-label="사이트 검색" data-testid="site-search">
   <div class="filter-field filter-q"><label for="s-q">검색</label><input type="search" id="s-q" name="q" value="{{ s.q }}" maxlength="100" placeholder="사이트·기관 이름 또는 주소"></div>
   <div class="filter-field"><label for="s-cat">분류</label>
@@ -30,7 +30,7 @@
 {% endif %}
 {% else %}
 <div class="empty-state" data-testid="site-empty"><p>{% if s.q or s.category %}조건에 맞는 사이트가 없습니다.{% else %}아직 승인된 사이트가 없습니다.{% endif %}
-  찾는 사이트가 없으면 등록을 제안해 주세요.</p></div>
+  {% if current_user %}찾는 사이트가 없으면 등록을 제안해 주세요.{% else %}로그인하면 사이트 등록을 제안할 수 있습니다.{% endif %}</p></div>
 {% endif %}
 {% if can_write %}<p><a class="btn line sm" href="{{ url_for('site_suggest') }}">사이트 등록 제안</a></p>{% endif %}
 {% endblock %}

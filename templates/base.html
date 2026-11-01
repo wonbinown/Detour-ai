@@ -18,12 +18,20 @@
   {# 앱 메뉴(PLAT-02 1단계, D-032): 구현된 화면만 보인다. 개요·개선 작업·설정·공동 연구는 기능이 생길 때 추가한다 #}
   {% macro app_menu(here) %}
     {% if can_write %}<a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a>{% endif %}
+    {% if auth_on and not current_user %}
+    <nav class="side-group appnav" aria-label="둘러보기">
+      <h2>둘러보기</h2>
+      <a href="{{ url_for('index') }}"{% if here == 'index' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>처음 화면</a>
+      <a href="{{ url_for('sites_page') }}"{% if here in ('sites_page', 'site_page') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>사이트 탐색</a>
+    </nav>
+    {% else %}
     <nav class="side-group appnav" aria-label="내 작업">
       <h2>내 작업</h2>
       <a href="{{ url_for('index') }}"{% if here in ('index', 'diagnosis_page', 'diagnosis_task') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg>진단</a>
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail', 'task_set_page', 'task_set_compare') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"/></svg>프로젝트</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>과제 기록</a>
     </nav>
+    {% endif %}
     {% if auth_on and current_user %}
     <nav class="side-group appnav" aria-label="공동 연구">
       <h2>공동 연구</h2>
@@ -57,7 +65,12 @@
       <span>{{ current_user.display_name }}{% for w in my_workspaces if w.id == current_workspace %} · {{ {'owner': '소유자', 'admin': '관리자', 'editor': '편집자', 'viewer': '보기 전용'}[w.role] }}{% endfor %}</span>
     </div>
     {% else %}
+    {% if auth_on %}
+    <div class="ws ws-guest"{% if main %} data-testid="workspace"{% endif %}><b>로그인하지 않음</b><span>로그인하면 내 진단 기록이 보입니다</span>
+      <p class="guest-acts"><a class="btn solid sm" href="{{ url_for('auth_login') }}">로그인</a> <a class="btn line sm" href="{{ url_for('auth_signup') }}">가입</a></p></div>
+    {% else %}
     <p class="ws"{% if main %} data-testid="workspace"{% endif %}><b>이 컴퓨터</b><span>로컬 작업 공간 · 로그인 없음</span></p>
+    {% endif %}
     {% endif %}
   {% endmacro %}
   {% if public_page %}
@@ -65,8 +78,10 @@
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
       {% if auth_on and not current_user %}
+      <a href="{{ url_for('sites_page') }}">사이트 탐색</a>
       <a href="{{ url_for('about') }}"{% if here == 'about' %} aria-current="page"{% endif %}>방법과 한계</a>
-      <a class="btn line sm" href="{{ url_for('auth_login') }}">로그인</a>
+      <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
+      <a class="btn line sm top-guest" href="{{ url_for('auth_signup') }}">가입</a>
       {% else %}
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>프로젝트</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>

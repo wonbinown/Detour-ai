@@ -117,6 +117,9 @@ def _auth_gate():
     if endpoint in access.PUBLIC_ENDPOINTS:
         return None
     if not g.user:
+        if request.method == "POST" and endpoint == "create_diagnosis":
+            # 홈에서 주소를 넣고 시작했으면 로그인 뒤 그 주소가 채워진 홈으로 돌아온다(D-041)
+            return redirect(url_for("auth_login", next=url_for("index", url=(request.form.get("url") or "")[:500].strip() or None)))
         return redirect(url_for("auth_login", next=request.full_path.rstrip("?") if request.method == "GET" else None))
     if request.method == "POST" and endpoint in access.WRITE_ENDPOINTS and not access.can_write():
         abort(403)
@@ -370,7 +373,8 @@ def _home(form_error=None, prefill_url=None, status=200):
 
 @app.route("/")
 def index():
-    return _home()
+    prefill = (request.args.get("url") or "")[:500].strip() or None  # 로그인 뒤 돌아왔을 때 넣었던 주소(D-041)
+    return _home(prefill_url=prefill)
 
 
 # ── 과제 세트(F3)와 개선 전후 비교(D-031) ──
@@ -1355,6 +1359,11 @@ def site_page(site_id):
         if site.get("institution_id") else []
     tab = request.args.get("tab") or "overview"
     data = {}
+    if not g.user and tab in ("results", "tasks"):
+        # 로그인하지 않은 방문자: 개요와 공개 사례만(D-041). 공동 결과·과제는 로그인 뒤에
+        return render_template("site.html", site=site, siblings=siblings, categories=catalog.CATEGORIES,
+                               kinds=catalog.INSTITUTION_KINDS, tab=tab, outcome_text=community.OUTCOME_TEXT,
+                               min_spaces=community.MIN_SPACES, login_needed=True)
     if site["status"] == "approved":
         if tab == "results":
             data["results"] = community.site_results(PROJECT_ROOT, site_id)

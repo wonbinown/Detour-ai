@@ -257,3 +257,11 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 .run-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
 .run-stop .small { color: var(--ink-2); max-width: 44em; }
 .run-stopping { margin: 0; }
+/* 로그인하지 않은 방문자(D-041) */
+.guest-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 0; }
+.ws-guest { display: grid; gap: 2px; }
+.ws-guest .guest-acts { margin-top: 8px; }
+.home-guest .empty-block { text-align: left; }
+/* 비회원 머리의 로그인·가입: 외곽선(채운 버튼은 화면마다 하나 — 히어로의 '진단 시작') */
+.is-home .topnav .btn.top-guest, .topnav .btn.top-guest { background: transparent; color: var(--ink); border-color: #CFD2CE; }
+.is-home .topnav .btn.top-guest:hover, .topnav .btn.top-guest:hover { background: var(--sheet); color: var(--ink); border-color: var(--ink); }
