@@ -4,7 +4,7 @@
   <div>
     <h1 class="page-title">{{ d.site }}</h1>
     <p class="meta">
-      <a id="diag-url" href="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a>
+      <a id="diag-url" href="{{ d.url }}" title="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a>
       <span>{{ v.created }} 시작</span>
       {% if v.duration %}<span>수행 {{ v.duration }}</span>{% endif %}
       {% if d.llm_calls %}<span>LLM 호출 {{ d.llm_calls }}회</span>{% endif %}
@@ -123,15 +123,33 @@
   </form>
 </section>
 {% endif %}
-<section class="report-head" data-testid="report">
-  <p class="report-headline" data-enter>{{ rep.headline }}</p>
-  <ul class="kind-chips" data-enter>
-    {% for kind, n in rep.counts.items() if n %}<li class="chip chip-kind-{{ kind }}">{{ kind_text[kind] }} {{ n }}</li>{% endfor %}
-  </ul>
-  {% set c = rep.counts %}{% set decided = c.reached + c.not_reached + c.blocked + c.no_navigation %}
+{# 디자인 AC 4층(D-032): 1층 결론 문장·비율·막대 → 2층 먼저 볼 문제 → 3층 과제별 길 → 4층 각 과제 화면의 상세 #}
+<section class="report-head ac-sum" data-testid="report">
+  <div>
+    <p class="report-headline" data-enter>{{ rep.headline }}</p>
+    {% if rep.top_issues %}{% set f0 = rep.top_issues[0] %}
+    <p class="ac-lede">먼저 볼 문제: <a href="{{ f0.url }}">{{ f0.title }}</a> <span class="sub">과제: {{ f0.goal }}</span></p>
+    {% endif %}
+    {% if rep.judged %}
+  <p class="small">도달 여부는 과제를 수행한 에이전트가 아니라, 성공 기준을 따로 받은 판정자가 정했습니다.
+    판정 검수 {{ rep.reviewed }}/{{ rep.judged }}{% if rep.reviewed %}, 판정과 같음 {{ rep.agreed }}건, 다름 {{ rep.disagreed }}건{% endif %}.</p>
+    {% endif %}
+  </div>
+  <aside class="ac-side" aria-label="결과 요약">
+    {% set c = rep.counts %}{% set decided = c.reached + c.not_reached + c.blocked + c.no_navigation %}
   {% set undecided = c.undetermined + c.missing %}{% set unfinished = c.error + c.skipped + c.interrupted + c.rejected %}
   {# 상태 계약(Phase 1): 수행이 끝났다 ≠ 판정 근거가 있다 ≠ 목표에 도달했다 #}
-  <dl class="contract" data-testid="report-contract">
+  {% set total = decided + undecided + unfinished %}
+    <p class="ac-ratio"><b>{{ c.reached }}<small>/{{ total }}</small></b><span>목표 도달<br>과제</span></p>
+    <div class="ac-bar" role="img" aria-label="도달 {{ c.reached + c.no_navigation }}, 도달하지 못함 {{ c.not_reached }}, 안전 정책 중단 {{ c.blocked }}, 판정 불가·미완료 {{ undecided + unfinished }}">
+      {%- if c.reached + c.no_navigation %}<span class="k-ok" style="flex:{{ c.reached + c.no_navigation }}"></span>{% endif %}
+      {%- if c.not_reached %}<span class="k-no" style="flex:{{ c.not_reached }}"></span>{% endif %}
+      {%- if c.blocked %}<span class="k-hold" style="flex:{{ c.blocked }}"></span>{% endif %}
+      {%- if undecided + unfinished %}<span class="k-mute" style="flex:{{ undecided + unfinished }}"></span>{% endif %}</div>
+    <ul class="kind-chips" data-enter>
+    {% for kind, n in rep.counts.items() if n %}<li class="chip chip-kind-{{ kind }}">{{ kind_text[kind] }} {{ n }}</li>{% endfor %}
+  </ul>
+    <dl class="contract" data-testid="report-contract">
     <div><dt>수행이 끝난 과제</dt><dd>{{ decided + undecided }}개{% if unfinished %} <span class="sub">수행하지 못한 과제 {{ unfinished }}개</span>{% endif %}</dd></div>
     <div><dt>판정 근거 확보</dt><dd>{{ decided }}개{% if undecided %} <span class="sub">판정 불가 {{ undecided }}개</span>{% endif %}</dd></div>
     <div><dt>목표 도달</dt><dd>{{ c.reached }}개</dd></div>
@@ -143,11 +161,8 @@
       {%- elif rep.top_issues %}<a href="#issues-title">먼저 볼 문제의 첫 항목부터 확인하기</a>
       {%- else %}<a href="#tasks-title">과제별 지나간 길에서 도착 화면 확인하기</a>{% endif %}</dd></div>
   </dl>
-  {% if rep.judged %}
-  <p class="small">도달 여부는 과제를 수행한 에이전트가 아니라, 성공 기준을 따로 받은 판정자가 정했습니다.
-    판정 검수 {{ rep.reviewed }}/{{ rep.judged }}{% if rep.reviewed %}, 판정과 같음 {{ rep.agreed }}건, 다름 {{ rep.disagreed }}건{% endif %}.</p>
-  {% endif %}
-  {# 과제 세트(F3): 이 진단이 어느 세트·버전·조건으로 돌았는지, 이전 진단과 비교 / 세트로 저장 #}
+  </aside>
+  <div class="ac-acts">
   {% if d.task_set %}
   <p class="small" data-testid="report-task-set">과제 세트 <a href="{{ url_for('task_set_page', set_id=d.task_set.set_id) }}">{{ d.task_set.name }}</a> v{{ d.task_set.version }}로 진단했습니다.
     {%- if d.change_note %} 지난 측정 뒤 바꾼 점: {{ d.change_note }}.{% endif %}
@@ -163,27 +178,7 @@
     <button class="btn line sm" type="submit">오류·건너뛴 과제 {{ rep.retryable }}개 다시 수행</button>
   </form>
   {% endif %}
-</section>
-
-<section aria-labelledby="tasks-title">
-  <h2 class="section-title" id="tasks-title">과제별로 지나간 길</h2>
-  <ul class="result-rows" data-testid="task-results">
-    {% for r in rep.rows if r.task.status != 'off' and (r.task.status != 'rejected' or r.task.enabled) %}{% set t = r.task %}{% set out = r.outcome %}
-    <li class="result-row tone-{{ r.tone }}">
-      <div class="result-row-link{% if r.detail_url %} is-link{% endif %}">
-        <span class="result-kind">{{ r.kind_text or r.status_text }}</span>
-        <span class="result-goal">{% if r.detail_url %}<a class="result-goal-link" href="{{ r.detail_url }}">{{ t.goal }}</a>{% else %}{{ t.goal }}{% endif %}{% if t.source == 'user' or t.goal != t.original_goal %} <span class="tag">직접 작성</span>{% endif %}</span>
-        {{ route(r.route, out.kind if out else 'undetermined', vt=('route-' ~ t.task_id) if r.detail_url else None, draw=True) }}
-        <span class="result-meta">
-          {%- if out and out.behavior %}클릭 {{ out.behavior.clicks }}번, {{ out.behavior.steps }}단계{% endif %}
-          {%- if r.review_text %}. 검수: {{ r.review_text }}{% endif %}
-          {%- if t.error %}{{ t.error }}{% endif %}
-          {%- if t.status == 'rejected' %}{{ (t.validation.issues|map('validation_text')|join(', ')) }}{% endif %}
-        </span>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
+  </div>
 </section>
 
 <section aria-labelledby="issues-title">
@@ -216,4 +211,25 @@
   <p class="empty-state">기록에서 걸림돌 신호가 나오지 않았습니다. 에이전트 한 번의 실행이므로 사람에게도 쉽다고 단정할 수는 없습니다.</p>
   {% endif %}
 </section>
+<section aria-labelledby="tasks-title">
+  <h2 class="section-title" id="tasks-title">과제별로 지나간 길</h2>
+  <ul class="result-rows" data-testid="task-results">
+    {% for r in rep.rows if r.task.status != 'off' and (r.task.status != 'rejected' or r.task.enabled) %}{% set t = r.task %}{% set out = r.outcome %}
+    <li class="result-row tone-{{ r.tone }}">
+      <div class="result-row-link{% if r.detail_url %} is-link{% endif %}">
+        <span class="result-kind">{{ r.kind_text or r.status_text }}</span>
+        <span class="result-goal">{% if r.detail_url %}<a class="result-goal-link" href="{{ r.detail_url }}">{{ t.goal }}</a>{% else %}{{ t.goal }}{% endif %}{% if t.source == 'user' or t.goal != t.original_goal %} <span class="tag">직접 작성</span>{% endif %}</span>
+        {{ route(r.route, out.kind if out else 'undetermined', vt=('route-' ~ t.task_id) if r.detail_url else None, draw=True) }}
+        <span class="result-meta">
+          {%- if out and out.behavior %}클릭 {{ out.behavior.clicks }}번, {{ out.behavior.steps }}단계{% endif %}
+          {%- if r.review_text %}. 검수: {{ r.review_text }}{% endif %}
+          {%- if t.error %}{{ t.error }}{% endif %}
+          {%- if t.status == 'rejected' %}{{ (t.validation.issues|map('validation_text')|join(', ')) }}{% endif %}
+        </span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
 {% endif %}

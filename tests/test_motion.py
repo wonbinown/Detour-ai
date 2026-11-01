@@ -153,8 +153,11 @@ class MotionBrowserTest(unittest.TestCase):
         for url in (self.report_url(), self.report_url() + "/t/T-002"):
             page.goto(url)
             targets = page.evaluate("() => document.getAnimations().map(a => a.effect.target.className)")
-            self.assertTrue(any("route-dot" in t for t in targets), url)
-            self.assertTrue(any("route-line" in t for t in targets), url)
+            if url.endswith("/t/T-002"):  # 과제 화면: 노선이 첫 화면 안에 있어 그려진다
+                self.assertTrue(any("route-dot" in t for t in targets), url)
+                self.assertTrue(any("route-line" in t for t in targets), url)
+            else:  # 리포트(D-032 4층): 노선이 ‘먼저 볼 문제’ 아래, 첫 화면 밖이라 그리지 않고 그려진 채로 둔다(D-026 규칙)
+                self.assertGreater(page.locator(".result-rows .route").count(), 0, url)
             page.wait_for_timeout(2600)
             self.assertEqual(page.evaluate(SETTLED_JS, VISIBLE), {"bad": [], "running": 0}, url)
         self.assertEqual(self.errors, [])

@@ -184,7 +184,7 @@ class DiagnosisE2ETest(unittest.TestCase):
             self.assertIn("검수 1/3", page.inner_text("[data-testid=report]"))
 
             # 7. 홈 목록에 결과 요약과 검수 집계가 보인다
-            page.click(".topnav a[href='/']")
+            page.click(".sidebar .appnav a[href='/']")  # D-032: 앱 화면은 사이드바 메뉴
             card = page.locator("[data-testid=diagnosis-list] .diag-card").first
             self.assertIn("과제 3개 중", card.inner_text())
             self.assertIn("판정 검수 1건", page.inner_text("[data-testid=review-quality]"))

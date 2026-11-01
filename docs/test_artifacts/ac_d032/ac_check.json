@@ -1,0 +1,80 @@
+{
+ "home@1440": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 714,
+  "low_contrast": []
+ },
+ "home@390": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 444,
+  "low_contrast": []
+ },
+ "home@reduce": 0,
+ "report@1440": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 531,
+  "low_contrast": []
+ },
+ "report@390": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 396,
+  "low_contrast": []
+ },
+ "report@reduce": 0,
+ "task@1440": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 627,
+  "low_contrast": []
+ },
+ "task@390": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 363,
+  "low_contrast": []
+ },
+ "task@reduce": 0,
+ "runs@1440": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 707,
+  "low_contrast": []
+ },
+ "runs@390": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 265,
+  "low_contrast": []
+ },
+ "runs@reduce": 0,
+ "projects@1440": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 627,
+  "low_contrast": []
+ },
+ "projects@390": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 449,
+  "low_contrast": []
+ },
+ "projects@reduce": 0,
+ "about@1440": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 694,
+  "low_contrast": []
+ },
+ "about@390": {
+  "errors": [],
+  "overflow": 0,
+  "fold": 457,
+  "low_contrast": []
+ },
+ "about@reduce": 0
+}

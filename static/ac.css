@@ -1,0 +1,139 @@
+/* DETOUR AI — 디자인 AC(Editorial Hybrid) 적용 층. D-032.
+   기존 style.css·diagnosis.css·motion.css 위에 마지막으로 읽힌다. 규칙: docs/product/DETOUR_DESIGN.md
+   - 흰 지면 + 큰 결론 제목 + 알약 버튼 + 연회색 판. 호박색은 경로·현재 위치·강조 밑줄·초점에만.
+   - 기존 마크업·data-testid는 바꾸지 않고 표현만 바꾼다(테스트·JS 계약 유지). */
+@font-face { font-family: "Pretendard"; font-weight: 45 920; font-display: swap; src: url("fonts/PretendardVariable.woff2") format("woff2"); }
+
+:root {
+  --body: "Pretendard", "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --ink: #0D0D0D; --ink-2: #5A5F5C; --paper: #FFFFFF; --sheet: #F5F5F3; --rule: #E6E7E4; --field-line: #8A8F8C;
+  --mute-bg: #ECEDEA; --ok: #0E7552; --ok-bg: #E3F2EB; --no: #B4361F; --no-bg: #F9E6E2;
+  --r-ctl: 10px; --r-card: 18px; --r-sign: 6px;
+  --fs-xl: 30px; --fs-xxl: clamp(30px, 3.8vw, 46px); --fs-display: clamp(38px, 5.2vw, 68px);
+  --side-w: 236px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --sheet: #1C2022; --rule: #2E3436; --mute-bg: #262B2C; --ok: #5BC07E; --no: #E7826F; }
+}
+:root[data-theme="dark"] { --sheet: #1C2022; --rule: #2E3436; --mute-bg: #262B2C; --ok: #5BC07E; --no: #E7826F; }
+body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
+
+/* ── 버튼: 알약, 주 행동은 검정 ── */
+.btn { border-radius: 999px; min-height: 44px; font-weight: 650; transition: background var(--t-fast), color var(--t-fast), transform 100ms; }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn.sm { min-height: 36px; }
+.btn.line { border-width: 1px; border-color: #CFD2CE; }
+.btn.line:hover { background: var(--sheet); color: var(--ink); border-color: var(--ink-2); }
+.field-label { font-weight: 650; }
+.page-title { font-weight: 680; letter-spacing: -.035em; }
+.section-title { font-weight: 680; letter-spacing: -.03em; font-size: 24px; }
+.chip { border-radius: 999px; }
+.notice { border-radius: 14px; }
+.quote { border-radius: 10px; }
+
+/* ═══════ 앱 틀: 사이드바(PLAT-02 1단계) ═══════
+   구현된 메뉴만 보인다. 작업 공간은 아직 로그인이 없어 ‘이 컴퓨터’ 하나다. */
+.app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
+.app > .app-main { display: flex; flex-direction: column; min-width: 0; }
+.app > .app-main > main { flex: 1; }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 18px; padding: 18px 14px; border-right: 1px solid var(--rule); background: var(--paper); overflow-y: auto; }
+.sidebar .brand { font-size: 21px; padding: 4px 8px; }
+.ws { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--sheet); font-size: 13px; }
+.ws b { font-size: 14px; } .ws span { color: var(--ink-2); }
+.sidebar .btn { width: 100%; }
+.side-group { display: grid; gap: 2px; }
+.side-group h2 { margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: 650; color: var(--ink-2); letter-spacing: .02em; }
+.appnav a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; text-decoration: none; color: var(--ink-2); font-size: 15px; font-weight: 550; }
+.appnav a:hover { background: var(--sheet); color: var(--ink); }
+.appnav a[aria-current="page"] { background: var(--sheet); color: var(--ink); font-weight: 680; box-shadow: inset 3px 0 0 var(--amber); }
+.appnav svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-foot { margin-top: auto; }
+.mobile-bar { display: none; }
+.app .footer { border-top: 1px solid var(--rule); }
+.app .mock-banner { border-radius: 0; }
+
+/* ═══════ 홈(AC): 흰 지면 + 결론형 제목 + 대화형 입력 + 실제 기록 창 ═══════ */
+.is-home .topbar { background: rgba(255,255,255,.9); backdrop-filter: blur(14px); border-bottom-color: transparent; color: var(--ink); position: sticky; top: 0; z-index: 30; }
+.is-home .topnav a:not(.btn) { color: var(--ink-2); }
+.is-home .topnav a:not(.btn):hover, .is-home .topnav a[aria-current="page"]:not(.btn) { color: var(--ink); }
+.is-home .topnav .btn.line { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+.is-home .topnav .btn.line:hover { background: #333; color: var(--on-ink); }
+.ac-hero { text-align: center; padding: clamp(24px, 5vh, 56px) clamp(16px, 4vw, 48px) 0; display: grid; justify-items: center; gap: 14px; }
+.ac-hero h1 { margin: 0; font: 680 var(--fs-display)/1.07 var(--body); letter-spacing: -.05em; max-width: 16ch; text-wrap: balance; }
+.ac-hero h1 span { display: block; }
+.ac-hero h1 .mark { display: block; width: fit-content; margin-inline: auto; padding: 0 .08em; background: linear-gradient(transparent 62%, rgba(242,169,0,.5) 62%, rgba(242,169,0,.5) 92%, transparent 92%); }
+.ac-hero .answer { margin: 0; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.6; color: var(--ink-2); max-width: 40em; }
+.ac-hero .answer b { color: var(--ink); }
+.ac-ask { width: min(100%, 680px); text-align: left; display: grid; gap: 6px; }
+.ac-ask .field { border: 1px solid var(--rule); border-radius: 26px; background: #fff; box-shadow: 0 8px 30px -10px rgba(0,0,0,.12); padding: 6px; overflow: visible; }
+.ac-ask .field:focus-within { outline: 3px solid color-mix(in srgb, var(--amber) 55%, transparent); outline-offset: 1px; border-color: #BDBDBD; }
+.ac-ask .field input { min-height: 52px; font-size: 17px; padding: 0 16px; color: #0D0D0D; }
+.ac-ask .field .btn { min-height: 52px; border-radius: 22px; padding: 0 22px; }
+.ac-ask .field-label { text-align: center; color: var(--ink-2); font-weight: 600; }
+.ac-ask .field-note { text-align: center; margin: 4px auto 0; font-size: 14px; }
+.ac-ask .field-error { text-align: center; }
+.ac-hero .who { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 40em; }
+.ac-hero .who b { color: var(--ink); }
+.ac-ask .hero-more { margin: 2px auto 0; text-align: left; max-width: 560px; color: var(--ink-2); font-size: 14px; }
+.ac-ask .hero-more summary { color: var(--ink); text-align: center; }
+.ac-ask .hero-more a, .ac-ask .hero-steps b { color: var(--ink); }
+
+/* 실제 기록 창: DETOUR 도구 화면(어두운 창) 안에 진단 대상 사이트의 길을 그린다 → 대상 사이트와 DETOUR UI를 구분 */
+.ac-window { width: min(100% - 32px, 1040px); margin: 22px auto 0; border-radius: 22px; overflow: hidden; background: var(--night); box-shadow: 0 40px 90px -40px rgba(0,0,0,.55); }
+.ac-window-bar { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--night-line); color: var(--night-ink-2); font-size: 13px; }
+.ac-window-bar .dots { display: inline-flex; gap: 6px; } .ac-window-bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--night-line); }
+.ac-window-bar b { color: var(--night-ink); font-weight: 650; padding-right: 10px; border-right: 1px solid var(--night-line); }
+.ac-window-bar .tag-src { margin-left: auto; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--night-line); font-size: 12px; color: var(--night-ink-2); white-space: nowrap; }
+.ac-window .replay { margin: 0; padding: 26px clamp(16px, 3vw, 32px) 20px; border-top: 0; }
+.is-home .home-list { margin-top: 24px; }
+.is-home .page { max-width: 1040px; }
+
+/* ═══════ 진단 결과(AC 4층) ═══════ */
+.report-head.ac-sum { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 20px 48px; align-items: start; padding-bottom: 32px; border-bottom: 1px solid var(--rule); }
+.ac-sum .report-headline { margin: 0; font: 680 clamp(30px, 3.6vw, 48px)/1.14 var(--body); letter-spacing: -.045em; color: var(--ink); text-wrap: balance; }
+.ac-sum .ac-lede { margin: 14px 0 0; font-size: 18px; line-height: 1.6; color: #2B2B2B; max-width: 34em; }
+.ac-sum .ac-lede a { color: inherit; }
+.ac-sum .ac-trust { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.ac-sum .ac-trust span { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--sheet); font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.ac-side { display: grid; gap: 12px; padding: 22px 24px; border-radius: 22px; background: var(--sheet); }
+.ac-ratio { display: flex; align-items: baseline; gap: 10px; }
+.ac-ratio b { font: 700 68px/0.9 var(--sign); letter-spacing: .01em; }
+.ac-ratio b small { font-size: 36px; color: var(--ink-2); }
+.ac-ratio span { font-size: 14px; color: var(--ink-2); }
+.ac-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--mute-bg); }
+.ac-bar span { display: block; height: 100%; }
+.ac-bar .k-ok { background: var(--ok); } .ac-bar .k-no { background: var(--no); } .ac-bar .k-hold { background: repeating-linear-gradient(135deg, var(--amber) 0 5px, #C98D00 5px 8px); } .ac-bar .k-mute { background: #B9BDB9; }
+.ac-side .kind-chips { margin: 0; }
+.ac-side .contract { margin: 4px 0 0; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.ac-side .contract div { padding: 0; border: 0; }
+.ac-side .contract dt { font-size: 12px; } .ac-side .contract dd { font-size: 15px; }
+.ac-side .contract .contract-next { grid-column: 1 / -1; }
+.ac-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.ac-acts .inline-actions { margin: 0; }
+.ac-acts .small { margin: 0; }
+.issue-list .issue a { border-radius: 18px; }
+.result-rows { border-top: 1px solid var(--ink); }
+
+@media (max-width: 1080px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: none; }
+  .mobile-bar { display: flex; position: sticky; top: 0; z-index: 30; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(16px, 4vw, 32px); background: rgba(255,255,255,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); }
+  .mobile-bar details { position: relative; }
+  .mobile-bar summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid #CFD2CE; border-radius: 999px; font-weight: 650; font-size: 14px; }
+  .mobile-bar summary::-webkit-details-marker { display: none; }
+  .mobile-bar .drawer { position: absolute; right: 0; top: calc(100% + 8px); width: min(300px, calc(100vw - 32px)); padding: 14px; display: grid; gap: 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 18px; box-shadow: 0 24px 60px -20px rgba(0,0,0,.35); }
+  .report-head.ac-sum { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .is-home .topbar, :root:not([data-theme="light"]) .mobile-bar { background: color-mix(in srgb, var(--paper) 90%, transparent); }
+  :root:not([data-theme="light"]) .ac-ask .field { background: var(--sheet); }
+  :root:not([data-theme="light"]) .ac-ask .field input { color: var(--ink); }
+  :root:not([data-theme="light"]) .ac-sum .ac-lede { color: var(--ink); }
+}
+
+/* 진단 머리: 긴 추적 주소는 한 줄로 줄이고 전체는 title·링크로 */
+.diag-head #diag-url { display: inline-block; max-width: min(46ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.diag-head > div { min-width: 0; flex: 1; }
+@media (max-width: 560px) { .diag-head .page-title { font-size: clamp(22px, 6.4vw, 28px); } }
+.ac-who { text-align: center; margin: 18px auto 0; padding: 0 16px; font-size: 14px; color: var(--ink-2); max-width: 44em; }
+.ac-who b { color: var(--ink); }

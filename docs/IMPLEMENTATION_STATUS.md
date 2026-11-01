@@ -76,3 +76,15 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | 기록 검색·필터·정렬·페이지, 결과 요약(세 축·원인 주체), 단계 탐색기, 외부 전송 고지 | E2E Verified (Chromium) | `tests/test_phase1.py`, `docs/test_artifacts/phase1` |
 | 사이트별 프로젝트(SQLite 색인, 기존 기록 자동 연결, 다시 진단) | E2E Verified (Chromium) + 실데이터 대조 | `tests/test_platform_db.py`, qa_service 프로젝트·리포트 대조, `docs/test_artifacts/f1` |
 | 계정·권한·공유·문제 관리·비교·코파일럿 | 설계만(미구현) | `docs/platform/` |
+
+## 2026-11-01 디자인 AC 적용 1차 + 플랫폼 설계 수용 (D-032, 브랜치 `ui-ac-design`)
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| AC 공통 표현 층(`static/ac.css`: Pretendard, 흰 지면, 알약 버튼, 판정 색) | Locally Tested | 전체 pytest, `tools/qa_service.py` 59화면 문제 0, AC 검사(`docs/test_artifacts/ac_d032/ac_check.json`) |
+| 홈: 확정 문구 유지 + 대화형 주소 입력 + ‘DETOUR AI 실행 기록 · 진단한 사이트’ 창 | Locally Tested | 같은 검사, 전후 캡처 `docs/test_artifacts/ac_d032/` |
+| 진단 리포트 4층(결론·비율·막대 → 먼저 볼 문제 → 과제별 길) | Locally Tested | 같은 검사 |
+| 앱 사이드바(PLAT-02 1단계, 구현된 메뉴만, 1080px 미만 메뉴 서랍) | Locally Tested | 같은 검사 |
+| 플랫폼 PLAT-01~12(인증·공간·사이트 카탈로그·공동 연구·제공 동의·철회·지식·평가) | 설계만(미구현) | `docs/platform/COMMUNITY_DATA_PLATFORM.md`, BACKLOG 4절 |
+| AC 다음 단계 U2b·U4·U5·U6·U8 | Not Started | BACKLOG 5절 |
+
+알려진 차이: 홈 첫 화면 글자 수가 1440px에서 714자(MOCK 띠·메뉴·실행 기록 창 글자 포함)로, AC 규칙 160자를 넘는다. 확정 문구(D-012)와 실제 기록 캡션을 유지했기 때문이다. 줄일지는 사용자 결정 사항이다.
