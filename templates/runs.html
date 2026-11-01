@@ -1,53 +1,44 @@
 {% extends "base.html" %}
 {% block title %}과제 기록 — DETOUR AI{% endblock %}
 {% block content %}
-<h1 class="page-title">과제 기록</h1>
-<p class="lede">{{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 수행한 과제를 진단과 상관없이 모두 보여 줍니다. 조건은 주소에 저장되어 새로 고치거나 뒤로 가도 그대로입니다.</p>
+{# 과제 기록(D-042): 머리 → 검토가 필요한 기록(얇은 알림 띠) → 한 줄 검색 막대 → 기록 목록.
+   목록 줄에는 판정·과제·사이트·날짜·단계만. 에이전트 자기 판단·모델 이름은 과제 화면에서 본다 #}
+<header class="runs-head">
+  <h1 class="page-title">과제 기록</h1>
+  <p class="lede">{{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 수행한 과제를 한곳에 모았습니다.</p>
+</header>
 
 {% if v.total %}
 {% if attention %}
 {# 검토가 필요한 기록(D-033 AC U6): 도달하지 못함·판정 불가인데 사람 검수가 없는 최근 기록. 조건 없이 볼 때만 #}
-<section class="attention" aria-labelledby="attn-title" data-testid="run-attention">
-  <h2 class="section-title" id="attn-title">검토가 필요한 기록</h2>
-  <p class="small">도달하지 못했거나 판정 근거가 부족한데 아직 사람 검수가 없는 최근 기록입니다.</p>
-  <ul class="attn-cards">
+<section class="attn-strip" aria-labelledby="attn-title" data-testid="run-attention">
+  <p class="attn-head"><b id="attn-title">검토가 필요한 기록 {{ attention|length }}건</b><span>도달하지 못했거나 판정 근거가 부족한데, 아직 사람이 확인하지 않았습니다.</span></p>
+  <ul class="attn-list">
     {% for run in attention %}
-    <li><a class="attn-card" href="{{ url_for('run_detail', path_run_id=run.path_run_id) }}#review">
+    <li><a class="attn-row" href="{{ url_for('run_detail', path_run_id=run.path_run_id) }}#review">
       <span class="run-verdict verdict-{{ run.verdict_code|lower }}">{{ run.verdict_title }}</span>
       <span class="run-goal">{{ run.goal }}</span>
-      <span class="run-meta"><span>{{ run.site }}</span><span>{{ run.started_at }}</span><span>검수 전</span></span>
+      <span class="run-meta"><span>{{ run.site }}</span><span>{{ run.started_at }}</span></span>
+      <span class="attn-go">확인하기</span>
     </a></li>
     {% endfor %}
   </ul>
 </section>
 {% endif %}
-{# 검색·필터(Phase 1). GET 폼이라 조건이 URL에 남는다. 자바스크립트 없이 동작한다 #}
+
+{# 검색·필터(Phase 1). GET 폼이라 조건이 URL에 남는다. 자바스크립트 없이 동작한다.
+   자주 쓰는 검색·결과·정렬은 한 줄에, 사이트·기간은 '조건 더 보기'에(조건이 걸려 있으면 펼친 채로) #}
 <form class="run-filters" method="get" action="{{ url_for('runs') }}" role="search" aria-label="과제 기록 검색" data-testid="run-filters">
   <div class="filter-field filter-q">
     <label for="f-q">검색</label>
-    <input type="search" id="f-q" name="q" value="{{ v.q }}" placeholder="과제 문장 또는 사이트" maxlength="100">
-  </div>
-  <div class="filter-field">
-    <label for="f-site">사이트</label>
-    <select id="f-site" name="site">
-      <option value="">전체</option>
-      {% for s in v.sites %}<option value="{{ s }}"{% if s == v.site %} selected{% endif %}>{{ s }}</option>{% endfor %}
-    </select>
+    <input type="search" id="f-q" name="q" value="{{ v.q }}" placeholder="과제 문장 또는 사이트로 찾기" maxlength="100">
   </div>
   <div class="filter-field">
     <label for="f-result">결과</label>
     <select id="f-result" name="result">
-      <option value="">전체</option>
+      <option value="">전체 결과</option>
       {% for key, label in result_filters.items() %}<option value="{{ key }}"{% if key == v.result %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-  </div>
-  <div class="filter-field">
-    <label for="f-from">시작일</label>
-    <input type="date" id="f-from" name="from" value="{{ v['from'] }}">
-  </div>
-  <div class="filter-field">
-    <label for="f-to">종료일</label>
-    <input type="date" id="f-to" name="to" value="{{ v.to }}">
   </div>
   <div class="filter-field">
     <label for="f-sort">정렬</label>
@@ -57,14 +48,36 @@
     </select>
   </div>
   <div class="filter-actions">
-    <button class="btn solid sm" type="submit">적용</button>
-    {% if v.params %}<a class="text-link" href="{{ url_for('runs') }}">조건 지우기</a>{% endif %}
+    <button class="btn solid sm" type="submit">찾기</button>
   </div>
+  <details class="filter-more"{% if v.site or v['from'] or v.to %} open{% endif %}>
+    <summary>조건 더 보기{% if v.site or v['from'] or v.to %} <span class="filter-on">적용 중</span>{% endif %}</summary>
+    <div class="filter-more-body">
+      <div class="filter-field">
+        <label for="f-site">사이트</label>
+        <select id="f-site" name="site">
+          <option value="">모든 사이트</option>
+          {% for s in v.sites %}<option value="{{ s }}"{% if s == v.site %} selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="f-from">시작일</label>
+        <input type="date" id="f-from" name="from" value="{{ v['from'] }}">
+      </div>
+      <div class="filter-field">
+        <label for="f-to">종료일</label>
+        <input type="date" id="f-to" name="to" value="{{ v.to }}">
+      </div>
+    </div>
+  </details>
 </form>
 
-<p class="run-count" role="status" data-testid="run-count">
-  {% if v.active %}기록 {{ v.total }}개 중 {{ v.matched }}개가 조건에 맞습니다{% else %}기록 {{ v.total }}개{% endif %}
-  {%- if v.pages > 1 %}. {{ v.page }}/{{ v.pages }}쪽{% endif %}</p>
+<div class="run-list-head">
+  <p class="run-count" role="status" data-testid="run-count">
+    {% if v.active %}기록 {{ v.total }}개 중 {{ v.matched }}개가 조건에 맞습니다{% else %}기록 {{ v.total }}개{% endif %}
+    {%- if v.pages > 1 %}. {{ v.page }}/{{ v.pages }}쪽{% endif %}</p>
+  {% if v.params %}<a class="text-link" href="{{ url_for('runs') }}">조건 지우기</a>{% endif %}
+</div>
 
 {% if v.rows %}
 <ul class="run-list" data-testid="run-list">
@@ -73,7 +86,7 @@
     <a class="run-row" href="{{ url_for('run_detail', path_run_id=run.path_run_id) }}">
       <span class="run-verdict verdict-{{ run.verdict_code|lower }}">{{ run.verdict_title }}</span>
       <span class="run-goal">{{ run.goal }}</span>
-      <span class="run-meta"><span>{{ run.site }}</span><span>{{ run.started_at }}</span><span>{{ run.steps }}단계</span><span>에이전트: {{ run.executor_text }}</span><span>{{ run.model }}</span>
+      <span class="run-meta"><span>{{ run.site }}</span><span>{{ run.started_at }}</span><span>{{ run.steps }}단계</span>
         {% if run.mock %}<span class="tag tag-mock">MOCK</span>{% endif %}
         {% if not run.navigation_required %}<span class="tag">이동 없이 가능</span>{% endif %}</span>
     </a>
@@ -97,7 +110,7 @@
 {% else %}
 <div class="empty-state" data-testid="run-empty">
   <p>아직 기록이 없습니다. 진단을 하면 과제마다 실행 기록이 여기에 쌓입니다.</p>
-  {% if can_write %}<p><a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a></p>{% endif %}
+  {% if can_write %}<p><a class="btn solid sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a></p>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

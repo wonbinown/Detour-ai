@@ -38,7 +38,7 @@
   <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
     <input type="hidden" name="url" value="{{ d.url }}">
     <button class="btn solid" type="submit">같은 주소로 다시 진단</button>
-    <a class="btn line" href="{{ url_for('index') }}#new">다른 주소 입력</a>
+    <a class="btn line" href="{{ url_for('diagnoses_page') }}#new">다른 주소 입력</a>
   </form>
 </section>
 

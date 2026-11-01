@@ -114,7 +114,7 @@ def _auth_gate():
         abort(404)
     if request.method == "POST" and not access.same_origin():
         abort(403)
-    if endpoint in access.PUBLIC_ENDPOINTS:
+    if endpoint in access.PUBLIC_ENDPOINTS or not request.endpoint:  # 없는 경로는 그대로 404(로그인으로 보내지 않는다)
         return None
     if not g.user:
         if request.method == "POST" and endpoint == "create_diagnosis":
@@ -374,7 +374,25 @@ def _home(form_error=None, prefill_url=None, status=200):
 @app.route("/")
 def index():
     prefill = (request.args.get("url") or "")[:500].strip() or None  # 로그인 뒤 돌아왔을 때 넣었던 주소(D-041)
+    if access.enabled() and g.get("user"):
+        # 로그인한 사람의 처음 화면은 작업 공간 안의 '진단'(D-042): 바깥 소개 화면으로 나가지 않는다
+        return redirect(url_for("diagnoses_page", url=prefill))
     return _home(prefill_url=prefill)
+
+
+def _diagnoses_page(form_error=None, prefill_url=None, status=200):
+    """작업 공간 안의 '진단'(D-042): 사이드바를 유지한 채 새 진단과 내 진단 목록."""
+    store, _ = _diag_runtime()
+    diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
+    cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
+    quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.enabled() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
+    prefill = prefill_url or (request.args.get("url") or "")[:500].strip() or None
+    return render_template("diagnoses.html", cards=cards, quality=quality, form_error=form_error, prefill_url=prefill), status
+
+
+@app.route("/diagnoses", methods=["GET"])
+def diagnoses_page():
+    return _diagnoses_page()
 
 
 # ── 과제 세트(F3)와 개선 전후 비교(D-031) ──
@@ -523,21 +541,17 @@ def project_detail(project_id):
                            conditions_text=task_sets.conditions_text)
 
 
-@app.route("/about")
-def about():
-    return render_template("about.html", max_tasks=diagnosis.MAX_TASKS, max_calls=diagnosis.max_calls())
-
-
 @app.route("/diagnoses", methods=["POST"])
 def create_diagnosis():
     """새 진단: 주소 확인 후 즉시 진단 화면으로 보낸다. 관찰·과제 찾기는 작업 스레드가 한다(AC-1)."""
     url = (request.form.get("url") or "").strip()
+    page = _diagnoses_page if request.form.get("src") == "app" else _home  # 작업 공간에서 보냈으면 오류도 그 화면에(D-042)
     try:
         url = observer.validate_url(url)
     except observer.ObserverError:
-        return _home("올바른 주소가 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요.", url, 400)
+        return page("올바른 주소가 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요.", url, 400)
     if _unsafe_url_reason(url):
-        return _home(UNSAFE_URL_MESSAGE, url, 400)
+        return page(UNSAFE_URL_MESSAGE, url, 400)
     store, worker = _diag_runtime()
     diag = store.create(url, access.workspace_for_new())
     worker.submit("prepare", diag["diagnosis_id"])

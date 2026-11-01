@@ -185,7 +185,7 @@ class DiagnosisE2ETest(unittest.TestCase):
             self.assertIn("검수 1/3", page.inner_text("[data-testid=report]"))
 
             # 7. 홈 목록에 결과 요약과 검수 집계가 보인다
-            page.click(".sidebar .appnav a[href='/']")  # D-032: 앱 화면은 사이드바 메뉴
+            page.click(".sidebar .appnav a[href='/diagnoses']")  # D-042: 사이드바 '진단'은 작업 공간 안의 진단 화면
             card = page.locator("[data-testid=diagnosis-list] .diag-card").first
             self.assertIn("과제 3개 중", card.inner_text())
             self.assertIn("판정 검수 1건", page.inner_text("[data-testid=review-quality]"))
@@ -193,7 +193,7 @@ class DiagnosisE2ETest(unittest.TestCase):
 
             # 8. 좁은 화면(375px): 가로 넘침 없음
             page.set_viewport_size({"width": 375, "height": 800})
-            for url in (self.app_url + "/", diag_url, self.app_url + "/about"):
+            for url in (self.app_url + "/", diag_url, self.app_url + "/diagnoses", self.app_url + "/runs"):
                 page.goto(url)
                 self.assertTrue(no_overflow(page), url)
             page.goto(diag_url)

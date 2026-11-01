@@ -229,7 +229,7 @@ class MotionBrowserTest(unittest.TestCase):
 
     def test_live_update_moves_only_what_changed(self):
         page = self.page()
-        page.goto(self.base + "/about")
+        page.goto(self.base + "/projects")  # 빈 화면 대용(D-042: /about 없음)
         result = page.evaluate("""() => {
           const stop = (t, last) => `<li class="route-stop${last ? ' route-end' : ''}">${last ? '' : '<span class="route-line"></span>'}<span class="route-dot"></span><span class="route-name">${t}</span></li>`;
           const html = (n, status, p) => `<div class="progress-bar"><span data-p="${p}" style="--p: ${p}"></span></div>

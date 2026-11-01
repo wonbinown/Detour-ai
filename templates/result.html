@@ -234,6 +234,6 @@
   </details>
 </section>
 
-{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('index') }}#new">새 진단</a> <a class="btn line" href="{{ url_for('runs') }}">과제 기록</a></p>{% endblock %}
+{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('diagnoses_page') }}#new">새 진단</a> <a class="btn line" href="{{ url_for('runs') }}">과제 기록</a></p>{% endblock %}
 {% endblock %}
 {% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='explorer.js') }}"></script>{% endblock %}

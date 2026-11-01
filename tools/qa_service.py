@@ -204,7 +204,6 @@ def main():
         resp = page.goto(args.base + "/runs/does_not_exist")
         if resp.status != 404:
             issues.append(f"없는 실행 ID가 {resp.status}")
-        check_page(page, args.base + "/about", issues, "about", shot=shots / "about.png")
         diagnoses = check_diagnoses(page, args.base, issues, shots)
         projects = check_projects(page, args.base, issues, shots)
         if page.goto(args.base + "/d/D20990101T000000_abcdef").status != 404:

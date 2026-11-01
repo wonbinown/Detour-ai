@@ -1,0 +1,20 @@
+{# 진단 카드 목록(홈과 작업 공간의 '진단' 화면이 함께 쓴다, D-042) #}
+<ul class="diag-cards" data-testid="diagnosis-list">
+  {% for c in cards %}
+  <li class="reveal">
+    <a class="diag-card" href="{{ c.url }}">
+      <span class="diag-thumb">{% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">{% else %}<span class="diag-thumb-empty" aria-hidden="true">{{ c.d.site[:1]|upper }}</span>{% endif %}</span>
+      <span class="diag-card-body">
+        <span class="diag-card-top">
+          <span class="diag-site">{{ c.d.site }}</span>
+          <span class="chip chip-{{ c.tone }}">{{ c.status_text }}{% if c.progress %} {{ c.progress }}{% endif %}</span>
+        </span>
+        {% if c.headline %}<span class="diag-headline">{{ c.headline }}</span>{% endif %}
+        {% if c.top_issue %}<span class="diag-issue">먼저 볼 문제: {{ c.top_issue }}</span>{% endif %}
+        {% if c.error %}<span class="diag-issue">{{ c.error }}</span>{% endif %}
+        <span class="diag-meta">{{ c.created }}</span>
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>

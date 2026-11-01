@@ -62,8 +62,8 @@ class StepEvidenceViewTest(unittest.TestCase):
         self.assertEqual(self.client.get("/screenshots/NEW1/step_001_before.png").status_code, 404)
         self.assertEqual(self.client.get("/screenshots/NEW1/..%2Fpath_result.json").status_code, 404)
 
-    def test_about_discloses_masking(self):
-        body = self.client.get("/about").data.decode("utf-8")
+    def test_start_discloses_masking(self):  # D-042: '방법과 한계' 대신 시작하는 자리에
+        body = self.client.get("/").data.decode("utf-8")
         self.assertIn("입력칸", body)
         self.assertIn("회색으로 가립니다", body)
 

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}진단 — DETOUR AI{% endblock %}
+{% block content %}
+{# 작업 공간 안의 '진단'(D-042): 사이드바를 유지한 채 새 진단을 시작하고 내 진단을 본다(바깥 소개 홈으로 나가지 않는다) #}
+<header class="runs-head">
+  <h1 class="page-title">진단</h1>
+  <p class="lede">사이트 주소를 넣으면 사용자가 하려 할 과제 후보부터 찾습니다.</p>
+</header>
+
+{% if can_write %}
+<section class="new-diag-panel" aria-label="새 진단">
+  {% with in_app=True %}{% include "_new_diagnosis.html" %}{% endwith %}
+</section>
+{% else %}
+<p class="notice" role="status" data-testid="viewer-note">이 작업 공간에서는 보기 전용입니다. 새 진단은 편집 권한이 있는 사람이 시작할 수 있습니다.</p>
+{% endif %}
+
+<section class="home-list in-app-list" aria-labelledby="mine-title">
+  <div class="section-head">
+    <h2 class="section-title" id="mine-title">내 진단</h2>
+    {% if quality.agree or quality.disagree or quality.unsure or quality.split %}
+    <p class="section-meta" data-testid="review-quality">판정 검수 {{ quality.agree + quality.disagree + quality.unsure + quality.split }}건
+      {%- if quality.rate is not none %}, 판정과 같음 {{ quality.rate }}%{% endif %}{% if quality.unsure %}, 판단 보류 {{ quality.unsure }}건{% endif %}{% if quality.split %}, 검수자 의견 갈림 {{ quality.split }}건{% endif %}</p>
+    {% endif %}
+  </div>
+  {% if cards %}
+  {% include "_diag_cards.html" %}
+  {% else %}
+  <div class="empty-state" data-testid="diagnoses-empty"><p>아직 진단이 없습니다. 위에 사이트 주소를 넣어 첫 진단을 시작하세요.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

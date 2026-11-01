@@ -139,8 +139,8 @@ class PagesTest(unittest.TestCase):
         legacy = self.client.get("/runs/PA").data.decode("utf-8")  # 진단 밖 과제 화면: 검수 칸이 없으므로 #review로 보내지 않는다
         self.assertNotIn('href="#review"', legacy)
 
-    def test_about_discloses_external_processing(self):
-        body = self.client.get("/about").data.decode("utf-8")
+    def test_start_discloses_external_processing(self):  # D-042: '방법과 한계' 대신 시작하는 자리에
+        body = self.client.get("/").data.decode("utf-8")
         self.assertIn('data-testid="external-processing"', body)
         self.assertIn("OpenAI API", body)
         self.assertNotIn("폴더에만 저장", body)

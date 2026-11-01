@@ -17,9 +17,9 @@ from flask import g, request, session
 from . import diagnosis, platform_db
 
 LOCAL = platform_db.LOCAL_WORKSPACE
-# 로그인하지 않아도 보는 화면(D-041): 소개(홈·방법과 한계)와 승인된 사이트 목록·사이트 개요·공개 사례.
+# 로그인하지 않아도 보는 화면(D-041·D-042): 소개 홈과 승인된 사이트 목록·사이트 개요·공개 사례.
 # 진단·프로젝트·과제 기록(내 정보)과 공동 연구·데이터 제공(게시판)은 로그인 뒤에만.
-PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "about", "healthz", "index", "sites_page", "site_page"}
+PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page"}
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}
 # 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)

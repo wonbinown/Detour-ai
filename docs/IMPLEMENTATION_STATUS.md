@@ -89,6 +89,7 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | PLAT-11 평가셋·전략 평가, PLAT-12 파일럿 | 설계만(미구현) | `docs/platform/COMMUNITY_DATA_PLATFORM.md`, BACKLOG 4절 |
 | AC 2차(D-033): 과제 결과 세 축, 과제 근거 상자·실행 전 확인, 단계 재생, 검토 필요 기록 | Locally Tested | 전체 pytest 379 통과, qa_service 59화면 문제 0, AC 검사 12화면 0 |
 | AC U7(실행 중단)·U8(소개 장면 탭) | U7 완료(D-040), U8 보류 | D-033, D-040 |
+| 작업 공간 안의 ‘진단’(`/diagnoses`), 과제 기록 재배치(알림 띠·한 줄 검색·간결한 줄), ‘방법과 한계’ 제거·고지는 시작 자리로(D-042) | Locally Tested | `tests/test_guest_access.py` 외, 캡처 `docs/test_artifacts/ac_d040/d042_*` |
 | 로그인 모드 기본 실행(`start_service.ps1`), 비회원 소개·공개 사이트 정보, 로그인하면 내 기록만, 공동 연구·데이터 제공은 로그인 뒤(D-041) | Locally Tested | `tests/test_guest_access.py`, `tests/test_auth.py`, 비회원 화면 캡처 `docs/test_artifacts/ac_d040/guest_*` |
 | AC 마감(D-040): 겹침·끊김 정리(리포트 첫 문단, 과제 기록 필터, 세 축 색, 홈 실행 기록 창·프로젝트 머리 390), 같은 화면 다시 읽기 전환 생략, U7 마지막 기록·수행 멈추기 | Locally Tested | 전체 pytest, `tests/test_run_stop.py`·`test_run_stop_e2e.py`, `tools/qa_service.py` 59화면 문제 0, `tools/service_audit.py` 24화면×2폭 넘침·대비·콘솔 오류 0(`docs/test_artifacts/ac_d040/`) |
 

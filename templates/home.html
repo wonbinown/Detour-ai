@@ -12,28 +12,7 @@
     고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
 
   {% if can_write or (auth_on and not current_user) %}{# 로그인하지 않은 방문자도 입력할 수 있고, 시작하면 로그인으로 이어진다(D-041) #}
-  <form method="post" action="{{ url_for('create_diagnosis') }}" id="new" class="analyze ac-ask" data-testid="new-diagnosis" data-enter>
-    <label class="field-label" for="url">진단할 사이트 주소</label>
-    <div class="field">
-      <input type="url" id="url" name="url" placeholder="https://www.python.org/" required
-        inputmode="url" autocomplete="url" spellcheck="false" value="{{ prefill_url or '' }}">
-      <button class="btn solid" type="submit">진단 시작</button>
-    </div>
-    {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
-    <p class="field-note">{% if auth_on and not current_user %}진단을 시작하려면 로그인이 필요합니다. 로그인하면 넣은 주소로 이어서 시작합니다.{% else %}첫 화면 주소를 넣으면 과제 후보부터 보여 드립니다. 과제당 1~2분 걸립니다.{% endif %}</p>
-    {# 기술 설명은 접어 둔다(Phase 1 홈 밀도). 원리를 몰라도 주소만 넣으면 시작할 수 있게 #}
-    <details class="hero-more" data-testid="home-how">
-      <summary>어떻게 진행되고, 무엇을 하지 않나요?</summary>
-      <ol class="hero-steps">
-        <li><b>관찰</b> 첫 화면의 링크·버튼·본문을 기록합니다.</li>
-        <li><b>과제 검토</b> 찾은 과제 후보를 켜고 끄거나 고칩니다.</li>
-        <li><b>수행</b> 에이전트가 과제 문장만 들고 실제 브라우저로 길을 찾습니다.</li>
-        <li><b>리포트</b> 성공 기준을 따로 받은 판정자가 도달 여부를 정하고, 먼저 볼 문제를 정리합니다.</li>
-      </ol>
-      <p>로그인·결제·제출은 하지 않습니다. 결과는 AI 에이전트의 실행 기록이며, 실제 사용자 시험을 대신하지 않습니다.
-        분석을 위해 페이지 글자와 화면이 LLM 제공자로 전송됩니다. <a href="{{ url_for('about') }}">방법과 한계</a></p>
-    </details>
-  </form>
+  {% include "_new_diagnosis.html" %}
   {% else %}
   <p class="notice" role="status" data-testid="viewer-note">이 작업 공간에서는 보기 전용입니다. 새 진단은 편집 권한이 있는 사람이 시작할 수 있습니다.</p>
   {% endif %}
@@ -89,25 +68,7 @@
     {% endif %}
   </div>
   {% if cards %}
-  <ul class="diag-cards" data-testid="diagnosis-list">
-    {% for c in cards %}
-    <li class="reveal">
-      <a class="diag-card" href="{{ c.url }}">
-        <span class="diag-thumb">{% if c.thumb %}<img src="{{ c.thumb }}" alt="" loading="lazy">{% else %}<span class="diag-thumb-empty" aria-hidden="true">{{ c.d.site[:1]|upper }}</span>{% endif %}</span>
-        <span class="diag-card-body">
-          <span class="diag-card-top">
-            <span class="diag-site">{{ c.d.site }}</span>
-            <span class="chip chip-{{ c.tone }}">{{ c.status_text }}{% if c.progress %} {{ c.progress }}{% endif %}</span>
-          </span>
-          {% if c.headline %}<span class="diag-headline">{{ c.headline }}</span>{% endif %}
-          {% if c.top_issue %}<span class="diag-issue">먼저 볼 문제: {{ c.top_issue }}</span>{% endif %}
-          {% if c.error %}<span class="diag-issue">{{ c.error }}</span>{% endif %}
-          <span class="diag-meta">{{ c.created }}</span>
-        </span>
-      </a>
-    </li>
-    {% endfor %}
-  </ul>
+  {% include "_diag_cards.html" %}
   {% else %}
   <div class="empty-block" data-testid="home-empty">
     <p class="strong">아직 진단한 사이트가 없습니다.</p>
