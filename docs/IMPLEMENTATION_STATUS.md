@@ -85,6 +85,7 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | 진단 리포트 4층(결론·비율·막대 → 먼저 볼 문제 → 과제별 길) | Locally Tested | 같은 검사 |
 | 앱 사이드바(PLAT-02 1단계, 구현된 메뉴만, 1080px 미만 메뉴 서랍) | Locally Tested | 같은 검사 |
 | 플랫폼 PLAT-01~12(인증·공간·사이트 카탈로그·공동 연구·제공 동의·철회·지식·평가) | 설계만(미구현) | `docs/platform/COMMUNITY_DATA_PLATFORM.md`, BACKLOG 4절 |
-| AC 다음 단계 U2b·U4·U5·U6·U8 | Not Started | BACKLOG 5절 |
+| AC 2차(D-033): 과제 결과 세 축, 과제 근거 상자·실행 전 확인, 단계 재생, 검토 필요 기록 | Locally Tested | 전체 pytest 379 통과, qa_service 59화면 문제 0, AC 검사 12화면 0 |
+| AC U7(실행 중단)·U8(소개 장면 탭) | 보류 | D-033 |
 
 알려진 차이: 홈 첫 화면 글자 수가 1440px에서 714자(MOCK 띠·메뉴·실행 기록 창 글자 포함)로, AC 규칙 160자를 넘는다. 확정 문구(D-012)와 실제 기록 캡션을 유지했기 때문이다. 줄일지는 사용자 결정 사항이다.

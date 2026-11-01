@@ -121,6 +121,7 @@ class DiagnosisE2ETest(unittest.TestCase):
             page.fill("#new_goal_1", "'Docs' 페이지에서 설치 안내를 찾는다")
             self.assertEqual(page.inner_text("[data-count]"), "3")
             page.click("#task-review button[type=submit]")
+            page.click("#run-confirm [data-confirm]")  # D-033 실행 전 확인
 
             # 3. 진행 화면: 수행 중인 과제와 실제 단계 기록이 보이고, 새로고침해도 이어진다(AC-2, AC-3)
             page.wait_for_selector(".run-tasks", timeout=10000)

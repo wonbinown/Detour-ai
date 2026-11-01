@@ -67,12 +67,30 @@
     var next = e.key in keys ? current + keys[e.key] : e.key === "Home" ? 0 : e.key === "End" ? legs.length - 1 : null;
     if (next === null || next < 0 || next >= legs.length) return;
     e.preventDefault();
+    if (typeof stop === "function") stop();
     select(next, true);
     var link = links[next];
     if (link) link.focus();
   });
-  nav.querySelector("[data-prev]").addEventListener("click", function () { select(current - 1, true); });
-  nav.querySelector("[data-next]").addEventListener("click", function () { select(current + 1, true); });
+  nav.querySelector("[data-prev]").addEventListener("click", function () { stop(); select(current - 1, true); });
+  nav.querySelector("[data-next]").addEventListener("click", function () { stop(); select(current + 1, true); });
+
+  // 재생(D-033 AC U5): 저장된 단계별 시각이 없으므로 2초 간격 ‘단계별 보기’. 끝에서 멈춘다.
+  // 사용자가 다른 조작을 하거나 탭이 숨겨지면 멈춘다. 움직임 줄이기여도 버튼으로만 시작한다(자동 재생 없음).
+  var play = nav.querySelector("[data-play]"), timer = null;
+  function setPlaying(on) { if (!play) return; play.textContent = on ? "일시정지" : "재생"; play.setAttribute("aria-pressed", on ? "true" : "false"); }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } setPlaying(false); }
+  if (play) {
+    play.addEventListener("click", function () {
+      if (timer) { stop(); return; }
+      if (current >= legs.length - 1) select(0, true);
+      setPlaying(true);
+      timer = setInterval(function () { if (current >= legs.length - 1) { stop(); return; } select(current + 1, true); }, 2000);
+    });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) stop(); });
+    index.addEventListener("click", stop);
+    stops.forEach(function (st) { st.addEventListener("click", stop); });
+  }
 
   // 다른 곳의 #step-N 링크(행동 기록·요약의 단계 번호)도 같은 선택으로
   function fromHash() {

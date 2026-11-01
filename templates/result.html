@@ -18,17 +18,7 @@
   </p>
 </header>
 
-{# 0. 결과 요약(Phase 1): 실행 끝남 ≠ 판정 근거 ≠ 목표 도달. 줄마다 근거 위치로 간다 #}
-<section class="summary" aria-labelledby="summary-title" data-testid="result-summary" data-enter>
-  <h2 class="sr" id="summary-title">결과 요약</h2>
-  <dl class="summary-rows">
-    {% for row in r.overview.rows %}
-    {% set href = row.href if (row.href != '#review' or task is defined) else '#verdict-title' %}
-    <div class="summary-row tone-{{ row.tone }}" data-key="{{ row.key }}"><dt>{{ row.label }}</dt><dd><a href="{{ href }}">{{ row.value }}</a></dd></div>
-    {% endfor %}
-  </dl>
-</section>
-
+{# 디자인 AC(D-033): 결론(독립 판정)을 먼저, 세 축 요약을 그 아래 #}
 {# 1. 무엇을 분석했고 결과는: 독립 판정 / 2. 근거 #}
 <section class="verdict verdict-{{ v.code|lower }}" data-testid="verdict" aria-labelledby="verdict-title" data-enter>
   <div class="verdict-main">
@@ -60,6 +50,17 @@
   {% for n in v.notes %}<p class="small verdict-note">{{ n }}</p>{% endfor %}
 </section>
 
+{# 결과 요약(Phase 1 + AC D-033): 세 축(실행·판정·목표 도달)은 한 줄, 관찰·원인은 문장, 다음 행동은 강조. 줄마다 근거 위치로 간다 #}
+<section class="summary ac-axes" aria-labelledby="summary-title" data-testid="result-summary" data-enter>
+  <h2 class="sr" id="summary-title">결과 요약</h2>
+  <dl class="summary-rows">
+    {% for row in r.overview.rows %}
+    {% set href = row.href if (row.href != '#review' or task is defined) else '#verdict-title' %}
+    <div class="summary-row tone-{{ row.tone }}" data-key="{{ row.key }}"><dt>{{ row.label }}</dt><dd><a href="{{ href }}">{{ row.value }}</a></dd></div>
+    {% endfor %}
+  </dl>
+</section>
+
 {# 3. 실제로 지나간 길과 행동 기록(측정) #}
 <section aria-labelledby="journey-title">
   <h2 class="section-title" id="journey-title">에이전트가 지나간 길</h2>
@@ -76,6 +77,7 @@
   <div class="explorer-panel">
   <div class="explorer-nav" hidden>
     <button type="button" class="btn line sm" data-prev>이전 단계</button>
+    <button type="button" class="btn solid sm" data-play aria-pressed="false" title="단계별 시각 기록이 없어 2초 간격으로 넘깁니다">재생</button>
     <span class="explorer-pos" data-pos aria-live="polite"></span>
     <button type="button" class="btn line sm" data-next>다음 단계</button>
   </div>

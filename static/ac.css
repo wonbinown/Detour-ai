@@ -137,3 +137,50 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 @media (max-width: 560px) { .diag-head .page-title { font-size: clamp(22px, 6.4vw, 28px); } }
 .ac-who { text-align: center; margin: 18px auto 0; padding: 0 16px; font-size: 14px; color: var(--ink-2); max-width: 44em; }
 .ac-who b { color: var(--ink); }
+
+/* ═══════ 과제 결과(AC U2b, D-033): 결론 → 세 축 한 줄 → 관찰·원인 문장 → 다음 행동 ═══════ */
+.verdict { margin-top: 20px; border-radius: 22px; }
+.summary.ac-axes { margin: 14px 0 0; }
+.ac-axes .summary-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; background: none; border-radius: 0; overflow: visible; }
+.ac-axes .summary-row { border-radius: 14px; box-shadow: none; padding: 12px 16px; display: grid; gap: 2px; align-content: start; }
+.ac-axes .summary-row dt { display: flex; align-items: center; gap: 6px; }
+.ac-axes .summary-row dt::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rule); flex: none; }
+.ac-axes .summary-row.tone-ok dt::before { background: var(--ok); }
+.ac-axes .summary-row.tone-no dt::before { background: var(--no); border-radius: 1px; }
+.ac-axes .summary-row.tone-warn dt::before { background: var(--amber); height: 3px; width: 10px; border-radius: 1px; }
+.ac-axes .summary-row.tone-ok, .ac-axes .summary-row.tone-no, .ac-axes .summary-row.tone-warn { box-shadow: none; }
+.ac-axes .summary-row[data-key="observed"], .ac-axes .summary-row[data-key="cause"] { grid-column: 1 / -1; background: transparent; padding: 6px 2px; grid-template-columns: 7.5em 1fr; gap: 12px; }
+.ac-axes .summary-row[data-key="observed"] dd, .ac-axes .summary-row[data-key="cause"] dd { color: var(--ink); font-weight: 550; }
+.ac-axes .summary-rows .summary-row[data-key="next"], .ac-axes .summary-rows:has(> :nth-child(6)) .summary-row[data-key="next"] { grid-column: 1 / -1; }
+.ac-axes .summary-row[data-key="next"] { background: var(--amber-bg); grid-template-columns: 7.5em 1fr; gap: 12px; padding: 14px 18px; }
+.ac-axes .summary-row[data-key="next"] dt::before { background: var(--amber); }
+.ac-axes .summary-row[data-key="next"] dd { color: var(--ink); }
+@media (max-width: 560px) {
+  .ac-axes .summary-rows { grid-template-columns: minmax(0, 1fr); }
+  .ac-axes .summary-rows .summary-row[data-key], .ac-axes .summary-rows:has(> :nth-child(6)) .summary-row[data-key="next"] { grid-column: auto; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* ═══════ 과제 선택(AC U4, D-033): 근거 상자·실행 전 확인 ═══════ */
+.start-shot[data-evidence-stage] { position: relative; }
+.evidence-layer { position: absolute; left: 0; top: 0; pointer-events: none; }
+.evidence-layer i { position: absolute; border: 2.5px solid var(--amber); border-radius: 6px; background: rgba(242,169,0,.14); animation: evb 240ms var(--ease-out, ease-out) both; }
+@keyframes evb { from { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .evidence-layer i { animation: none; } }
+.task-evidence { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
+.ac-dialog { width: min(520px, calc(100vw - 32px)); border: 0; border-radius: 22px; padding: 28px; background: var(--paper); color: var(--ink); box-shadow: 0 30px 80px -20px rgba(0,0,0,.4); }
+.ac-dialog::backdrop { background: rgba(10,12,14,.45); }
+.ac-dialog h2 { margin: 0 0 14px; font-size: 22px; letter-spacing: -.03em; }
+.ac-checklist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; font-size: 15px; }
+.ac-checklist li { display: grid; grid-template-columns: 20px 1fr; gap: 6px; }
+.ac-checklist li::before { content: "—"; color: var(--ink-2); }
+.ac-checklist li.no::before { content: "×"; color: var(--no); font-weight: 700; }
+.ac-dialog-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+
+/* ═══════ 기록(AC U6, D-033): 검토가 필요한 기록 ═══════ */
+.attention { margin-bottom: 28px; }
+.attention .section-title { margin: 8px 0 4px; font-size: 20px; }
+.attn-cards { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.attn-card { display: grid; gap: 6px; padding: 18px 20px; border-radius: 18px; background: var(--sheet); text-decoration: none; height: 100%; transition: transform 240ms var(--ease-out, ease-out), box-shadow 240ms; }
+.attn-card:hover { transform: translateY(-2px); box-shadow: 0 20px 40px -24px rgba(0,0,0,.35); }
+.attn-card .run-verdict { font-size: 13px; }
+.run-row { border-radius: 12px; }

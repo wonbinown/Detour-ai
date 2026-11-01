@@ -136,8 +136,34 @@ def observation_screenshot_exists(project_root: Path, run_id: str | None) -> boo
     return bool(run_id) and (Path(project_root) / "data" / "runs" / run_id / "screenshot.png").exists()
 
 
+def observation_boxes(project_root: Path, run_id: str | None) -> dict:
+    """관찰 기록의 요소 영역을 첫 화면 스크린샷 대비 %로(D-033 과제 근거 상자). 파일이 없거나 읽을 수 없으면 빈 dict."""
+    import json
+    import struct
+    if not run_id:
+        return {}
+    d = Path(project_root) / "data" / "runs" / run_id
+    try:
+        with open(d / "screenshot.png", "rb") as f:
+            head = f.read(24)
+        w, h = struct.unpack(">II", head[16:24])
+        elements = json.loads((d / "evidence.json").read_text(encoding="utf-8")).get("elements") or []
+    except (OSError, ValueError, struct.error):
+        return {}
+    out = {}
+    for e in elements:
+        b = e.get("bounding_box") or {}
+        if not e.get("element_id") or not b or not w or not h or not e.get("in_viewport"):
+            continue
+        out[e["element_id"]] = {"left": round(b["x"] / w * 100, 2), "top": round(b["y"] / h * 100, 2),
+                                "width": round(b["width"] / w * 100, 2), "height": round(b["height"] / h * 100, 2),
+                                "text": (e.get("text") or e.get("aria_label") or "")[:40]}
+    return out
+
+
 def task_rows(project_root: Path, diag: dict, urls) -> list:
     rows = []
+    boxes = observation_boxes(project_root, diag.get("observation_run_id")) if diag.get("status") == "ready" else {}
     for t in diag["tasks"]:
         v = t.get("validation") or {}
         reasons = [VALIDATION_TEXT.get(c, c) for c in (v.get("issues") or []) + (v.get("warnings") or [])]
@@ -153,6 +179,8 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
             "screenshot": None,
             "detail_url": None,
             "duration": duration_text(t.get("started_at"), t.get("finished_at")),
+            # 과제 후보의 화면 근거(관찰 요소 영역). 근거 ID가 없거나 첫 화면 밖이면 비어 있다(지어내지 않는다)
+            "evidence": [boxes[i] for i in (t.get("evidence_ids") or []) if i in boxes],
         }
         if t["status"] == "running":
             png = latest_step_png(project_root, t.get("path_run_id"))

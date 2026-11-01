@@ -47,7 +47,7 @@
 <section class="review-layout" aria-labelledby="review-title">
   <div class="review-side">
     {% if v.observation_url %}
-    <figure class="start-shot sticky"><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면"><figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %}: {{ d.start_title }}{% endif %}</figcaption></figure>
+    <figure class="start-shot sticky" data-evidence-stage><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면"><figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %}: {{ d.start_title }}{% endif %}</figcaption></figure>
     {% endif %}
   </div>
   <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="review-main" id="task-review" data-max="{{ v.max_tasks }}">
@@ -59,7 +59,7 @@
     {% endif %}
     <ul class="task-edit-list">
       {% for r in v.rows %}{% set t = r.task %}
-      <li class="task-edit{% if not r.editable %} is-disabled{% endif %}" data-enter>
+      <li class="task-edit{% if not r.editable %} is-disabled{% endif %}" data-enter{% if r.evidence %} data-evidence='{{ r.evidence|tojson|forceescape }}'{% endif %}>
         <label class="switch">
           <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not r.editable %}disabled{% endif %}
             aria-label="과제 {{ loop.index }} 수행: {{ t.goal }}"{% if r.reasons %} aria-describedby="reasons-{{ t.task_id }}"{% endif %}>
@@ -72,6 +72,7 @@
           <ul class="task-reasons" id="reasons-{{ t.task_id }}">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
           {% endif %}
           {% if not r.editable %}<p class="task-reasons-note">검증에서 제외된 과제라 수행할 수 없습니다.</p>{% endif %}
+          {% if r.evidence %}<p class="task-evidence">화면 근거: {% for e in r.evidence %}‘{{ e.text or '이름 없는 요소' }}’{% if not loop.last %}, {% endif %}{% endfor %} <span class="sub">과제를 가리키면 첫 화면에 위치가 표시됩니다</span></p>{% endif %}
         </div>
       </li>
       {% endfor %}
@@ -86,6 +87,18 @@
       <p class="small" data-testid="run-estimate">과제 <span data-count>{{ v.rows|selectattr('task.enabled')|list|length }}</span>개를 수행합니다. 과제마다 1~2분 걸리고, 수행 중에는 이 화면을 닫아도 됩니다.</p>
       <button class="btn solid" type="submit">진단 시작</button>
     </div>
+    {# 실행 전 확인(D-033 AC U4): JS가 있을 때만 띄운다. 없으면 지금처럼 바로 시작 #}
+    <dialog class="ac-dialog" id="run-confirm" aria-labelledby="rc-title">
+      <h2 id="rc-title">실행 전에 확인하세요</h2>
+      <ul class="ac-checklist">
+        <li><span>대상 <b>{{ d.site }}</b>에 실제 브라우저로 접속합니다.</span></li>
+        <li><span>과제 <b data-confirm-count>0</b>개를 차례로 수행합니다. 과제마다 1~2분 걸립니다.</span></li>
+        <li><span>AI 호출은 최대 <b>{{ d.max_calls }}회</b>에서 멈춥니다.</span></li>
+        <li class="no"><span>로그인·결제·제출·회원가입은 하지 않습니다.</span></li>
+      </ul>
+      <p class="small">페이지 글자와 화면이 LLM 제공자로 전송됩니다. 시작한 뒤 중간에 취소하는 기능은 아직 없습니다.</p>
+      <div class="ac-dialog-acts"><button type="button" class="btn line" data-cancel>취소</button><button type="button" class="btn solid" data-confirm>실행 시작</button></div>
+    </dialog>
   </form>
 </section>
 

@@ -829,8 +829,17 @@ def _render_result(run: dict):
 
 @app.route("/runs")
 def runs():
-    view = result_view.filter_runs(result_view.list_runs(PROJECT_ROOT), request.args)
-    return render_template("runs.html", v=view, result_filters=result_view.RESULT_FILTERS)
+    all_runs = result_view.list_runs(PROJECT_ROOT)
+    view = result_view.filter_runs(all_runs, request.args)
+    # 검토가 필요한 기록(D-033 AC U6): 조건 없이 볼 때만. 도달하지 못함·판정 불가인데 사람 검수가 없는 최근 3개
+    attention = []
+    if not view["active"] and view["page"] == 1:
+        for run in sorted(all_runs, key=lambda r: r.get("started_at") or "", reverse=True):
+            if run.get("result") in ("not_reached", "undetermined") and not run.get("mock")                     and reviews.summary(PROJECT_ROOT, run["path_run_id"])["status"] == "none":
+                attention.append(run)
+            if len(attention) == 3:
+                break
+    return render_template("runs.html", v=view, result_filters=result_view.RESULT_FILTERS, attention=attention)
 
 
 @app.route("/runs/<path_run_id>")

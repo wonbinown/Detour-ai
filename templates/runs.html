@@ -5,6 +5,22 @@
 <p class="lede">이 컴퓨터에서 수행한 과제를 진단과 상관없이 모두 보여 줍니다. 조건은 주소에 저장되어 새로 고치거나 뒤로 가도 그대로입니다.</p>
 
 {% if v.total %}
+{% if attention %}
+{# 검토가 필요한 기록(D-033 AC U6): 도달하지 못함·판정 불가인데 사람 검수가 없는 최근 기록. 조건 없이 볼 때만 #}
+<section class="attention" aria-labelledby="attn-title" data-testid="run-attention">
+  <h2 class="section-title" id="attn-title">검토가 필요한 기록</h2>
+  <p class="small">도달하지 못했거나 판정 근거가 부족한데 아직 사람 검수가 없는 최근 기록입니다.</p>
+  <ul class="attn-cards">
+    {% for run in attention %}
+    <li><a class="attn-card" href="{{ url_for('run_detail', path_run_id=run.path_run_id) }}#review">
+      <span class="run-verdict verdict-{{ run.verdict_code|lower }}">{{ run.verdict_title }}</span>
+      <span class="run-goal">{{ run.goal }}</span>
+      <span class="run-meta"><span>{{ run.site }}</span><span>{{ run.started_at }}</span><span>검수 전</span></span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {# 검색·필터(Phase 1). GET 폼이라 조건이 URL에 남는다. 자바스크립트 없이 동작한다 #}
 <form class="run-filters" method="get" action="{{ url_for('runs') }}" role="search" aria-label="과제 기록 검색" data-testid="run-filters">
   <div class="filter-field filter-q">

@@ -84,7 +84,39 @@
     };
     form.addEventListener("input", update);
     form.addEventListener("change", update);
-    form.addEventListener("submit", function () { button.disabled = true; button.textContent = "시작하는 중…"; });
+    // 실행 전 확인(D-033): 대화상자에서 ‘실행 시작’을 눌러야 보낸다. dialog를 못 쓰는 브라우저는 바로 보낸다
+    var dlg = document.getElementById("run-confirm");
+    form.addEventListener("submit", function (e) {
+      if (dlg && typeof dlg.showModal === "function" && !form.dataset.confirmed) {
+        e.preventDefault();
+        var n = dlg.querySelector("[data-confirm-count]");
+        if (n && counter) n.textContent = counter.textContent;
+        dlg.showModal();
+        return;
+      }
+      button.disabled = true; button.textContent = "시작하는 중…";
+    });
+    if (dlg) {
+      dlg.querySelector("[data-cancel]").addEventListener("click", function () { dlg.close(); });
+      dlg.addEventListener("close", function () { if (!form.dataset.confirmed) button.focus(); });
+      dlg.querySelector("[data-confirm]").addEventListener("click", function () {
+        form.dataset.confirmed = "1"; dlg.close();
+        if (form.requestSubmit) form.requestSubmit(button); else form.submit();
+      });
+    }
+    // 과제 근거 상자: 과제를 가리키거나 초점이 들어오면 첫 화면 위에 근거 요소 영역을 그린다(근거가 기록된 과제만)
+    var stage = document.querySelector("[data-evidence-stage]");
+    if (stage) {
+      var layer = document.createElement("div"); layer.className = "evidence-layer"; layer.setAttribute("aria-hidden", "true"); stage.appendChild(layer);
+      var show = function (li) {
+        var img = stage.querySelector("img"); if (img) { layer.style.width = img.offsetWidth + "px"; layer.style.height = img.offsetHeight + "px"; layer.style.left = img.offsetLeft + "px"; layer.style.top = img.offsetTop + "px"; }
+        var boxes = []; try { boxes = JSON.parse(li && li.dataset.evidence || "[]"); } catch (err) { boxes = []; }
+        layer.innerHTML = boxes.map(function (b) { return '<i style="left:' + b.left + '%;top:' + b.top + '%;width:' + b.width + '%;height:' + b.height + '%"></i>'; }).join("");
+      };
+      form.addEventListener("mouseover", function (e) { var li = e.target.closest && e.target.closest(".task-edit"); if (li) show(li); });
+      form.addEventListener("focusin", function (e) { var li = e.target.closest && e.target.closest(".task-edit"); if (li) show(li); });
+      form.addEventListener("mouseleave", function () { layer.innerHTML = ""; });
+    }
     update();
   }
   bindReview();

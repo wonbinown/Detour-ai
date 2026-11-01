@@ -217,6 +217,7 @@ class TaskSetFlowBrowserTest(unittest.TestCase):
                 page.click("#new button[type=submit]")
                 page.wait_for_selector("#task-review", timeout=90000)
                 page.click("#task-review button[type=submit]")
+                page.click("#run-confirm [data-confirm]")  # D-033 실행 전 확인
                 page.wait_for_selector("[data-testid=report]", timeout=180000)
                 page.click("[data-testid=save-task-set] button")
                 page.wait_for_selector("[data-testid=task-set-items]")
@@ -228,6 +229,7 @@ class TaskSetFlowBrowserTest(unittest.TestCase):
                     page.wait_for_selector("#task-review", timeout=90000)
                     self.assertEqual(page.eval_on_selector_all(".task-goal[name^=goal_]", "els => els.map(e => e.value)"), goals)
                     page.click("#task-review button[type=submit]")
+                    page.click("#run-confirm [data-confirm]")  # D-033 실행 전 확인
                     page.wait_for_selector("[data-testid=report-task-set]", timeout=180000)
                     if note == "메뉴 이름을 바꾼 뒤":
                         page.click("[data-testid=report-task-set] a")  # 세트 화면으로
