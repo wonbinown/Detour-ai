@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}사이트 등록 제안 — DETOUR AI{% endblock %}
+{% block content %}
+<h1 class="page-title">사이트 등록 제안</h1>
+<p class="lede">관리자가 주소와 운영 기관을 확인한 뒤 목록에 올립니다. 제안해도 내 프로젝트와 기록은 공개되지 않습니다.</p>
+{% if error %}<p class="field-error" role="alert" data-testid="suggest-error">{{ error }}</p>{% endif %}
+<form method="post" action="{{ url_for('site_suggest') }}" class="auth-form suggest-form">
+  <label class="field-label" for="g-name">사이트 이름</label>
+  <input class="task-goal" id="g-name" name="name" maxlength="80" required value="{{ form.name }}" placeholder="예: 대표 홈페이지">
+  <label class="field-label" for="g-cat">분류</label>
+  <select id="g-cat" name="category" required><option value="">골라 주세요</option>
+    {% for k, v in categories.items() if k != 'uncategorized' %}<option value="{{ k }}"{% if k == form.category %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+  <label class="field-label" for="g-origins">주소 <span class="sub">여러 개면 띄어 쓰기. www 유무·http/https는 다른 주소입니다</span></label>
+  <textarea class="task-goal" id="g-origins" name="origins" rows="2" required>{{ form.origins }}</textarea>
+  <label class="field-label" for="g-inst">운영 기관 <span class="sub">선택</span></label>
+  <input class="task-goal" id="g-inst" name="institution_name" maxlength="80" value="{{ form.institution_name }}" placeholder="예: 한빛시청">
+  <label class="field-label" for="g-kind">기관 유형 <span class="sub">선택</span></label>
+  <select id="g-kind" name="institution_kind"><option value="">선택 안 함</option>
+    {% for k, v in kinds.items() %}<option value="{{ k }}"{% if k == form.institution_kind %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+  <label class="field-label" for="g-note">관리자에게 남길 말 <span class="sub">선택 · 300자</span></label>
+  <textarea class="task-goal" id="g-note" name="note" rows="2" maxlength="300">{{ form.note }}</textarea>
+  <button class="btn solid" type="submit">제안 보내기</button>
+</form>
+{% endblock %}

@@ -2,13 +2,18 @@
 {% block title %}프로젝트 — DETOUR AI{% endblock %}
 {% block content %}
 <h1 class="page-title">프로젝트</h1>
-<p class="lede">사이트마다 하나씩, 이 컴퓨터에서 한 진단과 과제 실행을 모아 보여 줍니다. 진단을 하면 사이트별로 자동으로 생깁니다.</p>
+<p class="lede">사이트마다 하나씩, {{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 한 진단과 과제 실행을 모아 보여 줍니다. 진단을 하면 사이트별로 자동으로 생깁니다.</p>
+{# 분류 필터(PLAT-03, D-036) #}
+<nav class="cat-filter" aria-label="분류" data-testid="category-filter">
+  <a href="{{ url_for('projects') }}"{% if not category %} aria-current="true"{% endif %}>전체</a>
+  {% for k, v in categories.items() if category_counts[k] %}<a href="{{ url_for('projects', category=k) }}"{% if k == category %} aria-current="true"{% endif %}>{{ v }} {{ category_counts[k] }}</a>{% endfor %}
+</nav>
 {% if projects %}
 <ul class="project-list" data-testid="project-list">
   {% for p in projects %}
   <li>
     <a class="project-row" href="{{ url_for('project_detail', project_id=p.id) }}">
-      <span class="project-name">{{ p.name }}{% if p.mock_only %} <span class="tag tag-mock">MOCK 실행만</span>{% endif %}</span>
+      <span class="project-name">{{ p.name }}{% if p.category != 'uncategorized' %} <span class="tag">{{ categories[p.category] }}</span>{% endif %}{% if p.mock_only %} <span class="tag tag-mock">MOCK 실행만</span>{% endif %}</span>
       <span class="project-origin">{{ p.origin }}</span>
       <span class="project-stats">
         <span>{% if p.diagnoses %}진단 {{ p.diagnoses }}번{% else %}진단 기록 없음{% endif %}</span><span>과제 실행 {{ p.runs }}건</span>

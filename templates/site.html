@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ site.name }} — 사이트 · DETOUR AI{% endblock %}
+{% block content %}
+{# 사이트 공동 페이지 개요(PLAT-03·07절, D-036). 연결한 프로젝트·분석한 사람은 보이지 않는다 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('sites_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span aria-current="page">{{ site.name }}</span></nav>
+<h1 class="page-title" data-testid="site-name">{% if site.institution_name %}{{ site.institution_name }} · {% endif %}{{ site.name }}</h1>
+{% if site.status != 'approved' %}<p class="notice" role="status" data-testid="site-pending">{{ '관리자 확인을 기다리는 제안입니다. 승인 전에는 목록에 나오지 않습니다.' if site.status == 'pending' else '관리자가 거절한 제안입니다.' }}{% if site.review_note %} 메모: {{ site.review_note }}{% endif %}</p>{% endif %}
+<p class="lede">참여자가 제공하고 검토된 탐색 기록이 이곳에 모입니다. 전체 이용자의 사용성을 대표하지 않습니다.</p>
+<dl class="kv" data-testid="site-overview">
+  <div><dt>분류</dt><dd>{{ categories[site.category] }}</dd></div>
+  {% if site.institution_name %}<div><dt>운영 기관</dt><dd>{{ site.institution_name }}{% if site.institution_kind %} <span class="sub">{{ kinds.get(site.institution_kind, '') }}</span>{% endif %}</dd></div>{% endif %}
+  <div><dt>주소</dt><dd>{% for o in site.origins %}{{ o.origin }}{% if o.path_prefix %}{{ o.path_prefix }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+</dl>
+{% if siblings %}
+<section aria-labelledby="sib-title"><h2 class="section-title" id="sib-title">같은 기관의 다른 사이트</h2>
+  <p class="small">같은 기관이어도 사이트·과제·조건이 다르면 결과를 비교하지 않습니다.</p>
+  <ul class="plain">{% for x in siblings %}<li><a href="{{ url_for('site_page', site_id=x.id) }}">{{ x.name }}</a> <span class="sub">{{ categories[x.category] }}</span></li>{% endfor %}</ul></section>
+{% endif %}
+{% endblock %}

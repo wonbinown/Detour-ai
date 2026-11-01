@@ -45,6 +45,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 
 from . import (
     access,
+    catalog,
     browser_safety,
     diagnosis,
     diagnosis_view,
@@ -121,7 +122,8 @@ def _auth_gate():
 @app.context_processor
 def _inject_auth():
     return {"auth_on": g.get("auth", False), "current_user": g.get("user"), "my_workspaces": g.get("workspaces") or [],
-            "current_workspace": g.get("workspace_id"), "can_write": access.can_write(), "is_operator": access.is_operator()}
+            "current_workspace": g.get("workspace_id"), "can_write": access.can_write(), "is_operator": access.is_operator(),
+            "is_platform_admin": catalog.is_admin(g.get("user"))}
 
 
 @app.context_processor
@@ -485,7 +487,14 @@ def task_set_compare(set_id):
 @app.route("/projects")
 def projects():
     """사이트별 프로젝트(F1). 기존 진단·실행 기록을 origin으로 묶은 색인을 보여 준다. 원본 JSON은 읽기만 한다."""
-    return render_template("projects.html", projects=platform_db.list_projects(PROJECT_ROOT, g.workspace_id))
+    items = platform_db.list_projects(PROJECT_ROOT, g.workspace_id)
+    cat = request.args.get("category") or ""
+    counts = {k: sum(1 for p in items if p["category"] == k) for k in catalog.CATEGORIES}
+    if cat in catalog.CATEGORIES:
+        items = [p for p in items if p["category"] == cat]
+    else:
+        cat = ""
+    return render_template("projects.html", projects=items, categories=catalog.CATEGORIES, category=cat, category_counts=counts)
 
 
 @app.route("/projects/<project_id>")
@@ -496,7 +505,12 @@ def project_detail(project_id):
     # 과제 기록 필터(Phase 1)의 사이트 값은 실행 주소의 netloc 그대로다 — 같은 표기로 넘긴다
     runs = project["recent_runs"]
     site = result_view.site_label(runs[0]["start_url"]) if runs else project["host"]
-    return render_template("project.html", p=project, runs_site=site, status_text=diagnosis_view.STATUS_TEXT,
+    site_ctx = {"categories": catalog.CATEGORIES, "site_link": None, "site_candidates": [], "link_history": []}
+    if access.enabled():
+        site_ctx.update(site_link=catalog.project_link(PROJECT_ROOT, project_id),
+                        site_candidates=catalog.candidates_for(PROJECT_ROOT, project["origin"]),
+                        link_history=catalog.link_history(PROJECT_ROOT, project_id))
+    return render_template("project.html", p=project, runs_site=site, status_text=diagnosis_view.STATUS_TEXT, **site_ctx,
                            kind_text=diagnosis.KIND_TEXT, task_sets=task_sets.list_sets(PROJECT_ROOT, project_id),
                            conditions_text=task_sets.conditions_text)
 
@@ -1109,7 +1123,10 @@ def auth_login():
     error, email = None, ""
     if request.method == "POST":
         email = (request.form.get("email") or "").strip()
-        uid = platform_db.authenticate(PROJECT_ROOT, email, request.form.get("password") or "")
+        try:
+            uid = platform_db.authenticate(PROJECT_ROOT, email, request.form.get("password") or "")
+        except platform_db.LoginLocked as e:
+            return render_template("auth.html", mode="login", error=str(e), email=email, next=""), 429
         if uid:
             wss = platform_db.workspaces_for(PROJECT_ROOT, uid)
             _start_session(uid, wss[0]["id"] if wss else None)
@@ -1131,8 +1148,9 @@ def auth_signup():
             error = str(e)
         else:
             _start_session(made["user_id"], made["workspace_id"])
-            return redirect(url_for("index"), code=303)
-    return render_template("auth.html", mode="signup", error=error, email=form["email"], name=form["name"], next=""), \
+            return redirect(_login_next(request.form.get("next")), code=303)
+    return render_template("auth.html", mode="signup", error=error, email=form["email"], name=form["name"],
+                           next=request.values.get("next") or ""), \
         (400 if error else 200)
 
 
@@ -1169,6 +1187,201 @@ def local_records():
         session["ws"] = platform_db.LOCAL_WORKSPACE
         return redirect(url_for("index"), code=303)
     return render_template("local_records.html", preview=platform_db.local_records_preview(PROJECT_ROOT), linked=linked)
+
+
+# ── 구성원·초대·팀 공간(PLAT-01b, D-035) ──
+def _members_ctx(new_link=None, error=None):
+    ws = g.workspace_id
+    return {"members": platform_db.members(PROJECT_ROOT, ws), "invites": platform_db.pending_invites(PROJECT_ROOT, ws),
+            "can_manage": g.role in platform_db.MANAGE_ROLES and ws != platform_db.LOCAL_WORKSPACE,
+            "role_text": platform_db.ROLE_TEXT, "new_link": new_link, "error": error, "me": g.user["id"], "my_role": g.role}
+
+
+@app.route("/settings/members")
+def members_page():
+    _auth_only()
+    return render_template("members.html", **_members_ctx())
+
+
+@app.route("/settings/members/invite", methods=["POST"])
+def members_invite():
+    _auth_only()
+    try:
+        token = platform_db.create_invite(PROJECT_ROOT, g.user["id"], g.workspace_id, request.form.get("email") or "",
+                                          request.form.get("role") or "")
+    except PermissionError:
+        abort(403)
+    except platform_db.AuthError as e:
+        return render_template("members.html", **_members_ctx(error=str(e))), 400
+    link = url_for("invite_accept", token=token, _external=True)
+    return render_template("members.html", **_members_ctx(new_link=link))
+
+
+@app.route("/settings/members/<user_id>/role", methods=["POST"])
+def members_role(user_id):
+    _auth_only()
+    try:
+        platform_db.set_role(PROJECT_ROOT, g.user["id"], g.workspace_id, user_id, request.form.get("role") or "")
+    except PermissionError:
+        abort(403)
+    except platform_db.AuthError as e:
+        return render_template("members.html", **_members_ctx(error=str(e))), 400
+    return redirect(url_for("members_page"), code=303)
+
+
+@app.route("/settings/members/<user_id>/remove", methods=["POST"])
+def members_remove(user_id):
+    _auth_only()
+    try:
+        platform_db.remove_member(PROJECT_ROOT, g.user["id"], g.workspace_id, user_id)
+    except PermissionError:
+        abort(403)
+    except platform_db.AuthError as e:
+        return render_template("members.html", **_members_ctx(error=str(e))), 400
+    if user_id == g.user["id"]:
+        session.pop("ws", None)
+        return redirect(url_for("index"), code=303)
+    return redirect(url_for("members_page"), code=303)
+
+
+@app.route("/settings/invites/<invite_id>/revoke", methods=["POST"])
+def invite_revoke(invite_id):
+    _auth_only()
+    try:
+        platform_db.revoke_invite(PROJECT_ROOT, g.user["id"], g.workspace_id, invite_id)
+    except PermissionError:
+        abort(403)
+    return redirect(url_for("members_page"), code=303)
+
+
+@app.route("/invite/<token>", methods=["GET", "POST"])
+def invite_accept(token):
+    """초대 링크: 로그인한 뒤, 초대받은 이메일 계정만 수락한다."""
+    _auth_only()
+    inv = platform_db.invite_for_token(PROJECT_ROOT, token)
+    error = None
+    if request.method == "POST":
+        try:
+            ws = platform_db.accept_invite(PROJECT_ROOT, token, g.user["id"])
+        except platform_db.AuthError as e:
+            error = str(e)
+        else:
+            session["ws"] = ws
+            return redirect(url_for("index"), code=303)
+    return render_template("invite.html", inv=inv, token=token, error=error,
+                           role_text=platform_db.ROLE_TEXT), (400 if error else (200 if inv else 404))
+
+
+@app.route("/workspaces/new", methods=["POST"])
+def workspace_new():
+    _auth_only()
+    try:
+        ws = platform_db.create_workspace(PROJECT_ROOT, g.user["id"], request.form.get("name") or "")
+    except platform_db.AuthError as e:
+        return render_template("members.html", **_members_ctx(error=str(e))), 400
+    session["ws"] = ws
+    return redirect(url_for("members_page"), code=303)
+
+
+# ── 분류·사이트 카탈로그·프로젝트↔사이트 연결(PLAT-03·04, D-036) ──
+def _project_or_404(project_id):
+    project = platform_db.get_project(PROJECT_ROOT, project_id, workspace_id=g.workspace_id)
+    if not project:
+        abort(404)
+    return project
+
+
+@app.route("/projects/<project_id>/category", methods=["POST"])
+def project_category(project_id):
+    _project_or_404(project_id)
+    try:
+        catalog.set_project_category(PROJECT_ROOT, (g.user or {}).get("id"), project_id, request.form.get("category") or "")
+    except catalog.CatalogError:
+        abort(400)
+    return redirect(url_for("project_detail", project_id=project_id), code=303)
+
+
+@app.route("/projects/<project_id>/site-link", methods=["POST"])
+def project_site_link(project_id):
+    _auth_only()
+    _project_or_404(project_id)
+    if request.form.get("action") == "unlink":
+        catalog.unlink_project(PROJECT_ROOT, g.user["id"], project_id)
+    else:
+        try:
+            catalog.link_project(PROJECT_ROOT, g.user["id"], project_id, request.form.get("site_id") or "")
+        except catalog.CatalogError:
+            abort(400)
+    return redirect(url_for("project_detail", project_id=project_id), code=303)
+
+
+@app.route("/sites")
+def sites_page():
+    _auth_only()
+    try:
+        page = int(request.args.get("page") or 1)
+    except ValueError:
+        page = 1
+    data = catalog.list_sites(PROJECT_ROOT, request.args.get("q") or "", request.args.get("category") or "", page)
+    return render_template("sites.html", s=data, categories=catalog.CATEGORIES)
+
+
+@app.route("/sites/<site_id>")
+def site_page(site_id):
+    _auth_only()
+    site = catalog.get_site(PROJECT_ROOT, site_id, g.user)
+    if not site:
+        abort(404)
+    siblings = [x for x in catalog.institution_sites(PROJECT_ROOT, site["institution_id"]) if x["id"] != site_id] \
+        if site.get("institution_id") else []
+    return render_template("site.html", site=site, siblings=siblings, categories=catalog.CATEGORIES,
+                           kinds=catalog.INSTITUTION_KINDS)
+
+
+@app.route("/sites/suggest", methods=["GET", "POST"])
+def site_suggest():
+    _auth_only()
+    form = {"name": "", "category": "", "origins": "", "institution_name": "", "institution_kind": "", "note": ""}
+    pid = request.values.get("project") or ""
+    if request.method == "GET" and pid:
+        project = platform_db.get_project(PROJECT_ROOT, pid, workspace_id=g.workspace_id)
+        if project:
+            form.update(name=project["name"], origins=project["origin"],
+                        category=project["category"] if project["category"] != "uncategorized" else "")
+    error = None
+    if request.method == "POST":
+        form = {k: (request.form.get(k) or "").strip() for k in form}
+        try:
+            site_id = catalog.suggest_site(PROJECT_ROOT, g.user["id"], form["name"], form["category"], form["origins"].split(),
+                                           form["institution_name"], form["institution_kind"], form["note"])
+        except catalog.CatalogError as e:
+            error = str(e)
+        else:
+            return redirect(url_for("site_page", site_id=site_id), code=303)
+    return render_template("site_suggest.html", form=form, error=error, categories=catalog.CATEGORIES,
+                           kinds=catalog.INSTITUTION_KINDS), (400 if error else 200)
+
+
+@app.route("/admin/sites")
+def admin_sites():
+    _auth_only()
+    if not catalog.is_admin(g.user):
+        abort(404)
+    return render_template("admin_sites.html", pending=catalog.pending_sites(PROJECT_ROOT), categories=catalog.CATEGORIES,
+                           kinds=catalog.INSTITUTION_KINDS, error=None)
+
+
+@app.route("/admin/sites/<site_id>/review", methods=["POST"])
+def admin_site_review(site_id):
+    _auth_only()
+    if not catalog.is_admin(g.user):
+        abort(404)
+    try:
+        catalog.review_site(PROJECT_ROOT, g.user, site_id, request.form.get("decision") or "", request.form.get("note") or "")
+    except catalog.CatalogError as e:
+        return render_template("admin_sites.html", pending=catalog.pending_sites(PROJECT_ROOT), categories=catalog.CATEGORIES,
+                               kinds=catalog.INSTITUTION_KINDS, error=str(e)), 400
+    return redirect(url_for("admin_sites"), code=303)
 
 
 def main():

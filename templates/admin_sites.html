@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}사이트 심사 — DETOUR AI{% endblock %}
+{% block content %}
+{# 플랫폼 관리자(DETOUR_PLATFORM_ADMINS)만. 같은 주소가 이미 승인된 사이트에 있으면 승인할 수 없다 #}
+<h1 class="page-title">사이트 심사</h1>
+<p class="lede">주소가 실제로 그 기관·사이트의 것인지 확인한 뒤 승인하세요. 도메인 이름이 비슷하다는 것만으로 같은 기관으로 보지 않습니다.</p>
+{% if error %}<p class="field-error" role="alert" data-testid="review-error">{{ error }}</p>{% endif %}
+{% if pending %}
+<ul class="run-list" data-testid="pending-sites">
+  {% for x in pending %}
+  <li class="review-item">
+    <p class="run-goal">{{ x.name }} <span class="sub">{{ categories[x.category] }}{% if x.institution_name %} · {{ x.institution_name }}{% if x.institution_kind %}({{ kinds.get(x.institution_kind, '') }}){% endif %}{% endif %}</span></p>
+    <p class="run-meta">{% for o in x.origins %}<span>{{ o.origin }}</span>{% endfor %}<span>{{ x.created_at[:10] }}</span></p>
+    {% if x.note %}<p class="small">제안 메모: {{ x.note }}</p>{% endif %}
+    <form method="post" action="{{ url_for('admin_site_review', site_id=x.id) }}" class="inline-form">
+      <label class="sr" for="n-{{ loop.index }}">심사 메모</label>
+      <input class="task-goal" id="n-{{ loop.index }}" name="note" maxlength="300" placeholder="메모(선택)">
+      <button class="btn solid sm" name="decision" value="approved" type="submit">승인</button>
+      <button class="btn line sm" name="decision" value="rejected" type="submit">거절</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state" data-testid="pending-empty">심사할 제안이 없습니다.</p>
+{% endif %}
+{% endblock %}

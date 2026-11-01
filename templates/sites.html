@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}사이트 탐색 — DETOUR AI{% endblock %}
+{% block content %}
+{# 사이트 카탈로그(PLAT-03, D-036): 관리자가 승인한 사이트만. 누가 어떤 프로젝트를 연결했는지는 보이지 않는다 #}
+<h1 class="page-title">사이트 탐색</h1>
+<p class="lede">관리자가 확인한 사이트 목록입니다. 내 프로젝트를 같은 주소의 사이트에 연결할 수 있습니다. 연결해도 내 기록은 공개되지 않습니다.</p>
+<form class="run-filters" method="get" action="{{ url_for('sites_page') }}" role="search" aria-label="사이트 검색" data-testid="site-search">
+  <div class="filter-field filter-q"><label for="s-q">검색</label><input type="search" id="s-q" name="q" value="{{ s.q }}" maxlength="100" placeholder="사이트·기관 이름 또는 주소"></div>
+  <div class="filter-field"><label for="s-cat">분류</label>
+    <select id="s-cat" name="category"><option value="">전체</option>
+      {% for k, v in categories.items() if k != 'uncategorized' %}<option value="{{ k }}"{% if k == s.category %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="filter-actions"><button class="btn solid sm" type="submit">찾기</button>{% if s.q or s.category %}<a class="text-link" href="{{ url_for('sites_page') }}">조건 지우기</a>{% endif %}</div>
+</form>
+<p class="run-count" role="status">승인된 사이트 {{ s.total }}개{% if s.pages > 1 %}. {{ s.page }}/{{ s.pages }}쪽{% endif %}</p>
+{% if s.rows %}
+<ul class="run-list" data-testid="site-list">
+  {% for x in s.rows %}
+  <li><a class="run-row" href="{{ url_for('site_page', site_id=x.id) }}">
+    <span class="run-verdict">{{ categories[x.category] }}</span>
+    <span class="run-goal">{{ x.name }}{% if x.institution_name %} <span class="sub">{{ x.institution_name }}</span>{% endif %}</span>
+    <span class="run-meta">{% for o in x.origins %}<span>{{ o }}</span>{% endfor %}</span></a></li>
+  {% endfor %}
+</ul>
+{% if s.pages > 1 %}
+<nav class="pager" aria-label="쪽 이동">
+  {% if s.page > 1 %}<a class="btn line sm" href="{{ url_for('sites_page', q=s.q or None, category=s.category or None, page=s.page - 1) }}">이전 쪽</a>{% endif %}
+  <span class="pager-pos">{{ s.page }} / {{ s.pages }}</span>
+  {% if s.page < s.pages %}<a class="btn line sm" href="{{ url_for('sites_page', q=s.q or None, category=s.category or None, page=s.page + 1) }}">다음 쪽</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="empty-state" data-testid="site-empty"><p>{% if s.q or s.category %}조건에 맞는 사이트가 없습니다.{% else %}아직 승인된 사이트가 없습니다.{% endif %}
+  찾는 사이트가 없으면 등록을 제안해 주세요.</p></div>
+{% endif %}
+{% if can_write %}<p><a class="btn line sm" href="{{ url_for('site_suggest') }}">사이트 등록 제안</a></p>{% endif %}
+{% endblock %}

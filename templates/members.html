@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}구성원 — DETOUR AI{% endblock %}
+{% block content %}
+{# 구성원·초대(PLAT-01b, D-035). 메일을 보내지 않는다: 초대 링크를 한 번만 보여 주고, 초대받은 이메일 계정만 수락한다 #}
+<h1 class="page-title">구성원</h1>
+<p class="lede">{% for w in my_workspaces if w.id == current_workspace %}‘{{ w.name }}’{% endfor %} 작업 공간에 속한 사람과 역할입니다.
+  편집자 이상은 진단을 실행하고, 보기 전용은 기록만 봅니다.</p>
+{% if error %}<p class="field-error" role="alert" data-testid="members-error">{{ error }}</p>{% endif %}
+{% if new_link %}
+<div class="notice" role="status" data-testid="invite-link">
+  <strong>초대 링크를 만들었습니다. 이 화면을 벗어나면 다시 볼 수 없습니다.</strong>
+  <p>초대받은 사람에게 직접 전해 주세요. {{ 7 }}일 동안 한 번만 쓸 수 있고, 초대한 이메일로 로그인해야 수락됩니다.</p>
+  <input class="task-goal" readonly value="{{ new_link }}" aria-label="초대 링크" onclick="this.select()">
+</div>
+{% endif %}
+
+<table class="member-table" data-testid="members">
+  <thead><tr><th scope="col">이름</th><th scope="col">이메일</th><th scope="col">역할</th><th scope="col"><span class="sr">관리</span></th></tr></thead>
+  <tbody>
+  {% for m in members %}
+  <tr>
+    <td>{{ m.display_name }}{% if m.id == me %} <span class="tag">나</span>{% endif %}</td>
+    <td>{{ m.email or '—' }}</td>
+    <td>
+      {% if can_manage and m.id != me and not (my_role == 'admin' and m.role == 'owner') %}
+      <form method="post" action="{{ url_for('members_role', user_id=m.id) }}" class="inline-form">
+        <label class="sr" for="role-{{ loop.index }}">{{ m.display_name }} 역할</label>
+        <select id="role-{{ loop.index }}" name="role">
+          {% for r in (['owner', 'admin', 'editor', 'viewer'] if my_role == 'owner' else ['admin', 'editor', 'viewer']) %}<option value="{{ r }}"{% if r == m.role %} selected{% endif %}>{{ role_text[r] }}</option>{% endfor %}
+        </select>
+        <button class="btn line sm" type="submit">바꾸기</button>
+      </form>
+      {% else %}{{ role_text[m.role] }}{% endif %}
+    </td>
+    <td>
+      {% if m.id == me %}
+      <form method="post" action="{{ url_for('members_remove', user_id=m.id) }}" class="inline-form"><button class="btn line sm" type="submit">이 공간 나가기</button></form>
+      {% elif can_manage and not (my_role == 'admin' and m.role == 'owner') %}
+      <form method="post" action="{{ url_for('members_remove', user_id=m.id) }}" class="inline-form"><button class="btn line sm" type="submit">내보내기</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="small">내보내거나 나가도 그 사람이 만든 진단과 기록은 공간에 남습니다.</p>
+
+{% if can_manage %}
+<section aria-labelledby="inv-title">
+  <h2 class="section-title" id="inv-title">초대</h2>
+  <form method="post" action="{{ url_for('members_invite') }}" class="invite-form" data-testid="invite-form">
+    <label class="field-label" for="inv-email">이메일</label>
+    <input class="task-goal" id="inv-email" name="email" type="email" required maxlength="254">
+    <label class="field-label" for="inv-role">역할</label>
+    <select id="inv-role" name="role">
+      {% if my_role == 'owner' %}<option value="admin">관리자</option>{% endif %}
+      <option value="editor" selected>편집자</option><option value="viewer">보기 전용</option>
+    </select>
+    <button class="btn solid sm" type="submit">초대 링크 만들기</button>
+  </form>
+  {% if invites %}
+  <ul class="plain" data-testid="pending-invites">
+    {% for i in invites %}
+    <li>{{ i.email }} · {{ role_text[i.role] }} · {{ i.expires_at[:10] }}까지
+      <form method="post" action="{{ url_for('invite_revoke', invite_id=i.id) }}" class="inline-form"><button class="btn line sm" type="submit">취소</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% elif current_workspace == 'ws_local' %}
+<p class="notice">‘이 컴퓨터’ 공간에는 사람을 초대하지 않습니다. 함께 쓰려면 팀 공간을 만들어 주세요.</p>
+{% endif %}
+
+<section aria-labelledby="new-ws-title">
+  <h2 class="section-title" id="new-ws-title">새 팀 공간</h2>
+  <form method="post" action="{{ url_for('workspace_new') }}" class="invite-form">
+    <label class="field-label" for="ws-name">공간 이름</label>
+    <input class="task-goal" id="ws-name" name="name" maxlength="60" required placeholder="예: UX 연구팀">
+    <button class="btn line sm" type="submit">만들기</button>
+  </form>
+</section>
+{% endblock %}

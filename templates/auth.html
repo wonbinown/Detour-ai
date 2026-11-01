@@ -20,6 +20,6 @@
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <button class="btn solid" type="submit">{{ '로그인' if mode == 'login' else '가입하고 시작하기' }}</button>
   </form>
-  <p class="small">{% if mode == 'login' %}계정이 없나요? <a href="{{ url_for('auth_signup') }}">계정 만들기</a>{% else %}이미 계정이 있나요? <a href="{{ url_for('auth_login') }}">로그인</a>{% endif %}</p>
+  <p class="small">{% if mode == 'login' %}계정이 없나요? <a href="{{ url_for('auth_signup', next=next or None) }}">계정 만들기</a>{% else %}이미 계정이 있나요? <a href="{{ url_for('auth_login', next=next or None) }}">로그인</a>{% endif %}</p>
 </section>
 {% endblock %}

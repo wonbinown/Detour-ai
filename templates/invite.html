@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}작업 공간 초대 — DETOUR AI{% endblock %}
+{% block content %}
+<section class="auth-box" data-testid="invite-page">
+  {% if inv %}
+  <h1 class="page-title">‘{{ inv.workspace_name }}’ 공간에 초대받았습니다</h1>
+  <p class="lede">역할: {{ role_text[inv.role] }}. 초대받은 이메일({{ inv.email }}) 계정으로 로그인한 상태에서 수락할 수 있습니다.</p>
+  {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('invite_accept', token=token) }}"><button class="btn solid" type="submit">초대 수락</button></form>
+  {% else %}
+  <h1 class="page-title">초대를 찾을 수 없습니다</h1>
+  <p class="lede">링크가 만료됐거나 이미 쓰였거나 취소됐습니다. 초대한 사람에게 새 링크를 받아 주세요.</p>
+  {% endif %}
+</section>
+{% endblock %}

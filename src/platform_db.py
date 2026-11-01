@@ -64,6 +64,36 @@ MIGRATIONS = [
             id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT, action TEXT NOT NULL,
             target TEXT, outcome TEXT NOT NULL);
     """),
+    (3, "PLAT-01b: invitations; login attempt index", """
+        CREATE TABLE invitations (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), email TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('admin', 'editor', 'viewer')), token_hash TEXT NOT NULL UNIQUE,
+            created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            accepted_at TEXT, accepted_by TEXT, revoked_at TEXT);
+        CREATE INDEX invitations_workspace ON invitations(workspace_id);
+        CREATE INDEX audit_events_action ON audit_events(action, target, at);
+    """),
+    (4, "PLAT-03/04: project category, institutions, site catalog, project-site links", """
+        ALTER TABLE projects ADD COLUMN category TEXT NOT NULL DEFAULT 'uncategorized';
+        CREATE TABLE institutions (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT, status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'approved', 'rejected')),
+            created_by TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE sites (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, institution_id TEXT REFERENCES institutions(id),
+            status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')), note TEXT,
+            created_by TEXT, created_at TEXT NOT NULL, reviewed_by TEXT, reviewed_at TEXT, review_note TEXT);
+        CREATE TABLE site_origins (
+            site_id TEXT NOT NULL REFERENCES sites(id), origin TEXT NOT NULL, path_prefix TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (site_id, origin, path_prefix));
+        CREATE INDEX site_origins_origin ON site_origins(origin);
+        CREATE TABLE project_site_links (
+            project_id TEXT PRIMARY KEY REFERENCES projects(id), site_id TEXT NOT NULL REFERENCES sites(id),
+            linked_by TEXT, linked_at TEXT NOT NULL);
+        CREATE TABLE project_site_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, site_id TEXT, action TEXT NOT NULL,
+            actor TEXT, at TEXT NOT NULL);
+    """),
 ]
 
 
@@ -271,7 +301,7 @@ def list_projects(project_root: Path, workspace_id: str = LOCAL_WORKSPACE) -> li
                                 (p["id"],)).fetchone()
             last_diag = diags[0] if diags else None
             out.append({
-                "id": p["id"], "name": p["name"], "origin": p["origin"],
+                "id": p["id"], "name": p["name"], "origin": p["origin"], "category": p["category"],
                 "diagnoses": len(diags), "runs": runs["n"], "mock_only": bool(runs["n"]) and runs["m"] == runs["n"],
                 "last_activity": max(filter(None, [last_diag["created_at"] if last_diag else None, runs["last"]]), default=""),
                 "last_diagnosis": ({**dict(last_diag), **_diagnosis_counts(conn, last_diag["diagnosis_id"])} if last_diag else None),
@@ -295,6 +325,7 @@ def get_project(project_root: Path, project_id: str, recent: int = 5, workspace_
                                       (project_id, recent))]
         total_runs = conn.execute("SELECT COUNT(*) FROM run_index WHERE project_id = ?", (project_id,)).fetchone()[0]
     return {"id": p["id"], "name": p["name"], "origin": p["origin"], "host": urlparse(p["origin"]).netloc,
+            "category": p["category"], "workspace_id": p["workspace_id"],
             "diagnoses": diags, "recent_runs": runs, "total_runs": total_runs,
             "rediagnose_url": diags[0]["url"] if diags and diags[0]["url"] else p["origin"] + "/"}
 
@@ -361,15 +392,32 @@ def create_account(project_root: Path, email: str, password: str, display_name: 
     return {"user_id": user_id, "workspace_id": ws_id}
 
 
+LOGIN_WINDOW_MIN, LOGIN_MAX_FAILS = 15, 5
+
+
+class LoginLocked(AuthError):
+    pass
+
+
 def authenticate(project_root: Path, email: str, password: str) -> str | None:
-    """맞으면 user_id, 아니면 None. 어느 쪽이 틀렸는지 구분하지 않는다."""
+    """맞으면 user_id, 아니면 None. 어느 쪽이 틀렸는지 구분하지 않는다.
+    같은 이메일로 15분 안에 5번 틀리면 15분 동안 잠근다(맞는 비밀번호여도). 감사 기록의 target은 이메일 해시다."""
+    from datetime import timedelta
     from werkzeug.security import check_password_hash
     email = normalize_email(email)
+    key = "email:" + hashlib.sha256(email.encode("utf-8")).hexdigest()[:16]
+    since = (datetime.now(timezone.utc) - timedelta(minutes=LOGIN_WINDOW_MIN)).isoformat(timespec="seconds")
     with contextlib.closing(connect(project_root)) as conn:
+        fails = conn.execute("SELECT COUNT(*) FROM audit_events WHERE action = 'login' AND outcome = 'failed' AND target = ? AND at >= ?",
+                             (key, since)).fetchone()[0]
+        if fails >= LOGIN_MAX_FAILS:
+            audit(conn, "login", "locked", None, key)
+            conn.commit()
+            raise LoginLocked(f"로그인을 여러 번 실패해 {LOGIN_WINDOW_MIN}분 동안 막았습니다. 잠시 뒤 다시 시도해 주세요.")
         row = conn.execute("SELECT user_id, password_hash FROM auth_identities WHERE provider = 'local' AND subject = ?",
                            (email,)).fetchone()
         ok = bool(row and row["password_hash"] and check_password_hash(row["password_hash"], password or ""))
-        audit(conn, "login", "ok" if ok else "failed", row["user_id"] if ok else None)
+        audit(conn, "login", "ok" if ok else "failed", row["user_id"] if ok else None, key)
         conn.commit()
     return row["user_id"] if ok else None
 
@@ -422,4 +470,143 @@ def link_local_records(project_root: Path, user_id: str) -> None:
         conn.execute("INSERT INTO memberships VALUES (?, ?, 'owner') ON CONFLICT(workspace_id, user_id) DO NOTHING",
                      (LOCAL_WORKSPACE, user_id))
         audit(conn, "link_local_records", "ok", user_id, LOCAL_WORKSPACE)
+        conn.commit()
+
+
+
+# ── 구성원·초대·팀 공간(PLAT-01b, D-035). 메일을 보내지 않는다: 초대 링크를 한 번만 화면에 보여 준다 ──
+INVITE_DAYS = 7
+MANAGE_ROLES = ("owner", "admin")
+ROLE_TEXT = {"owner": "소유자", "admin": "관리자", "editor": "편집자", "viewer": "보기 전용"}
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def members(project_root: Path, workspace_id: str) -> list:
+    with contextlib.closing(connect(project_root)) as conn:
+        rows = conn.execute("SELECT u.id, u.display_name, u.email, m.role FROM memberships m JOIN users u ON u.id = m.user_id "
+                            "WHERE m.workspace_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'editor' THEN 2 ELSE 3 END, "
+                            "u.display_name", (workspace_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def pending_invites(project_root: Path, workspace_id: str) -> list:
+    with contextlib.closing(connect(project_root)) as conn:
+        rows = conn.execute("SELECT id, email, role, created_at, expires_at FROM invitations WHERE workspace_id = ? "
+                            "AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC",
+                            (workspace_id, _now())).fetchall()
+    return [dict(r) for r in rows]
+
+
+def create_workspace(project_root: Path, user_id: str, name: str) -> str:
+    name = (name or "").strip()[:60]
+    if not name:
+        raise AuthError("공간 이름을 입력해 주세요.")
+    ws_id = _new_id("ws")
+    with contextlib.closing(connect(project_root)) as conn:
+        conn.execute("INSERT INTO workspaces VALUES (?, ?, ?)", (ws_id, name, _now()))
+        conn.execute("INSERT INTO memberships VALUES (?, ?, 'owner')", (ws_id, user_id))
+        audit(conn, "create_workspace", "ok", user_id, ws_id)
+        conn.commit()
+    return ws_id
+
+
+def create_invite(project_root: Path, actor_id: str, workspace_id: str, email: str, role: str) -> str:
+    """초대 링크용 토큰을 돌려준다(DB에는 해시만). owner·admin만, admin은 owner를 만들 수 없다."""
+    from datetime import timedelta
+    actor_role = role_in(project_root, actor_id, workspace_id)
+    if actor_role not in MANAGE_ROLES or workspace_id == LOCAL_WORKSPACE:
+        raise PermissionError("초대할 권한이 없습니다.")
+    email = normalize_email(email)
+    if not EMAIL_RE.match(email):
+        raise AuthError("이메일 형식을 확인해 주세요.")
+    if role not in ("admin", "editor", "viewer"):
+        raise AuthError("역할을 골라 주세요.")
+    if any(m["email"] == email for m in members(project_root, workspace_id)):
+        raise AuthError("이미 이 공간의 구성원입니다.")
+    token = secrets.token_urlsafe(24)
+    now = datetime.now(timezone.utc)
+    with contextlib.closing(connect(project_root)) as conn:
+        conn.execute("INSERT INTO invitations (id, workspace_id, email, role, token_hash, created_by, created_at, expires_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                     (_new_id("inv"), workspace_id, email, role, _token_hash(token), actor_id,
+                      now.isoformat(timespec="seconds"), (now + timedelta(days=INVITE_DAYS)).isoformat(timespec="seconds")))
+        audit(conn, "invite", "ok", actor_id, workspace_id)
+        conn.commit()
+    return token
+
+
+def invite_for_token(project_root: Path, token: str) -> dict | None:
+    """유효한(만료·취소·사용 전) 초대. 없으면 None."""
+    if not token or len(token) > 100:
+        return None
+    with contextlib.closing(connect(project_root)) as conn:
+        row = conn.execute("SELECT i.*, w.name AS workspace_name FROM invitations i JOIN workspaces w ON w.id = i.workspace_id "
+                           "WHERE token_hash = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
+                           (_token_hash(token), _now())).fetchone()
+    return dict(row) if row else None
+
+
+def accept_invite(project_root: Path, token: str, user_id: str) -> str:
+    """초대받은 이메일과 같은 계정만 수락한다. 공간 ID를 돌려준다."""
+    inv = invite_for_token(project_root, token)
+    user = get_user(project_root, user_id)
+    if not inv or not user:
+        raise AuthError("초대가 없거나 만료됐습니다. 초대한 사람에게 새 링크를 받아 주세요.")
+    if normalize_email(user["email"]) != inv["email"]:
+        raise AuthError("초대받은 이메일 계정으로 로그인해야 수락할 수 있습니다.")
+    with contextlib.closing(connect(project_root)) as conn:
+        conn.execute("INSERT INTO memberships VALUES (?, ?, ?) ON CONFLICT(workspace_id, user_id) DO NOTHING",
+                     (inv["workspace_id"], user_id, inv["role"]))
+        conn.execute("UPDATE invitations SET accepted_at = ?, accepted_by = ? WHERE id = ?", (_now(), user_id, inv["id"]))
+        audit(conn, "accept_invite", "ok", user_id, inv["workspace_id"])
+        conn.commit()
+    return inv["workspace_id"]
+
+
+def revoke_invite(project_root: Path, actor_id: str, workspace_id: str, invite_id: str) -> None:
+    if role_in(project_root, actor_id, workspace_id) not in MANAGE_ROLES:
+        raise PermissionError("초대를 취소할 권한이 없습니다.")
+    with contextlib.closing(connect(project_root)) as conn:
+        conn.execute("UPDATE invitations SET revoked_at = ? WHERE id = ? AND workspace_id = ? AND accepted_at IS NULL",
+                     (_now(), invite_id, workspace_id))
+        audit(conn, "revoke_invite", "ok", actor_id, invite_id)
+        conn.commit()
+
+
+def _owner_count(conn, workspace_id: str) -> int:
+    return conn.execute("SELECT COUNT(*) FROM memberships WHERE workspace_id = ? AND role = 'owner'", (workspace_id,)).fetchone()[0]
+
+
+def set_role(project_root: Path, actor_id: str, workspace_id: str, target_id: str, role: str) -> None:
+    """owner는 누구든, admin은 owner가 아닌 사람만 바꾼다. 마지막 owner는 낮출 수 없다."""
+    if role not in ROLES:
+        raise AuthError("역할을 골라 주세요.")
+    actor, target = role_in(project_root, actor_id, workspace_id), role_in(project_root, target_id, workspace_id)
+    if actor not in MANAGE_ROLES or not target:
+        raise PermissionError("역할을 바꿀 권한이 없습니다.")
+    if actor == "admin" and ("owner" in (target, role)):
+        raise PermissionError("관리자는 소유자를 바꾸거나 만들 수 없습니다.")
+    with contextlib.closing(connect(project_root)) as conn:
+        if target == "owner" and role != "owner" and _owner_count(conn, workspace_id) <= 1:
+            raise AuthError("마지막 소유자는 역할을 낮출 수 없습니다. 다른 사람을 먼저 소유자로 정해 주세요.")
+        conn.execute("UPDATE memberships SET role = ? WHERE workspace_id = ? AND user_id = ?", (role, workspace_id, target_id))
+        audit(conn, "set_role", "ok", actor_id, f"{workspace_id}:{target_id}:{role}")
+        conn.commit()
+
+
+def remove_member(project_root: Path, actor_id: str, workspace_id: str, target_id: str) -> None:
+    """내보내기(본인이면 나가기). 마지막 owner는 나갈 수 없다. 이 사람이 만든 기록은 공간에 남는다."""
+    actor, target = role_in(project_root, actor_id, workspace_id), role_in(project_root, target_id, workspace_id)
+    if not target:
+        raise PermissionError("구성원이 아닙니다.")
+    if actor_id != target_id and (actor not in MANAGE_ROLES or (actor == "admin" and target == "owner")):
+        raise PermissionError("내보낼 권한이 없습니다.")
+    with contextlib.closing(connect(project_root)) as conn:
+        if target == "owner" and _owner_count(conn, workspace_id) <= 1:
+            raise AuthError("마지막 소유자는 공간을 떠날 수 없습니다.")
+        conn.execute("DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?", (workspace_id, target_id))
+        audit(conn, "leave" if actor_id == target_id else "remove_member", "ok", actor_id, f"{workspace_id}:{target_id}")
         conn.commit()

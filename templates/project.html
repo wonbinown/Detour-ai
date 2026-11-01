@@ -18,6 +18,37 @@
 </header>
 <p class="small">다시 진단하면 과제 후보부터 새로 찾습니다. 같은 과제로 다시 재려면 아래 과제 세트에서 시작하세요.</p>
 
+{# 분류·사이트 연결(PLAT-03·04, D-036). 연결은 메타데이터일 뿐 기록 공개가 아니다 #}
+<section class="project-meta" aria-labelledby="meta-title" data-testid="project-meta">
+  <h2 class="section-title" id="meta-title">분류{% if auth_on %}와 사이트 연결{% endif %}</h2>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('project_category', project_id=p.id) }}" class="inline-form">
+    <label class="sr" for="p-cat">사이트 분류</label>
+    <select id="p-cat" name="category">{% for k, v in categories.items() %}<option value="{{ k }}"{% if k == p.category %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    <button class="btn line sm" type="submit">분류 저장</button>
+  </form>
+  {% else %}<p>분류: {{ categories[p.category] }}</p>{% endif %}
+  {% if auth_on %}
+  {% if site_link %}
+  <p data-testid="site-linked">연결된 사이트: <a href="{{ url_for('site_page', site_id=site_link.id) }}">{% if site_link.institution_name %}{{ site_link.institution_name }} · {% endif %}{{ site_link.name }}</a>
+    <span class="sub">{{ site_link.linked_at[:10] }} 연결</span></p>
+  {% if can_write %}<form method="post" action="{{ url_for('project_site_link', project_id=p.id) }}" class="inline-form"><input type="hidden" name="action" value="unlink"><button class="btn line sm" type="submit">연결 해제</button></form>{% endif %}
+  {% elif site_candidates %}
+  <p class="small">이 프로젝트 주소({{ p.origin }})와 같은 주소의 승인된 사이트입니다. 연결해도 기록은 공개되지 않습니다.</p>
+  <ul class="plain" data-testid="site-candidates">
+    {% for c in site_candidates %}
+    <li>{% if c.institution_name %}{{ c.institution_name }} · {% endif %}{{ c.name }}
+      {% if can_write %}<form method="post" action="{{ url_for('project_site_link', project_id=p.id) }}" class="inline-form"><input type="hidden" name="site_id" value="{{ c.id }}"><button class="btn solid sm" type="submit">이 사이트와 연결</button></form>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="small" data-testid="site-none">연결할 사이트를 확인하지 못했습니다. 연결 없이 계속 써도 됩니다.
+    {% if can_write %}<a href="{{ url_for('site_suggest', project=p.id) }}">이 사이트 등록 제안</a>{% endif %}</p>
+  {% endif %}
+  {% if link_history %}<details class="reason"><summary>연결 이력</summary><ul class="plain">{% for h in link_history %}<li>{{ h.at[:16].replace('T', ' ') }} · {{ '연결' if h.action == 'link' else '해제' }} · {{ h.site_name or '' }}</li>{% endfor %}</ul></details>{% endif %}
+  {% endif %}
+</section>
+
 <section aria-labelledby="diag-history-title">
   <h2 class="section-title" id="diag-history-title">진단 이력</h2>
   {% if p.diagnoses %}

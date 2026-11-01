@@ -193,3 +193,21 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 .auth-form .btn { margin-top: 10px; }
 .top-ws { font-size: 13px; color: var(--ink-2); padding: 0 4px; white-space: nowrap; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
 .topnav form { margin: 0; }
+.member-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }
+.member-table th { text-align: left; font-size: 13px; color: var(--ink-2); font-weight: 600; padding: 8px 6px; border-bottom: 1px solid var(--ink); }
+.member-table td { padding: 10px 6px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+.inline-form { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.inline-form select, .invite-form select { min-height: 36px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; }
+.invite-form { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; max-width: 560px; }
+.invite-form .btn { grid-column: 2; justify-self: start; }
+@media (max-width: 560px) { .member-table thead { display: none; } .member-table td { display: block; border: 0; padding: 4px 0; } .member-table tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--rule); } .invite-form { grid-template-columns: minmax(0, 1fr); } .invite-form .btn { grid-column: 1; } }
+
+/* ═══════ 분류·사이트(PLAT-03·04, D-036) ═══════ */
+.cat-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 18px; }
+.cat-filter a { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #CFD2CE; font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.cat-filter a[aria-current="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.project-meta { margin-top: 28px; display: grid; gap: 10px; }
+.project-meta .section-title { margin: 0; }
+.suggest-form select, .project-meta select { min-height: 40px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 0 8px; font: inherit; }
+.review-item { padding: 16px 6px; border-bottom: 1px solid var(--rule); display: grid; gap: 6px; }
+.review-item .inline-form { flex-wrap: wrap; }
