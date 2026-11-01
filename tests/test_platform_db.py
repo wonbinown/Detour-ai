@@ -44,7 +44,7 @@ class PlatformDbTest(unittest.TestCase):
     def test_migrations_apply_once_and_seed_local_owner(self):  # F1-1, F1-2
         conn = platform_db.connect(self.root)
         self.addCleanup(conn.close)
-        self.assertEqual(platform_db.schema_version(conn), 1)
+        self.assertEqual(platform_db.schema_version(conn), len(platform_db.MIGRATIONS))  # D-034: 2번(계정) 추가
         self.assertEqual(platform_db.migrate(conn), [])  # 다시 실행해도 아무것도 적용하지 않는다
         role = conn.execute("SELECT role FROM memberships WHERE workspace_id='ws_local' AND user_id='user_local'").fetchone()[0]
         self.assertEqual(role, "owner")

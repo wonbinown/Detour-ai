@@ -11,6 +11,7 @@
   <p class="answer" data-enter><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
     고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
 
+  {% if can_write %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" id="new" class="analyze ac-ask" data-testid="new-diagnosis" data-enter>
     <label class="field-label" for="url">진단할 사이트 주소</label>
     <div class="field">
@@ -33,6 +34,9 @@
         분석을 위해 페이지 글자와 화면이 LLM 제공자로 전송됩니다. <a href="{{ url_for('about') }}">방법과 한계</a></p>
     </details>
   </form>
+  {% else %}
+  <p class="notice" role="status" data-testid="viewer-note">이 작업 공간에서는 보기 전용입니다. 새 진단은 편집 권한이 있는 사람이 시작할 수 있습니다.</p>
+  {% endif %}
 </section>
 
 {# 실제 기록 창: DETOUR 도구 화면(어두운 창) 안에 진단 대상 사이트의 길을 그린다.

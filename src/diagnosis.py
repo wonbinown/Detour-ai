@@ -84,7 +84,7 @@ class DiagnosisStore:
     def _path(self, diagnosis_id: str) -> Path:
         return self.dir(diagnosis_id) / "diagnosis.json"
 
-    def create(self, url: str) -> dict:
+    def create(self, url: str, workspace_id: str | None = None) -> dict:
         diag = {
             "diagnosis_id": new_id(),
             "url": url,
@@ -100,6 +100,8 @@ class DiagnosisStore:
             "llm_calls": 0,
             "max_calls": max_calls(),
         }
+        if workspace_id:  # 로그인 모드(PLAT-01, D-034)에서만. 없으면 ‘이 컴퓨터’ 공간
+            diag["workspace_id"] = workspace_id
         self.save(diag)
         return diag
 
@@ -292,7 +294,7 @@ def _task_from_spec(spec: dict) -> dict:
     }
 
 
-def create_for_task_set(store: "DiagnosisStore", ts: dict, version_no: int, change_note: str = "") -> dict:
+def create_for_task_set(store: "DiagnosisStore", ts: dict, version_no: int, change_note: str = "", workspace_id: str | None = None) -> dict:
     """과제 세트 버전으로 새 진단을 만든다(F3). 과제·성공 기준·조건을 세트에서 그대로 가져온다.
     change_note: 지난 측정 뒤 사이트에서 무엇을 바꿨는지(개선 전후 비교에 표시)."""
     from . import task_sets
@@ -301,7 +303,7 @@ def create_for_task_set(store: "DiagnosisStore", ts: dict, version_no: int, chan
     if not v:
         raise ValueError("과제 세트 버전을 찾을 수 없습니다.")
     tasks, specs = task_sets.tasks_for_run(ts, v)
-    diag = store.create(ts["start_url"])
+    diag = store.create(ts["start_url"], workspace_id)
 
     def fill(d):
         d["task_set"] = {"set_id": ts["set_id"], "version": v["version"], "name": ts["name"]}

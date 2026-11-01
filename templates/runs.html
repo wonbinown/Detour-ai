@@ -2,7 +2,7 @@
 {% block title %}과제 기록 — DETOUR AI{% endblock %}
 {% block content %}
 <h1 class="page-title">과제 기록</h1>
-<p class="lede">이 컴퓨터에서 수행한 과제를 진단과 상관없이 모두 보여 줍니다. 조건은 주소에 저장되어 새로 고치거나 뒤로 가도 그대로입니다.</p>
+<p class="lede">{{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 수행한 과제를 진단과 상관없이 모두 보여 줍니다. 조건은 주소에 저장되어 새로 고치거나 뒤로 가도 그대로입니다.</p>
 
 {% if v.total %}
 {% if attention %}
@@ -97,7 +97,7 @@
 {% else %}
 <div class="empty-state" data-testid="run-empty">
   <p>아직 기록이 없습니다. 진단을 하면 과제마다 실행 기록이 여기에 쌓입니다.</p>
-  <p><a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a></p>
+  {% if can_write %}<p><a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a></p>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

@@ -9,10 +9,12 @@
       <span>진단 {{ p.diagnoses|length }}번</span><span>과제 실행 {{ p.total_runs }}건</span></p>
   </div>
   {# 실제 진단 생성 경로(POST /diagnoses)로 이어진다. 마지막으로 진단한 주소를 그대로 쓴다 #}
+  {% if can_write %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" data-testid="rediagnose">
     <input type="hidden" name="url" value="{{ p.rediagnose_url }}">
     <button class="btn solid" type="submit">이 사이트 다시 진단</button>
   </form>
+  {% endif %}
 </header>
 <p class="small">다시 진단하면 과제 후보부터 새로 찾습니다. 같은 과제로 다시 재려면 아래 과제 세트에서 시작하세요.</p>
 

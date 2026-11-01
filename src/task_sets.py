@@ -125,7 +125,7 @@ def create_from_diagnosis(project_root: Path, diag: dict, specs: list, name: str
                            f"diagnosis {diag['diagnosis_id']} {t['task_id']}"))
     origin = platform_db.origin_of(diag["url"])
     ts = {"set_id": _new_id(), "name": (name or "").strip()[:60] or f"{diag.get('site') or ''} 과제 세트",
-          "start_url": diag.get("start_url") or diag["url"], "project_id": platform_db.project_id_for(origin) if origin else None,
+          "start_url": diag.get("start_url") or diag["url"], "project_id": platform_db.project_id_for(origin, diag.get("workspace_id")) if origin else None,
           "created_at": _now(), "copied_from": None,
           "versions": [{"version": 1, "created_at": _now(), "note": "진단에서 만듦",
                         "source": {"type": "diagnosis", "diagnosis_id": diag["diagnosis_id"]},

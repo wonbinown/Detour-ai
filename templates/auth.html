@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set public_page = True %}
+{% block title %}{{ '로그인' if mode == 'login' else '가입' }} — DETOUR AI{% endblock %}
+{% block content %}
+{# 계정(PLAT-01, D-034). 로그인 모드(DETOUR_AUTH=on)에서만 열린다. 비밀번호는 서버에 해시로만 저장한다 #}
+<section class="auth-box" aria-labelledby="auth-title" data-testid="auth-{{ mode }}">
+  <h1 class="page-title" id="auth-title">{{ '로그인' if mode == 'login' else '계정 만들기' }}</h1>
+  <p class="lede">{% if mode == 'login' %}작업 공간의 진단과 기록을 보려면 로그인하세요.{% else %}가입하면 개인 작업 공간이 만들어집니다. 다른 사람의 기록은 보이지 않습니다.{% endif %}</p>
+  {% if error %}<p class="field-error" role="alert" data-testid="auth-error">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('auth_login' if mode == 'login' else 'auth_signup') }}" class="auth-form">
+    {% if mode == 'signup' %}
+    <label class="field-label" for="a-name">이름</label>
+    <input class="task-goal" id="a-name" name="name" maxlength="40" required autocomplete="name" value="{{ name or '' }}">
+    {% endif %}
+    <label class="field-label" for="a-email">이메일</label>
+    <input class="task-goal" id="a-email" name="email" type="email" maxlength="254" required autocomplete="email" value="{{ email or '' }}">
+    <label class="field-label" for="a-pw">비밀번호{% if mode == 'signup' %} <span class="sub">10자 이상</span>{% endif %}</label>
+    <input class="task-goal" id="a-pw" name="password" type="password" required minlength="{{ 10 if mode == 'signup' else 1 }}"
+      autocomplete="{{ 'current-password' if mode == 'login' else 'new-password' }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button class="btn solid" type="submit">{{ '로그인' if mode == 'login' else '가입하고 시작하기' }}</button>
+  </form>
+  <p class="small">{% if mode == 'login' %}계정이 없나요? <a href="{{ url_for('auth_signup') }}">계정 만들기</a>{% else %}이미 계정이 있나요? <a href="{{ url_for('auth_login') }}">로그인</a>{% endif %}</p>
+</section>
+{% endblock %}

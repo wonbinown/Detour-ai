@@ -184,3 +184,12 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 .attn-card:hover { transform: translateY(-2px); box-shadow: 0 20px 40px -24px rgba(0,0,0,.35); }
 .attn-card .run-verdict { font-size: 13px; }
 .run-row { border-radius: 12px; }
+
+/* ═══════ 계정·작업 공간(PLAT-01, D-034) ═══════ */
+.ws-switch select { width: 100%; min-height: 34px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); font: 650 14px/1 var(--body); padding: 0 8px; }
+.side-logout { width: 100%; margin-top: 6px; }
+.auth-box { max-width: 440px; margin: 24px auto 0; display: grid; gap: 10px; }
+.auth-form { display: grid; gap: 8px; margin-top: 8px; }
+.auth-form .btn { margin-top: 10px; }
+.top-ws { font-size: 13px; color: var(--ink-2); padding: 0 4px; white-space: nowrap; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
+.topnav form { margin: 0; }

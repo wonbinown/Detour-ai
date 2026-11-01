@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}이 컴퓨터의 기록 — DETOUR AI{% endblock %}
+{% block content %}
+{# 로컬 기록 연결(PLAT-01 AC-5·AC-6, D-034): 운영자만, 수만 미리 보고 연결한다. 원본 파일·ID는 바뀌지 않는다 #}
+<h1 class="page-title">이 컴퓨터의 기록</h1>
+<p class="lede">로그인 기능을 켜기 전에 이 컴퓨터에서 만든 진단과 실행 기록입니다. 첫 가입자에게 자동으로 넘어가지 않습니다.</p>
+<dl class="kv" data-testid="local-preview">
+  <div><dt>프로젝트</dt><dd>{{ preview.projects }}개</dd></div>
+  <div><dt>진단</dt><dd>{{ preview.diagnoses }}개</dd></div>
+  <div><dt>실행 기록</dt><dd>{{ preview.runs }}개</dd></div>
+</dl>
+{% if linked %}
+<p class="notice" role="status">이미 연결했습니다. 왼쪽 위 작업 공간에서 ‘이 컴퓨터’를 고르면 기록이 보입니다.</p>
+{% else %}
+<p class="small">연결하면 ‘이 컴퓨터’ 작업 공간에 owner로 참여합니다. 기록 파일과 주소(ID)는 그대로이고, 개인 작업 공간으로 옮겨지지 않습니다.
+  기록 화면에 개인정보가 담겼을 수 있으니 다른 사람을 이 공간에 들이기 전에 확인하세요.</p>
+<form method="post" action="{{ url_for('local_records') }}" class="inline-actions">
+  <button class="btn solid" type="submit">이 컴퓨터의 기록 연결</button>
+</form>
+{% endif %}
+{% endblock %}

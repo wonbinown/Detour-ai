@@ -17,7 +17,7 @@
   {% set here = request.endpoint %}
   {# 앱 메뉴(PLAT-02 1단계, D-032): 구현된 화면만 보인다. 개요·개선 작업·설정·공동 연구는 기능이 생길 때 추가한다 #}
   {% macro app_menu(here) %}
-    <a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a>
+    {% if can_write %}<a class="btn solid sm" href="{{ url_for('index') }}#new">새 진단</a>{% endif %}
     <nav class="side-group appnav" aria-label="내 작업">
       <h2>내 작업</h2>
       <a href="{{ url_for('index') }}"{% if here in ('index', 'diagnosis_page', 'diagnosis_task') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg>진단</a>
@@ -25,30 +25,60 @@
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>과제 기록</a>
     </nav>
     <nav class="side-group appnav side-foot" aria-label="도움말">
+      {% if auth_on and is_operator %}<a href="{{ url_for('local_records') }}"{% if here == 'local_records' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6"/></svg>이 컴퓨터의 기록</a>{% endif %}
       <a href="{{ url_for('about') }}"{% if here == 'about' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>방법과 한계</a>
+      {% if auth_on and current_user %}<form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm side-logout" type="submit">로그아웃</button></form>{% endif %}
     </nav>
+  {% endmacro %}
+  {# 작업 공간(PLAT-01, D-034): 로그인 모드면 현재 공간·전환·로그아웃, 아니면 ‘이 컴퓨터’ #}
+  {% macro ws_block(main) %}
+    {% if auth_on and current_user %}
+    <div class="ws"{% if main %} data-testid="workspace"{% endif %}>
+      {% if my_workspaces|length > 1 %}
+      <form method="post" action="{{ url_for('workspace_switch') }}" class="ws-switch">
+        <label class="sr" for="ws-{{ 'a' if main else 'b' }}">작업 공간</label>
+        <select id="ws-{{ 'a' if main else 'b' }}" name="workspace_id" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+          {% for w in my_workspaces %}<option value="{{ w.id }}"{% if w.id == current_workspace %} selected{% endif %}>{{ w.name }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn line sm" type="submit">바꾸기</button></noscript>
+      </form>
+      {% else %}<b>{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}</b>{% endif %}
+      <span>{{ current_user.display_name }}{% for w in my_workspaces if w.id == current_workspace %} · {{ {'owner': '소유자', 'admin': '관리자', 'editor': '편집자', 'viewer': '보기 전용'}[w.role] }}{% endfor %}</span>
+    </div>
+    {% else %}
+    <p class="ws"{% if main %} data-testid="workspace"{% endif %}><b>이 컴퓨터</b><span>로컬 작업 공간 · 로그인 없음</span></p>
+    {% endif %}
   {% endmacro %}
   {% if public_page %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
+      {% if auth_on and not current_user %}
+      <a href="{{ url_for('about') }}"{% if here == 'about' %} aria-current="page"{% endif %}>방법과 한계</a>
+      <a class="btn line sm" href="{{ url_for('auth_login') }}">로그인</a>
+      {% else %}
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>프로젝트</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
       <a href="{{ url_for('about') }}"{% if here == 'about' %} aria-current="page"{% endif %}>방법과 한계</a>
-      <a class="btn line sm" href="{{ url_for('index') }}#new">새 진단</a>
+      {% if can_write %}<a class="btn line sm" href="{{ url_for('index') }}#new">새 진단</a>{% endif %}
+      {% if auth_on and current_user %}
+      <span class="top-ws" data-testid="top-workspace">{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}</span>
+      <form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm" type="submit">로그아웃</button></form>
+      {% endif %}
+      {% endif %}
     </nav>
   </header>
   {% else %}
   <div class="app">
   <aside class="sidebar" aria-label="앱 메뉴">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
-    <p class="ws" data-testid="workspace"><b>이 컴퓨터</b><span>로컬 작업 공간 · 로그인 없음</span></p>
+    {{ ws_block(true) }}
     {{ app_menu(here) }}
   </aside>
   <div class="app-main">
   <div class="mobile-bar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
-    <details><summary>메뉴</summary><div class="drawer"><p class="ws"><b>이 컴퓨터</b><span>로컬 작업 공간 · 로그인 없음</span></p>{{ app_menu(here) }}</div></details>
+    <details><summary>메뉴</summary><div class="drawer">{{ ws_block(false) }}{{ app_menu(here) }}</div></details>
   </div>
   {% endif %}
   {% if llm_provider == 'fake' %}

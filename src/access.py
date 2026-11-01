@@ -1,0 +1,125 @@
+"""로그인 모드의 접근 판단(PLAT-01, docs/product/specs/PLAT-01-auth-workspaces.md, D-034).
+
+- `DETOUR_AUTH=on`일 때만 켜진다. 꺼져 있으면(기본) 모든 판단이 ‘이 컴퓨터’ 공간 기준으로 통과한다(로컬 도구 그대로).
+- 기록의 공간: 진단은 `diagnosis.json`의 `workspace_id`(없으면 ‘이 컴퓨터’). 실행 기록·관찰 화면은 그것을 만든 진단을,
+  과제 세트는 프로젝트를 따라간다. 연결된 진단이 없는 실행(예전 단일 과제 흐름)은 ‘이 컴퓨터’ 소속이다.
+- 남의 공간 자원은 404로 숨긴다(존재 누출 금지). 쓰기 권한이 없으면 403.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from urllib.parse import urlparse
+
+from flask import g, request, session
+
+from . import diagnosis, platform_db
+
+LOCAL = platform_db.LOCAL_WORKSPACE
+PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "about"}
+# 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
+LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}
+# 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)
+WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "review_diagnosis_task", "create_task_set",
+                   "task_set_new_version", "task_set_duplicate", "task_set_run", "add_run_review", "add_run_final"}
+
+
+def enabled() -> bool:
+    return os.environ.get("DETOUR_AUTH", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+def ensure_secret(app) -> None:
+    """로그인 모드는 서명 키 없이 시작하지 않는다(AC-10). 쿠키: HttpOnly, SameSite=Lax."""
+    if not enabled():
+        return
+    key = os.environ.get("DETOUR_SECRET_KEY", "")
+    if len(key) < 16:
+        raise RuntimeError("DETOUR_AUTH=on에는 16자 이상의 DETOUR_SECRET_KEY가 필요합니다.")
+    if app.secret_key != key:
+        app.secret_key = key
+        app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+
+def operators() -> set:
+    return {platform_db.normalize_email(e) for e in os.environ.get("DETOUR_LOCAL_OPERATORS", "").split(",") if e.strip()}
+
+
+def load_context(project_root: Path) -> None:
+    """요청마다 현재 사용자·공간·역할을 g에 둔다. 세션의 공간 ID는 membership으로 다시 확인한다."""
+    g.auth = enabled()
+    g.user, g.workspaces, g.workspace_id, g.role, g._owners = None, [], LOCAL, "owner", None
+    if not g.auth:
+        return
+    g.role = None
+    user = platform_db.get_user(project_root, session.get("uid"))
+    if not user:
+        if session.get("uid"):
+            session.clear()
+        return
+    wss = platform_db.workspaces_for(project_root, user["id"])
+    current = next((w for w in wss if w["id"] == session.get("ws")), wss[0] if wss else None)
+    g.user, g.workspaces = user, wss
+    g.workspace_id = current["id"] if current else None
+    g.role = current["role"] if current else None
+
+
+def same_origin() -> bool:
+    """쓰기 요청의 출처 검사(CSRF, AC-8). Origin이 없으면 Referer를 본다. 둘 다 없으면 거절."""
+    src = request.headers.get("Origin") or ""
+    if not src or src == "null":
+        ref = request.headers.get("Referer") or ""
+        p = urlparse(ref)
+        src = f"{p.scheme}://{p.netloc}" if p.scheme and p.netloc else ""
+    return bool(src) and src.rstrip("/") == request.host_url.rstrip("/")
+
+
+def can_write() -> bool:
+    return not g.get("auth") or g.get("role") in platform_db.WRITE_ROLES
+
+
+def workspace_for_new() -> str | None:
+    """새 진단에 적을 공간. 로그인 모드가 아니면 기록하지 않는다(기존 파일 형식 그대로)."""
+    return g.workspace_id if g.get("auth") else None
+
+
+def is_operator() -> bool:
+    return bool(g.get("user")) and platform_db.normalize_email(g.user.get("email")) in operators()
+
+
+# ── 기록의 공간 ──
+def diag_workspace(diag: dict | None) -> str:
+    return (diag or {}).get("workspace_id") or LOCAL
+
+
+def _owners(project_root: Path) -> dict:
+    """요청 안에서 한 번만: 실행 기록·관찰 기록 ID → 공간(그것을 만든 진단에서)."""
+    if g.get("_owners") is None:
+        runs, obs = {}, {}
+        for d in diagnosis.DiagnosisStore(project_root).list(limit=100000):
+            ws = diag_workspace(d)
+            if d.get("observation_run_id"):
+                obs[d["observation_run_id"]] = ws
+            for t in d.get("tasks") or []:
+                if isinstance(t, dict) and t.get("path_run_id"):
+                    runs[t["path_run_id"]] = ws
+        g._owners = {"runs": runs, "obs": obs}
+    return g._owners
+
+
+def owns_diag(diag: dict | None) -> bool:
+    return not g.get("auth") or (diag is not None and diag_workspace(diag) == g.get("workspace_id"))
+
+
+def owns_run(project_root: Path, path_run_id: str) -> bool:
+    return not g.get("auth") or _owners(project_root)["runs"].get(path_run_id, LOCAL) == g.get("workspace_id")
+
+
+def owns_observation(project_root: Path, run_id: str) -> bool:
+    return not g.get("auth") or _owners(project_root)["obs"].get(run_id, LOCAL) == g.get("workspace_id")
+
+
+def owns_task_set(project_root: Path, ts: dict | None) -> bool:
+    if not g.get("auth"):
+        return True
+    return ts is not None and platform_db.project_workspace(project_root, ts.get("project_id")) == g.get("workspace_id")

@@ -41,9 +41,10 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
 from . import (
+    access,
     browser_safety,
     diagnosis,
     diagnosis_view,
@@ -86,11 +87,41 @@ app = Flask(
     static_folder=str(PROJECT_ROOT / "static"),
 )
 app.logger.setLevel(logging.INFO)
+# 로그인 모드(PLAT-01, D-034)는 시작할 때 서명 키를 정한다. 세션은 요청 처리보다 먼저 열리므로 여기서 해야 한다.
+if access.enabled():
+    access.ensure_secret(app)
 # 값 자체는 절대 로그에 남기지 않는다 — .llm_client가 .env를 이미 읽은
 # 뒤이므로(위 import 시점에 처리됨), 여기서는 그 결과만 확인한다. 매번
 # 새 PowerShell 세션에서 $env:OPENAI_API_KEY를 다시 설정했는지 헷갈릴 때
 # 이 한 줄로 바로 확인할 수 있다.
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
+
+
+@app.before_request
+def _auth_gate():
+    """로그인 모드(PLAT-01, D-034): 사용자·공간 확인 → 예전 경로 차단 → 쓰기 출처 검사 → 로그인 요구 → 쓰기 권한."""
+    access.ensure_secret(app)
+    access.load_context(PROJECT_ROOT)
+    if not access.enabled():
+        return None
+    endpoint = request.endpoint or ""
+    if endpoint in access.LEGACY_ENDPOINTS:
+        abort(404)
+    if request.method == "POST" and not access.same_origin():
+        abort(403)
+    if endpoint in access.PUBLIC_ENDPOINTS:
+        return None
+    if not g.user:
+        return redirect(url_for("auth_login", next=request.full_path.rstrip("?") if request.method == "GET" else None))
+    if request.method == "POST" and endpoint in access.WRITE_ENDPOINTS and not access.can_write():
+        abort(403)
+    return None
+
+
+@app.context_processor
+def _inject_auth():
+    return {"auth_on": g.get("auth", False), "current_user": g.get("user"), "my_workspaces": g.get("workspaces") or [],
+            "current_workspace": g.get("workspace_id"), "can_write": access.can_write(), "is_operator": access.is_operator()}
 
 
 @app.context_processor
@@ -303,6 +334,12 @@ def not_found(_e):
                            message="주소에 해당하는 진단이나 기록이 없습니다. 진단 목록에서 다시 찾아 주세요."), 404
 
 
+@app.errorhandler(403)
+def forbidden(_e):
+    return render_template("error.html", stage="권한 없음",
+                           message="이 작업 공간에서 이 일을 할 권한이 없거나, 다른 사이트에서 보낸 요청입니다."), 403
+
+
 @app.errorhandler(400)
 def bad_request(_e):
     return render_template("error.html", stage="잘못된 요청",
@@ -316,9 +353,10 @@ def validation_text(code):
 
 def _home(form_error=None, prefill_url=None, status=200):
     store, _ = _diag_runtime()
-    diags = store.list(limit=30)
+    diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
     cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
-    quality = diagnosis.review_agreement(PROJECT_ROOT)
+    # 판정 검수 집계는 공간 구분 없이 세므로 로그인 모드에서는 보이지 않는다(다른 공간 수치 누출 금지)
+    quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.enabled() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
     hero = diagnosis_view.hero_replay(PROJECT_ROOT, diags, DIAG_URLS)
     return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
                            prefill_url=prefill_url, hero=hero), status
@@ -332,7 +370,7 @@ def index():
 # ── 과제 세트(F3)와 개선 전후 비교(D-031) ──
 def _task_set_or_404(set_id):
     ts = task_sets.load(PROJECT_ROOT, set_id)
-    if not ts:
+    if not ts or not access.owns_task_set(PROJECT_ROOT, ts):
         abort(404)
     return ts
 
@@ -421,7 +459,7 @@ def task_set_run(set_id):
     if _unsafe_url_reason(url):
         abort(400)
     store, worker = _diag_runtime()
-    diag = diagnosis.create_for_task_set(store, ts, number, request.form.get("change_note") or "")
+    diag = diagnosis.create_for_task_set(store, ts, number, request.form.get("change_note") or "", access.workspace_for_new())
     worker.submit("prepare", diag["diagnosis_id"])
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
 
@@ -431,7 +469,7 @@ def task_set_compare(set_id):
     ts = _task_set_or_404(set_id)
     store, _ = _diag_runtime()
     a, b = store.load(request.args.get("a") or ""), store.load(request.args.get("b") or "")
-    if not a or not b:
+    if not a or not b or not access.owns_diag(a) or not access.owns_diag(b):
         abort(404)
     a, b = sorted((a, b), key=lambda d: d["created_at"])  # 이전 → 이후
     try:
@@ -447,12 +485,12 @@ def task_set_compare(set_id):
 @app.route("/projects")
 def projects():
     """사이트별 프로젝트(F1). 기존 진단·실행 기록을 origin으로 묶은 색인을 보여 준다. 원본 JSON은 읽기만 한다."""
-    return render_template("projects.html", projects=platform_db.list_projects(PROJECT_ROOT))
+    return render_template("projects.html", projects=platform_db.list_projects(PROJECT_ROOT, g.workspace_id))
 
 
 @app.route("/projects/<project_id>")
 def project_detail(project_id):
-    project = platform_db.get_project(PROJECT_ROOT, project_id)
+    project = platform_db.get_project(PROJECT_ROOT, project_id, workspace_id=g.workspace_id)
     if not project:
         abort(404)
     # 과제 기록 필터(Phase 1)의 사이트 값은 실행 주소의 netloc 그대로다 — 같은 표기로 넘긴다
@@ -479,7 +517,7 @@ def create_diagnosis():
     if _unsafe_url_reason(url):
         return _home(UNSAFE_URL_MESSAGE, url, 400)
     store, worker = _diag_runtime()
-    diag = store.create(url)
+    diag = store.create(url, access.workspace_for_new())
     worker.submit("prepare", diag["diagnosis_id"])
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
 
@@ -487,7 +525,7 @@ def create_diagnosis():
 def _load_diag_or_404(diagnosis_id):
     store, worker = _diag_runtime()
     diag = store.load(diagnosis_id)
-    if diag is None:
+    if diag is None or not access.owns_diag(diag):  # 다른 공간의 진단은 없는 것처럼(AC-4)
         abort(404)
     return store, worker, diag
 
@@ -501,7 +539,8 @@ def diagnosis_page(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id)
     v = _diagnosis_view(diag, worker)
     origin = platform_db.origin_of(diag.get("url"))
-    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT, "project_id": platform_db.project_id_for(origin) if origin else None,
+    ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT,
+           "project_id": platform_db.project_id_for(origin, diag.get("workspace_id")) if origin else None,
            "prev_same": None}
     ts_info = diag.get("task_set")
     if ts_info and diag["status"] == "completed":  # 같은 세트·같은 버전의 바로 이전 진단(비교 바로가기)
@@ -593,7 +632,7 @@ def review_diagnosis_task(diagnosis_id, task_id):
 
 @app.route("/observations/<run_id>/screenshot.png")
 def observation_screenshot(run_id):
-    if not _SAFE_ID_RE.fullmatch(run_id):
+    if not _SAFE_ID_RE.fullmatch(run_id) or not access.owns_observation(PROJECT_ROOT, run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "runs" / run_id
     if not (directory / "screenshot.png").exists():
@@ -783,7 +822,7 @@ def _safe_next(value: str | None, fallback: str) -> str:
 
 @app.route("/runs/<path_run_id>/reviews", methods=["POST"])
 def add_run_review(path_run_id):
-    run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    run = result_view.load_run(PROJECT_ROOT, path_run_id) if access.owns_run(PROJECT_ROOT, path_run_id) else None
     if run is None:
         abort(404)
     j = run.get("judgement") or {}
@@ -799,7 +838,7 @@ def add_run_review(path_run_id):
 
 @app.route("/runs/<path_run_id>/final", methods=["POST"])
 def add_run_final(path_run_id):
-    run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    run = result_view.load_run(PROJECT_ROOT, path_run_id) if access.owns_run(PROJECT_ROOT, path_run_id) else None
     if run is None:
         abort(404)
     s = reviews.summary(PROJECT_ROOT, path_run_id)
@@ -829,7 +868,7 @@ def _render_result(run: dict):
 
 @app.route("/runs")
 def runs():
-    all_runs = result_view.list_runs(PROJECT_ROOT)
+    all_runs = [r for r in result_view.list_runs(PROJECT_ROOT) if access.owns_run(PROJECT_ROOT, r["path_run_id"])]
     view = result_view.filter_runs(all_runs, request.args)
     # 검토가 필요한 기록(D-033 AC U6): 조건 없이 볼 때만. 도달하지 못함·판정 불가인데 사람 검수가 없는 최근 3개
     attention = []
@@ -845,7 +884,7 @@ def runs():
 @app.route("/runs/<path_run_id>")
 def run_detail(path_run_id):
     run = result_view.load_run(PROJECT_ROOT, path_run_id)
-    if run is None:
+    if run is None or not access.owns_run(PROJECT_ROOT, path_run_id):
         abort(404)
     return _render_result(run)
 
@@ -1035,7 +1074,8 @@ def api_run_task():
 def screenshot(path_run_id, filename):
     # path traversal 방지: run_id/파일명 형식을 화이트리스트로 제한한다
     # (path_executor.make_path_run_id()가 실제로 만드는 형식과 일치).
-    if not _SAFE_ID_RE.fullmatch(path_run_id) or not _SAFE_SCREENSHOT_RE.fullmatch(filename):
+    if not _SAFE_ID_RE.fullmatch(path_run_id) or not _SAFE_SCREENSHOT_RE.fullmatch(filename) \
+            or not access.owns_run(PROJECT_ROOT, path_run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "path_runs" / path_run_id
     if not directory.exists():
@@ -1043,7 +1083,99 @@ def screenshot(path_run_id, filename):
     return send_from_directory(directory, filename)
 
 
+# ── 계정·작업 공간(PLAT-01, D-034). 로그인 모드에서만 연다 ──
+def _auth_only():
+    if not access.enabled():
+        abort(404)
+
+
+def _login_next(value: str | None) -> str:
+    """로그인 뒤 돌아갈 곳: 이 서비스 안의 경로만(외부·프로토콜 상대 주소 금지)."""
+    if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
+        return value.rstrip("?") or "/"
+    return url_for("index")
+
+
+def _start_session(user_id: str, workspace_id: str | None) -> None:
+    session.clear()  # 세션 고정 방지
+    session["uid"] = user_id
+    if workspace_id:
+        session["ws"] = workspace_id
+
+
+@app.route("/auth/login", methods=["GET", "POST"])
+def auth_login():
+    _auth_only()
+    error, email = None, ""
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip()
+        uid = platform_db.authenticate(PROJECT_ROOT, email, request.form.get("password") or "")
+        if uid:
+            wss = platform_db.workspaces_for(PROJECT_ROOT, uid)
+            _start_session(uid, wss[0]["id"] if wss else None)
+            return redirect(_login_next(request.form.get("next")), code=303)
+        error = "이메일 또는 비밀번호가 맞지 않습니다."
+    return render_template("auth.html", mode="login", error=error, email=email,
+                           next=request.values.get("next") or ""), (401 if error else 200)
+
+
+@app.route("/auth/signup", methods=["GET", "POST"])
+def auth_signup():
+    _auth_only()
+    error, form = None, {"email": "", "name": ""}
+    if request.method == "POST":
+        form = {"email": (request.form.get("email") or "").strip(), "name": (request.form.get("name") or "").strip()}
+        try:
+            made = platform_db.create_account(PROJECT_ROOT, form["email"], request.form.get("password") or "", form["name"])
+        except platform_db.AuthError as e:
+            error = str(e)
+        else:
+            _start_session(made["user_id"], made["workspace_id"])
+            return redirect(url_for("index"), code=303)
+    return render_template("auth.html", mode="signup", error=error, email=form["email"], name=form["name"], next=""), \
+        (400 if error else 200)
+
+
+@app.route("/auth/logout", methods=["POST"])
+def auth_logout():
+    _auth_only()
+    if g.user:
+        platform_db.record_event(PROJECT_ROOT, "logout", "ok", g.user["id"])
+    session.clear()
+    return redirect(url_for("auth_login"), code=303)
+
+
+@app.route("/workspaces/switch", methods=["POST"])
+def workspace_switch():
+    _auth_only()
+    target = request.form.get("workspace_id") or ""
+    if not platform_db.role_in(PROJECT_ROOT, g.user["id"], target):  # 속하지 않은 공간(AC-9)
+        platform_db.record_event(PROJECT_ROOT, "switch_workspace", "denied", g.user["id"], target[:40])
+        abort(403)
+    session["ws"] = target
+    platform_db.record_event(PROJECT_ROOT, "switch_workspace", "ok", g.user["id"], target)
+    return redirect(url_for("index"), code=303)
+
+
+@app.route("/settings/local-records", methods=["GET", "POST"])
+def local_records():
+    """이 컴퓨터의 기존 기록 연결: 운영자만, 미리보기 뒤에(AC-5, AC-6). 원본 ID·파일은 그대로."""
+    _auth_only()
+    if not access.is_operator():
+        abort(404)
+    linked = bool(platform_db.role_in(PROJECT_ROOT, g.user["id"], platform_db.LOCAL_WORKSPACE))
+    if request.method == "POST" and not linked:
+        platform_db.link_local_records(PROJECT_ROOT, g.user["id"])
+        session["ws"] = platform_db.LOCAL_WORKSPACE
+        return redirect(url_for("index"), code=303)
+    return render_template("local_records.html", preview=platform_db.local_records_preview(PROJECT_ROOT), linked=linked)
+
+
 def main():
+    try:
+        access.ensure_secret(app)
+    except RuntimeError as e:  # 로그인 모드는 서명 키 없이 시작하지 않는다(AC-10)
+        raise SystemExit(str(e)) from e
     app.run(host="127.0.0.1", port=5000, debug=False)
 
 
