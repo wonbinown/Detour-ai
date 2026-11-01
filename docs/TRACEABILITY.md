@@ -53,3 +53,9 @@
 | ID | 요구사항 | 구현 | 검증 | 상태 |
 |---|---|---|---|---|
 | D-026 | 모션 사이트 방향(MotionSites 프롬프트 형식 + Motion 원칙), 첫 화면 노선 재생, 노선 그리기, 수행 중 변화, 화면 전환 | `docs/product/MOTION_SITE_PROMPT.md`, `static/motion.css`, `static/motion.js`, `templates/home.html`, `_route.html`, `diagnosis_view.hero_replay` | `tests/test_motion.py` 12개(실제 Chromium: 최종 상태 일치, 4.6초 이내, 움직임 줄이기 0개, 화면 밖 숨김 없음, 바뀐 곳만 움직임, 전환 이름, POST 이동 오류 없음, 늦은 스크립트 깜빡임 없음), 스크린샷 `docs/test_artifacts/motion` | 승인 |
+
+## 2026-11-01 AC 서비스 마감 (D-040)
+| ID | 요구사항 | 구현 | 검증 | 상태 |
+|---|---|---|---|---|
+| U7 | 실행 모니터: 마지막 기록 시각, 수행 멈추기(과제 사이) | `src/diagnosis.py`(Worker.request_cancel), `src/web_app.py`(`POST /d/<id>/cancel`), `templates/_diagnosis_body.html`, `docs/product/specs/U7-run-monitor-stop.md` | `tests/test_run_stop.py` AC-1~5, `tests/test_run_stop_e2e.py` | Locally Tested |
+| D-040 | 화면 겹침·끊김 정리, 같은 화면 다시 읽기 전환 생략 | `static/ac.css` 마감 다듬기, `static/motion.js`, `templates/base.html` | `tools/service_audit.py` 전후(`docs/test_artifacts/ac_d040/`), `tools/qa_service.py` | Locally Tested |

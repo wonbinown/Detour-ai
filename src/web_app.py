@@ -549,7 +549,9 @@ def _load_diag_or_404(diagnosis_id):
 
 
 def _diagnosis_view(diag, worker):
-    return diagnosis_view.build(PROJECT_ROOT, diag, DIAG_URLS, worker.position(diag["diagnosis_id"]))
+    v = diagnosis_view.build(PROJECT_ROOT, diag, DIAG_URLS, worker.position(diag["diagnosis_id"]))
+    v["cancel_requested"] = worker.cancel_requested(diag["diagnosis_id"])
+    return v
 
 
 @app.route("/d/<diagnosis_id>")
@@ -591,6 +593,18 @@ def start_diagnosis(diagnosis_id):
         v = _diagnosis_view(store.load(diagnosis_id), worker)
         return render_template("diagnosis.html", v=v, kind_text=diagnosis.KIND_TEXT, form_error=str(e)), 400
     worker.submit("run", diagnosis_id)
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
+
+
+@app.route("/d/<diagnosis_id>/cancel", methods=["POST"])
+def cancel_diagnosis(diagnosis_id):
+    """수행 멈추기(U7, D-040). 수행 중이면 지금 과제를 끝까지 기록한 뒤 과제 사이에서 멈춘다(반쪽 기록을 만들지 않는다).
+    아직 차례가 오지 않은 대기 진단은 바로 멈춘 상태로 둔다. 끝난 과제 결과는 그대로 남고, '이어서 수행'으로 계속할 수 있다."""
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if diag["status"] in ("queued", "running"):
+        worker.request_cancel(diagnosis_id)
+        if diag["status"] == "queued" and worker.position(diagnosis_id) > 0:
+            store.update(diagnosis_id, lambda d: diagnosis._mark_interrupted(d, "user_cancel") if d["status"] == "queued" else None)
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
 
 

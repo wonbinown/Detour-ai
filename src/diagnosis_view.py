@@ -85,6 +85,17 @@ def trail_stops(trail: list) -> list:
              "effect": s.get("effect") if s.get("action") == "click" else None} for s in trail or []]
 
 
+def _since(iso: str | None) -> str:
+    """수행 중 화면의 '마지막 기록 n초 전'(U7). 1분 안쪽은 초까지 보인다."""
+    if not iso:
+        return ""
+    try:
+        sec = max(0, int((datetime.now(timezone.utc) - datetime.fromisoformat(iso)).total_seconds()))
+    except ValueError:
+        return ""
+    return f"{sec}초 전" if sec < 60 else relative_time(iso)
+
+
 def relative_time(iso: str | None, now: datetime | None = None) -> str:
     if not iso:
         return ""
@@ -217,6 +228,7 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
         "stages": stages,
         "stage_text": diagnosis.STAGE_TEXT.get(diag.get("stage") or "", ""),
         "queue_position": queue_position,
+        "last_update_text": _since(diag.get("updated_at")) if status in ("queued", "running") else "",
         "rows": rows,
         "progress": {"done": len(finished), "total": len(to_run)},
         "observation_url": urls["observation"](diag["observation_run_id"])

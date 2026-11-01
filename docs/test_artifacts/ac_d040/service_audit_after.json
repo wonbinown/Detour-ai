@@ -1,0 +1,645 @@
+{
+  "/": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 32,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1914,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [
+        "span.replay-site \"chobopark.tistory.com\" ⟂ span.replay-goal \"정보처리기사 실기 기출·복원 문제를 확인한다\""
+      ],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 32,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2292,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/projects": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 26,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2016,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 17,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2366,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 52,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2551,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 43,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4251,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/about": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 51,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2013,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 42,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 3020,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T142140_59d3fe/t/T-002": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 145,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 3223,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 136,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 5061,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T142140_59d3fe": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 53,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1509,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 44,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2075,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T065951_8c0060": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 54,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1662,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 45,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2782,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T065705_ddfd60": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 51,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1500,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 42,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2328,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T064438_0783cb": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 46,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1212,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 37,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1770,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/projects?category=uncategorized": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 26,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2016,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 17,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2366,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/projects/aws-amazon-com-87f8a6": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 40,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1026,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [
+        "thead. \"진단 시작\t상태\t과제\t판정 근거 확보\t목표 도달\t사람 \" 240/1x177/1"
+      ],
+      "contrastLow": [],
+      "contrastChecked": 31,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1426,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/projects/chobopark-tistory-com-53b466": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 42,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1192,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [
+        "thead. \"진단 시작\t상태\t과제\t판정 근거 확보\t목표 도달\t사람 \" 240/1x177/1"
+      ],
+      "contrastLow": [],
+      "contrastChecked": 33,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1700,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/projects/www-dongyang-ac-kr-c52159": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 48,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1153,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [
+        "th \"진단 시작\" ⟂ td \"0개\n판정 불가 1개\"",
+        "th \"상태\" ⟂ td \"0개\n판정 불가 1개\"",
+        "th \"상태\" ⟂ span.sub \"판정 불가 1개\"",
+        "th \"과제\" ⟂ td \"0개\n판정 불가 1개\"",
+        "th \"과제\" ⟂ span.sub \"판정 불가 1개\"",
+        "th \"판정 근거 확보\" ⟂ td \"0개\n판정 불가 1개\"",
+        "th \"목표 도달\" ⟂ td \"0개\n판정 불가 1개\"",
+        "th \"사람 검수\" ⟂ td \"0개\n판정 불가 1개\""
+      ],
+      "clipped": [
+        "thead. \"진단 시작\t상태\t과제\t판정 근거 확보\t목표 도달\t사람 \" 240/1x177/1"
+      ],
+      "contrastLow": [],
+      "contrastChecked": 39,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1772,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/projects/www-python-org-4863ea": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 44,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1358,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [
+        "thead. \"진단 시작\t상태\t과제\t판정 근거 확보\t목표 도달\t사람 \" 240/1x177/1"
+      ],
+      "contrastLow": [],
+      "contrastChecked": 35,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1948,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs/20261031T070643674800Z_227eaf5d": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 179,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4066,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 170,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 6420,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs/20260928T102936171608Z_1b2442f2": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 118,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2950,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 109,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4351,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs/20260928T102106005846Z_1ba00efb": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 118,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2950,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 109,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4301,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs/20261031T144429529810Z_e9095804": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 135,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 3157,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 126,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4900,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs?page=2": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 37,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1482,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 28,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 2441,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T142140_59d3fe/t/T-001": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 138,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 3281,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 129,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 5043,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T065951_8c0060/t/U-001": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 186,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4121,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 177,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 6473,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T065705_ddfd60/t/U-001": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 142,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 3213,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 133,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4984,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/d/D20261031T064438_0783cb/t/T-001": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 135,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 3019,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 126,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 4688,
+      "status": 200,
+      "consoleErrors": []
+    }
+  },
+  "/runs?site=aws.amazon.com": {
+    "1440": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 27,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 900,
+      "status": 200,
+      "consoleErrors": []
+    },
+    "390": {
+      "overflowX": 0,
+      "overlaps": [],
+      "clipped": [],
+      "contrastLow": [],
+      "contrastChecked": 18,
+      "smallTargets": [],
+      "h1": 1,
+      "height": 1060,
+      "status": 200,
+      "consoleErrors": []
+    }
+  }
+}

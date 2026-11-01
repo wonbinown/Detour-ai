@@ -88,6 +88,7 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | 구성원·초대·팀 공간·로그인 잠금(D-035), 분류·사이트 카탈로그·연결(D-036), 데이터 제공·동의·철회·사용 이력(D-037), 공동 연구·공동 검수·사이트 공동 결과·과제 가져오기(D-038) | Locally Tested | test_members·test_catalog·test_contributions·test_community, 전체 405 통과 |
 | PLAT-11 평가셋·전략 평가, PLAT-12 파일럿 | 설계만(미구현) | `docs/platform/COMMUNITY_DATA_PLATFORM.md`, BACKLOG 4절 |
 | AC 2차(D-033): 과제 결과 세 축, 과제 근거 상자·실행 전 확인, 단계 재생, 검토 필요 기록 | Locally Tested | 전체 pytest 379 통과, qa_service 59화면 문제 0, AC 검사 12화면 0 |
-| AC U7(실행 중단)·U8(소개 장면 탭) | 보류 | D-033 |
+| AC U7(실행 중단)·U8(소개 장면 탭) | U7 완료(D-040), U8 보류 | D-033, D-040 |
+| AC 마감(D-040): 겹침·끊김 정리(리포트 첫 문단, 과제 기록 필터, 세 축 색, 홈 실행 기록 창·프로젝트 머리 390), 같은 화면 다시 읽기 전환 생략, U7 마지막 기록·수행 멈추기 | Locally Tested | 전체 pytest, `tests/test_run_stop.py`·`test_run_stop_e2e.py`, `tools/qa_service.py` 59화면 문제 0, `tools/service_audit.py` 24화면×2폭 넘침·대비·콘솔 오류 0(`docs/test_artifacts/ac_d040/`) |
 
 알려진 차이: 홈 첫 화면 글자 수가 1440px에서 714자(MOCK 띠·메뉴·실행 기록 창 글자 포함)로, AC 규칙 160자를 넘는다. 확정 문구(D-012)와 실제 기록 캡션을 유지했기 때문이다. 줄일지는 사용자 결정 사항이다.

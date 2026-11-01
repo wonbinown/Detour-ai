@@ -96,7 +96,7 @@
         <li><span>AI 호출은 최대 <b>{{ d.max_calls }}회</b>에서 멈춥니다.</span></li>
         <li class="no"><span>로그인·결제·제출·회원가입은 하지 않습니다.</span></li>
       </ul>
-      <p class="small">페이지 글자와 화면이 LLM 제공자로 전송됩니다. 시작한 뒤 중간에 취소하는 기능은 아직 없습니다.</p>
+      <p class="small">페이지 글자와 화면이 LLM 제공자로 전송됩니다. 수행 중에 ‘수행 멈추기’로 멈출 수 있습니다(지금 과제는 끝까지 기록한 뒤 멈춥니다).</p>
       <div class="ac-dialog-acts"><button type="button" class="btn line" data-cancel>취소</button><button type="button" class="btn solid" data-confirm>실행 시작</button></div>
     </dialog>
   </form>
@@ -109,6 +109,18 @@
   {% if v.queue_position %}<p class="notice">앞에 진행 중인 진단이 {{ v.queue_position }}개 있습니다. 차례가 되면 바로 시작합니다.</p>{% endif %}
   <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ v.progress.total }}" aria-valuenow="{{ v.progress.done }}"
     aria-label="끝난 과제 {{ v.progress.done }}개, 전체 {{ v.progress.total }}개">{% set p = (v.progress.done / v.progress.total)|round(3) if v.progress.total else 0 %}<span data-p="{{ p }}" style="--p: {{ p }}"></span></div>
+  {# 실행 모니터(U7, D-040): 마지막 기록 시각과 수행 멈추기. 멈추기는 과제 사이에서만(지금 과제는 끝까지 기록) #}
+  <div class="run-monitor" data-testid="run-monitor">
+    {% if v.last_update_text %}<p class="small run-last">마지막 기록 {{ v.last_update_text }}</p>{% endif %}
+    {% if v.cancel_requested %}
+    <p class="notice run-stopping" role="status" data-testid="run-stopping">멈춰 달라는 요청을 받았습니다. 지금 수행 중인 과제를 끝까지 기록한 뒤 멈춥니다.</p>
+    {% else %}
+    <form method="post" action="{{ url_for('cancel_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="run-stop">
+      <button class="btn line sm" type="submit" data-testid="cancel-run">수행 멈추기</button>
+      <span class="small">지금 과제는 끝까지 기록한 뒤 멈춥니다. 끝난 결과는 남고, 남은 과제는 나중에 이어서 수행할 수 있습니다.</span>
+    </form>
+    {% endif %}
+  </div>
   <ol class="run-tasks">
     {% for r in v.rows if r.task.status != 'off' and (r.task.status != 'rejected' or r.task.enabled) %}{% set t = r.task %}
     <li class="run-task tone-{{ r.tone }}" data-task="{{ t.task_id }}" data-status="{{ t.status }}">

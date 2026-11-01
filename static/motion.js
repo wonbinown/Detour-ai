@@ -246,9 +246,13 @@ window.DetourMotion = (function () {
     ["ready", "finished", "updateCallbackDone"].forEach(function (k) { if (vt[k] && vt[k].catch) vt[k].catch(ignore); });
     return vt;
   }
+  // 같은 경로를 다시 읽을 때(진단 상태가 바뀌어 다시 읽기, 멈추기·시작 뒤 같은 화면으로 돌아오기)는 전환하지 않는다.
+  // 배치가 통째로 바뀌는데 이전·새 화면을 0.2초 겹쳐 보이면 깨진 화면처럼 보였다(2026-11-01 캡처, D-040).
+  function samePath(a, b) { try { return new URL(a, location.href).pathname === new URL(b, location.href).pathname; } catch (x) { return false; } }
   addEventListener("pageswap", function (e) {
     if (!e.viewTransition) return;
     quiet(e.viewTransition);
+    if (e.activation && e.activation.entry && samePath(e.activation.entry.url, location.href)) { e.viewTransition.skipTransition(); return; }
     var el = e.activation && e.activation.entry ? namedRoute(pairName(location.href, e.activation.entry.url)) : null;
     if (el) el.style.viewTransitionName = el.dataset.vt;
   });
@@ -258,6 +262,7 @@ window.DetourMotion = (function () {
     if (!e || !e.viewTransition) return;
     quiet(e.viewTransition);
     var nav = window.navigation && window.navigation.activation;
+    if (nav && nav.from && samePath(nav.from.url, location.href)) { e.viewTransition.skipTransition(); return; }
     var el = namedRoute(pairName(nav && nav.from ? nav.from.url : document.referrer, location.href));
     if (!el) return;
     el.style.viewTransitionName = el.dataset.vt;

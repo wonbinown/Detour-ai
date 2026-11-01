@@ -224,3 +224,36 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 .result-group { margin-bottom: 10px; }
 .contrib-form fieldset, fieldset.purpose-list { border: 0; padding: 0; margin: 0; min-width: 0; }
 .contrib-form legend { padding: 0; }
+
+/* ═══════ 마감 다듬기(D-040): 겹침·끊김·상태 색 ═══════ */
+/* 리포트 첫 문단: ‘과제: …’가 문장 끝에 붙었다 꺾이며 겹치던 것 → 제 줄로 */
+.ac-sum .ac-lede .sub { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-2); }
+/* 과제 결과 세 축: 색은 판정(목표 도달)에만. 실행·판정 근거는 상태라 무채색(DETOUR_DESIGN 7·9절, 실행 상태와 판정을 섞지 않음) */
+.ac-axes .summary-row[data-key="run"] dt::before, .ac-axes .summary-row[data-key="judged"] dt::before { background: var(--ink-3, #676E69); width: 8px; height: 8px; border-radius: 50%; }
+.ac-axes .summary-row[data-key="run"] dd, .ac-axes .summary-row[data-key="judged"] dd,
+.ac-axes .summary-row[data-key="run"] dd a, .ac-axes .summary-row[data-key="judged"] dd a { color: var(--ink); font-weight: 550; }
+/* 과제 기록 필터: 7칸 한 줄에서 날짜·정렬 칸이 겹치던 것 → 넓은 화면은 두 줄(검색·사이트·결과 / 날짜·정렬·적용) */
+@media (min-width: 1101px) {
+  .run-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .run-filters .filter-q { grid-column: span 2; }
+  .run-filters .filter-actions { align-self: end; }
+}
+.run-filters input, .run-filters select { min-width: 0; width: 100%; }
+/* 홈 실행 기록 창(좁은 화면): 창 제목이 꺾이고 주소가 단어 중간에서 끊기던 것 → 제목 / 주소 두 줄, 주소는 말줄임 */
+@media (max-width: 560px) {
+  .ac-window-bar { flex-wrap: wrap; row-gap: 4px; }
+  .ac-window-bar b { border-right: 0; padding-right: 0; }
+  .ac-window-bar > span:not(.dots):not(.tag-src) { order: 3; flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.replay-foot .replay-site { overflow-wrap: anywhere; }
+/* 프로젝트·진단 머리(좁은 화면): 큰 버튼 옆에서 사이트 이름이 단어 중간에 끊기던 것 → 제목 한 줄 전체, 버튼은 아래 */
+@media (max-width: 560px) {
+  /* 세로(column) 배치로 바꾸면 긴 주소의 원래 폭이 최소 폭이 되어 넘쳤다 → 가로 배치 그대로, 제목 칸만 한 줄 전체 */
+  .diag-head > div { flex: 1 1 100%; }
+}
+/* 실행 모니터(U7): 마지막 기록 + 멈추기 */
+.run-monitor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0 4px; }
+.run-monitor .run-last { margin: 0; }
+.run-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
+.run-stop .small { color: var(--ink-2); max-width: 44em; }
+.run-stopping { margin: 0; }

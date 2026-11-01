@@ -337,6 +337,8 @@ class Worker:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self.pending_ids: list = []
+        # 중단 요청(U7, D-040). 작업자가 진단 파일을 통째로 저장하므로 요청은 파일이 아니라 여기(같은 프로세스) 둔다
+        self._cancel: set = set()
 
     def start(self) -> None:
         with self._lock:
@@ -350,6 +352,19 @@ class Worker:
         with self._lock:
             self.pending_ids.append(diagnosis_id)
         self.queue.put((kind, diagnosis_id))
+
+    def request_cancel(self, diagnosis_id: str) -> None:
+        """수행 중이면 지금 과제를 끝까지 기록한 뒤 멈추고, 대기 중이면 시작하지 않는다(과제 사이에서만 멈춘다)."""
+        with self._lock:
+            self._cancel.add(diagnosis_id)
+
+    def cancel_requested(self, diagnosis_id: str) -> bool:
+        with self._lock:
+            return diagnosis_id in self._cancel
+
+    def _clear_cancel(self, diagnosis_id: str) -> None:
+        with self._lock:
+            self._cancel.discard(diagnosis_id)
 
     def position(self, diagnosis_id: str) -> int:
         """대기열에서 앞에 있는 진단 수(0이면 지금 처리 중이거나 다음 차례)."""
@@ -422,6 +437,12 @@ class Worker:
 
         diag = self.store.load(diagnosis_id)
         if not diag or diag["status"] != "queued":
+            self._clear_cancel(diagnosis_id)
+            return
+        if self.cancel_requested(diagnosis_id):  # 차례가 오기 전에 멈춰 달라고 했다
+            _mark_interrupted(diag, "user_cancel")
+            self.store.save(diag)
+            self._clear_cancel(diagnosis_id)
             return
         diag["status"] = "running"
         diag["started_at"] = diag.get("started_at") or _now()
@@ -431,15 +452,28 @@ class Worker:
         diag.pop("error", None)
         self.store.save(diag)
         with llm_client.call_budget(max(0, diag["max_calls"] - diag["llm_calls"])):
-            self._run_tasks(diag)
+            cancelled = self._run_tasks(diag)
+        self._clear_cancel(diagnosis_id)
+        if cancelled:
+            return
         diag["status"] = "completed"
         diag["finished_at"] = _now()
         diag["active_seconds"] = _active_seconds(diag)
         diag.pop("run_started_at", None)
         self.store.save(diag)
 
-    def _run_tasks(self, diag: dict) -> None:
+    def _stop_if_cancelled(self, diag: dict) -> bool:
+        if not self.cancel_requested(diag["diagnosis_id"]):
+            return False
+        _mark_interrupted(diag, "user_cancel")
+        self.store.save(diag)
+        return True
+
+    def _run_tasks(self, diag: dict) -> bool:
+        """과제를 차례로 수행한다. 사용자가 멈춰 달라고 했으면 과제 사이에서 멈추고 True를 돌려준다."""
         diagnosis_id = diag["diagnosis_id"]
+        if self._stop_if_cancelled(diag):
+            return True
         # 1) 고친·추가한 과제를 다시 검증(성공 기준을 고친 문장으로 새로 만든다). 이미 기준이 있으면 그대로 쓴다
         user_tasks = [t for t in diag["tasks"] if t["status"] == "queued" and
                       (t["source"] == "user" or t["goal"] != t["original_goal"])
@@ -474,6 +508,8 @@ class Worker:
         for task in diag["tasks"]:
             if task["status"] != "queued":
                 continue
+            if self._stop_if_cancelled(diag):
+                return True
             if diag["llm_calls"] + PER_TASK_CALL_RESERVE > diag["max_calls"] or diag.get("budget_exhausted"):
                 task["status"] = "skipped_budget"
                 if diag.get("budget_exhausted"):
@@ -487,6 +523,7 @@ class Worker:
                 self.store.save(diag)
                 continue
             self._run_one(diag, task, spec)
+        return False
 
     def _run_one(self, diag: dict, task: dict, spec: dict) -> None:
         from . import path_executor
@@ -550,6 +587,7 @@ def _active_seconds(diag: dict, until: str | None = None) -> int:
 INTERRUPT_TEXT = {
     "restart": "서버가 다시 시작되어 수행 중이던 과제가 중단됐습니다.",
     "worker_error": "작업 중 예상하지 못한 오류로 멈췄습니다.",
+    "user_cancel": "수행을 멈춰 달라는 요청으로 멈췄습니다. 남은 과제는 수행하지 않았습니다.",
 }
 
 
