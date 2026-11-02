@@ -520,7 +520,12 @@ def projects():
         items = [p for p in items if p["category"] == cat]
     else:
         cat = ""
-    return render_template("projects.html", projects=items, categories=catalog.CATEGORIES, category=cat, category_counts=counts)
+    # 전체 보기는 분류별 묶음, 분류 안 한 것은 맨 아래에서 바로 분류(D-043)
+    order = [k for k in catalog.CATEGORIES if k != "uncategorized"] + ["uncategorized"]
+    groups = [] if cat else [{"key": k, "items": [p for p in items if p["category"] == k]} for k in order if counts[k]]
+    suggest = {p["id"]: catalog.suggest_category(urlparse(p["origin"]).netloc) for p in items if p["category"] == "uncategorized"}
+    return render_template("projects.html", projects=items, categories=catalog.CATEGORIES, category=cat, category_counts=counts,
+                           groups=groups, suggest=suggest)
 
 
 @app.route("/projects/<project_id>")
@@ -1335,6 +1340,8 @@ def project_category(project_id):
         catalog.set_project_category(PROJECT_ROOT, (g.user or {}).get("id"), project_id, request.form.get("category") or "")
     except catalog.CatalogError:
         abort(400)
+    if request.form.get("back") == "list":  # 프로젝트 목록에서 바로 분류했으면 목록으로(D-043)
+        return redirect(url_for("projects") + "#cat-uncategorized", code=303)
     return redirect(url_for("project_detail", project_id=project_id), code=303)
 
 
@@ -1360,7 +1367,10 @@ def sites_page():
     except ValueError:
         page = 1
     data = catalog.list_sites(PROJECT_ROOT, request.args.get("q") or "", request.args.get("category") or "", page)
-    return render_template("sites.html", s=data, categories=catalog.CATEGORIES)
+    counts = catalog.site_counts(PROJECT_ROOT, data["q"])
+    # 검색·분류를 고르지 않았으면 분류별 묶음으로 보여 준다(D-043)
+    groups = catalog.site_overview(PROJECT_ROOT) if not data["q"] and data["category"] not in catalog.CATEGORIES else None
+    return render_template("sites.html", s=data, categories=catalog.CATEGORIES, counts=counts, groups=groups)
 
 
 @app.route("/sites/<site_id>")

@@ -21,6 +21,7 @@ data/reports/
 data/llm_usage.jsonl
 data/diagnoses/
 data/human_reviews/
+data/reviews/
 
 # F1 메타데이터 색인(원본 기록에서 다시 만들 수 있음)
 data/detour.db

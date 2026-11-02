@@ -23,6 +23,11 @@ CATEGORIES = {"uncategorized": "미분류", "public": "공공기관", "education
 INSTITUTION_KINDS = {"central": "중앙행정기관", "local": "지방자치단체", "agency": "공공기관·공기업",
                      "school": "교육청·학교", "etc": "기타"}
 PAGE = 20
+# 주소 끝으로 분류를 짐작한다(D-043). 제안일 뿐 저장은 사람이 고른다 — 자동으로 바꾸지 않는다
+_SUGGEST = ((("go.kr", "gov", "mil.kr", "re.kr", "or.kr"), "public"),
+            (("ac.kr", "sc.kr", "hs.kr", "ms.kr", "es.kr", "kg.kr", "edu", "kmooc.kr"), "education"),
+            (("coupang.com", "11st.co.kr", "gmarket.co.kr", "auction.co.kr", "musinsa.com", "smartstore.naver.com"), "shopping"),
+            (("tistory.com", "blog.naver.com", "brunch.co.kr", "velog.io", "medium.com", "youtube.com"), "content"))
 
 
 class CatalogError(ValueError):
@@ -46,6 +51,15 @@ def _conn(root: Path):
 
 
 # ── 프로젝트 분류 ──
+def suggest_category(host: str) -> str | None:
+    """주소로 짐작한 분류. 모르면 None(억지로 고르지 않는다)."""
+    h = (host or "").lower().split(":")[0]
+    for suffixes, cat in _SUGGEST:
+        if any(h == s or h.endswith("." + s) for s in suffixes):
+            return cat
+    return "content" if h.startswith("news.") else None
+
+
 def set_project_category(root: Path, actor: str | None, project_id: str, category: str) -> None:
     if category not in CATEGORIES:
         raise CatalogError("분류를 골라 주세요.")
@@ -82,10 +96,8 @@ def get_site(root: Path, site_id: str, viewer: dict | None = None) -> dict | Non
     return site
 
 
-def list_sites(root: Path, q: str = "", category: str = "", page: int = 1) -> dict:
-    """승인된 사이트 목록: 이름·기관·주소 검색, 분류 필터, 20개씩."""
+def _site_where(q: str, category: str = "") -> tuple:
     where, args = ["s.status = 'approved'"], []
-    q = (q or "").strip()[:100]
     if q:
         where.append("(s.name LIKE ? OR i.name LIKE ? OR EXISTS (SELECT 1 FROM site_origins o WHERE o.site_id = s.id AND o.origin LIKE ?))")
         like = f"%{q}%"
@@ -93,7 +105,26 @@ def list_sites(root: Path, q: str = "", category: str = "", page: int = 1) -> di
     if category in CATEGORIES:
         where.append("s.category = ?")
         args.append(category)
-    sql = (" FROM sites s LEFT JOIN institutions i ON i.id = s.institution_id WHERE " + " AND ".join(where))
+    return " FROM sites s LEFT JOIN institutions i ON i.id = s.institution_id WHERE " + " AND ".join(where), args
+
+
+def site_counts(root: Path, q: str = "") -> dict:
+    """검색어 안에서 분류별 승인 사이트 수(분류 칩에 쓴다)."""
+    sql, args = _site_where((q or "").strip()[:100])
+    with _conn(root) as conn:
+        return {r[0]: r[1] for r in conn.execute("SELECT s.category, COUNT(*)" + sql + " GROUP BY s.category", args)}
+
+
+def site_overview(root: Path, per: int = 6) -> list:
+    """분류별 묶음(전체 보기, D-043): 분류마다 이름순 앞 per개와 그 분류의 전체 수."""
+    counts = site_counts(root)
+    return [{"key": k, "total": counts[k], "rows": list_sites(root, "", k)["rows"][:per]} for k in CATEGORIES if counts.get(k)]
+
+
+def list_sites(root: Path, q: str = "", category: str = "", page: int = 1) -> dict:
+    """승인된 사이트 목록: 이름·기관·주소 검색, 분류 필터, 20개씩."""
+    q = (q or "").strip()[:100]
+    sql, args = _site_where(q, category)
     with _conn(root) as conn:
         total = conn.execute("SELECT COUNT(*)" + sql, args).fetchone()[0]
         pages = max(1, -(-total // PAGE))
