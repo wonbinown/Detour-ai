@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+.detour_secret
+__pycache__
+.pytest_cache
+frontend_preview/node_modules
+frontend_preview/dist
+data
+docs/test_artifacts
