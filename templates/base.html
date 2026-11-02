@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}DETOUR AI{% endblock %}</title>
+  <meta name="description" content="{{ site_description }}">
+  <meta name="naver-site-verification" content="{{ naver_site_verification }}">
+  <link rel="alternate" type="application/rss+xml" title="{{ site_name }} RSS" href="{{ url_for('rss_xml') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='diagnosis.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='motion.css') }}">

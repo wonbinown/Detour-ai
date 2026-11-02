@@ -103,6 +103,17 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 
 
 @app.before_request
+def _canonical_host():
+    """대표 주소 유지(검색 등록): DETOUR_REDIRECT_HOSTS(쉼표 구분, 예: detourai.co.kr)로 들어오면
+    DETOUR_SITE_URL(예: https://www.detourai.co.kr)의 같은 경로로 301. 둘 중 하나라도 없으면 아무것도 하지 않는다."""
+    site = os.environ.get("DETOUR_SITE_URL", "").rstrip("/")
+    hosts = {h.strip().lower() for h in os.environ.get("DETOUR_REDIRECT_HOSTS", "").split(",") if h.strip()}
+    if site and request.host.split(":")[0].lower() in hosts:
+        return redirect(site + request.full_path.rstrip("?"), code=301)
+    return None
+
+
+@app.before_request
 def _auth_gate():
     """로그인 모드(PLAT-01, D-034): 사용자·공간 확인 → 예전 경로 차단 → 쓰기 출처 검사 → 로그인 요구 → 쓰기 권한."""
     access.ensure_secret(app)
@@ -1724,6 +1735,72 @@ def group_contribution_decide(group_id, cid):
     except (community.CommunityError, contributions.ContributionError) as e:
         return group_contribution(group_id, cid, error=str(e)), 400
     return redirect(url_for("group_page", group_id=group_id), code=303)
+
+
+# 검색 등록(예전 Vercel 데모에서 옮김): 도메인을 이 서비스로 넘겨도 구글·네이버 서치콘솔 등록이 끊기지 않게 한다.
+# 주소는 DETOUR_SITE_URL(예: https://detour.example)이 있으면 그것을, 없으면 요청 주소를 쓴다.
+SITE_NAME = "Detour AI"
+SITE_DESCRIPTION = "URL을 입력하면 AI가 실제 페이지를 관찰하고, 사용자 Task를 직접 수행하며 UX 마찰을 분석합니다."
+NAVER_SITE_VERIFICATION = "16e03d37426813fca0c094eeda5ead55743a244e"
+
+
+def _site_url() -> str:
+    return (os.environ.get("DETOUR_SITE_URL") or request.url_root).rstrip("/")
+
+
+@app.context_processor
+def _seo_context():
+    return {"site_name": SITE_NAME, "site_description": SITE_DESCRIPTION,
+            "naver_site_verification": NAVER_SITE_VERIFICATION}
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    body = f"User-Agent: *\nAllow: /\n\nSitemap: {_site_url()}/sitemap.xml\n"
+    return app.response_class(body, mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    from datetime import datetime, timezone
+    from xml.sax.saxutils import escape
+    base = escape(_site_url())
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    urls = "".join(f"<url><loc>{base}{p}</loc><lastmod>{now}</lastmod><changefreq>weekly</changefreq>"
+                   f"<priority>{pr}</priority></url>" for p, pr in (("/", "1"), ("/sites", "0.7")))
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
+    return app.response_class(body, mimetype="application/xml")
+
+
+@app.route("/rss.xml")
+def rss_xml():
+    from datetime import datetime, timezone
+    from email.utils import format_datetime
+    from xml.sax.saxutils import escape
+    base = escape(_site_url())
+    pub = format_datetime(datetime(2026, 10, 25, 15, 0, tzinfo=timezone.utc), usegmt=True)
+    now = format_datetime(datetime.now(timezone.utc), usegmt=True)
+    body = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>{escape(SITE_NAME)}</title>
+    <link>{base}</link>
+    <description>{escape(SITE_DESCRIPTION)}</description>
+    <language>ko</language>
+    <lastBuildDate>{now}</lastBuildDate>
+    <atom:link href="{base}/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>{escape("Detour AI - AI 기반 UX 마찰 분석")}</title>
+      <link>{base}</link>
+      <guid>{base}</guid>
+      <description>{escape(SITE_DESCRIPTION)}</description>
+      <pubDate>{pub}</pubDate>
+    </item>
+  </channel>
+</rss>
+"""
+    return app.response_class(body, mimetype="application/rss+xml")
 
 
 @app.route("/healthz")
