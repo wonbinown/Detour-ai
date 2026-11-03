@@ -66,7 +66,13 @@ from . import (
 )
 from .llm_client import LLMClientError
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+APP_ROOT = Path(__file__).resolve().parents[1]  # 코드·templates·static
+# 실행 기록·DB를 쌓는 곳(그 아래 data/). 기본은 코드 폴더. Vercel 함수는 코드 폴더가 읽기 전용이고 /tmp만 쓸 수 있어
+# 그곳을 쓴다 — 인스턴스마다 따로이고 사라지는 공간이다(영구 저장은 docs/VERCEL_DEPLOYMENT.md).
+if os.environ.get("VERCEL") == "1":
+    os.environ.setdefault("DETOUR_STORAGE_ROOT", "/tmp/detour")
+    os.environ.setdefault("DETOUR_LLM_USAGE_LOG", "/tmp/detour/data/llm_usage.jsonl")
+PROJECT_ROOT = Path(os.environ.get("DETOUR_STORAGE_ROOT") or APP_ROOT)
 
 # Task Discovery는 constrained_representative_v0.1만 사용한다 — open_v0.1은
 # baseline 비교 연구용이고, 최종 사용자에게 노출할 대표 Task 목록으로는
@@ -87,8 +93,8 @@ METRIC_LABELS = {
 
 app = Flask(
     __name__,
-    template_folder=str(PROJECT_ROOT / "templates"),
-    static_folder=str(PROJECT_ROOT / "static"),
+    template_folder=str(APP_ROOT / "templates"),
+    static_folder=str(APP_ROOT / "static"),
 )
 app.logger.setLevel(logging.INFO)
 # 로그인 모드(PLAT-01, D-034)는 시작할 때 서명 키를 정한다. 세션은 요청 처리보다 먼저 열리므로 여기서 해야 한다.

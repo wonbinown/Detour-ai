@@ -1,0 +1,16 @@
+# Vercel 함수 번들에서 뺀다(실행에 필요 없음). templates/static/src/requirements.txt만 있으면 된다.
+.venv
+.env
+.detour_secret
+data
+docs
+tests
+tools
+frontend_preview
+knowledge_rag
+.claude
+Dockerfile
+.dockerignore
+start_service.ps1
+requirements-dev.txt
+pytest.ini
