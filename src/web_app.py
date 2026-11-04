@@ -624,7 +624,8 @@ def create_diagnosis():
     if _unsafe_url_reason(url):
         return page(UNSAFE_URL_MESSAGE, url, 400)
     store, worker = _diag_runtime()
-    busy = getattr(worker, "start_blocked_reason", lambda: None)()  # Vercel: 하루·동시 진단 상한(cloud_runner)
+    # Vercel: 하루 한도·대기열 길이·방문자별 한도(cloud_runner). 다른 진단이 돌고 있으면 막지 않고 대기열에 넣는다(D-044)
+    busy = getattr(worker, "start_blocked_reason", lambda **_: None)(workspace=access.workspace_for_new())
     if busy:
         return page(busy, url, 429)
     diag = store.create(url, access.workspace_for_new())
@@ -678,6 +679,9 @@ def diagnosis_page(diagnosis_id):
 @app.route("/api/diagnoses/<diagnosis_id>")
 def diagnosis_api(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
+    if diag["status"] in diagnosis.ACTIVE and hasattr(worker, "tick"):  # 대기 중이면 가끔 할당을 다시 시도(cloud_runner)
+        worker.tick(diagnosis_id)
+        diag = store.load(diagnosis_id) or diag
     return jsonify(diagnosis_id=diagnosis_id, status=diag["status"], revision=diag["revision"],
                    active=diag["status"] in diagnosis.ACTIVE)
 

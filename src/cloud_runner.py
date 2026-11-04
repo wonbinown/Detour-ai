@@ -10,6 +10,7 @@ Vercel 함수에는 Chromium이 없고, 응답 뒤에는 멈출 수 있다. 그�
 from __future__ import annotations
 
 import io
+import json
 import logging
 import os
 import re
@@ -77,7 +78,51 @@ def _daily_limit() -> int:
     return int(os.environ.get("DETOUR_DAILY_LIMIT", "3"))
 
 
+def _user_daily_limit() -> int:
+    """방문자(공간) 한 명이 하루에 새로 시작할 수 있는 진단 수. 0이면 제한 없음."""
+    return int(os.environ.get("DETOUR_USER_DAILY_LIMIT", "2"))
+
+
+def _max_waiting() -> int:
+    """차례를 기다리는 진단 수 상한(대기열이 끝없이 길어지지 않게)."""
+    return int(os.environ.get("DETOUR_MAX_WAITING", "10"))
+
+
+def _min_interval() -> int:
+    """같은 방문자가 새 진단을 연달아 만들 수 있는 최소 간격(초) — 반복 요청 차단."""
+    return int(os.environ.get("DETOUR_CREATE_INTERVAL", "60"))
+
+
 KST = timezone(timedelta(hours=9))
+QUEUE_TICK = 10.0      # 대기 화면이 열려 있을 때 이 인스턴스가 할당을 다시 시도하는 간격(초)
+LAUNCH_GRACE = 300     # 자리를 잡고 이만큼 지났는데 그 Sandbox가 돌고 있지 않으면 버려진 자리로 보고 회수한다
+
+# ── 대기열(D-044) ──
+# 상태는 진단 기록에 둔다: diag["job"] = {kind, seq, state: waiting|assigned|cancelled, enqueued_at}.
+# 원자적 할당은 Blob의 '이미 있으면 실패' 쓰기로만 한다(cloud_store.create_exclusive):
+#   queue/<환경>/slot-<n>.json   동시 실행 자리(DETOUR_MAX_ACTIVE개). 해제는 ETag 조건부 삭제.
+#   queue/<환경>/claim/<진단>-<kind>-<seq>.json   같은 작업을 두 인스턴스가 띄우지 않게. 지우지 않는다.
+#   queue/<환경>/day/<한국 날짜>/<n>.json   하루 전체 진단 수 상한(DETOUR_DAILY_LIMIT)을 원자적으로.
+# 대기 화면의 폴링은 동기화된 기록만 읽는다(Blob 쓰기 없음). Blob 쓰기는 실제 할당·하루 한도 확인 때만 한다.
+
+
+def _q(path: str) -> str:
+    return f"queue/{os.environ.get('VERCEL_ENV') or 'local'}/{path}"
+
+
+def _waiting(d: dict) -> bool:
+    return d["status"] in diagnosis.ACTIVE and (d.get("job") or {}).get("state") == "waiting"
+
+
+def release(job: dict | None) -> bool:
+    """실행 자리를 돌려준다(ETag가 같을 때만). 웹·Sandbox 어디서 불러도 된다. 지웠으면 True."""
+    if not job or not job.get("slot"):
+        return False
+    try:
+        return cloud_store.delete_if(job["slot"], job.get("slot_etag"))
+    except Exception:  # noqa: BLE001 — 못 지우면 만료 시각에 회수된다
+        log.warning("실행 자리를 돌려주지 못함: %s", job.get("slot"), exc_info=True)
+        return False
 
 
 
@@ -134,6 +179,17 @@ class CloudStore(diagnosis.DiagnosisStore):
         super().__init__(project_root)
         self._checked: dict = {}
         self._stopped: set = set()
+        self._released: set = set()
+        self.on_finished = None  # 작업 하나가 끝나면 부른다(CloudWorker.dispatch: 다음 대기 작업 할당)
+
+    def _finished(self, job: dict | None) -> None:
+        """끝난 작업의 실행 자리를 돌려주고 다음 차례를 부른다. 인스턴스마다 한 번만."""
+        if not job or job.get("sandbox") in self._released:
+            return
+        self._released.add(job.get("sandbox"))
+        release(job)
+        if self.on_finished:
+            self.on_finished()
 
     def load(self, diagnosis_id: str) -> dict | None:
         diag = super().load(diagnosis_id)
@@ -153,6 +209,8 @@ class CloudStore(diagnosis.DiagnosisStore):
                     sb.stop()
             except Exception:  # noqa: BLE001 — 이미 없으면 그만
                 pass
+            if diag["status"] not in diagnosis.ACTIVE:
+                self._finished(diag["cloud_job"])
         return diag
 
     def _write_synced(self, diagnosis_id: str, text: str) -> None:
@@ -195,27 +253,53 @@ class CloudStore(diagnosis.DiagnosisStore):
         # 끝났거나 Sandbox가 없음: Blob의 결과를 받는다
         cloud_store.pull(self.root, force=True)
         fresh = diagnosis.DiagnosisStore.load(self, did)
-        if fresh and fresh["status"] in diagnosis.ACTIVE and fresh.get("cloud_job", {}).get("sandbox") == job["sandbox"]:
+        if fresh and fresh["status"] in diagnosis.ACTIVE and (fresh.get("cloud_job") or {}).get("sandbox") == job["sandbox"]:
             started = datetime.fromisoformat(job["started_at"])
             if (datetime.now(timezone.utc) - started).total_seconds() > START_GRACE:
-                def mark(d):
+                def mark(d):  # 비정상 종료: 결과 없이 Sandbox가 사라졌다 → 안전하게 실패·중단으로 두고 자리를 돌려준다
                     if d["status"] == "preparing":
                         d["status"], d["error"] = "failed", "진단 작업이 결과를 남기지 못하고 끝났습니다. 다시 시도해 주세요."
                     else:
                         diagnosis._mark_interrupted(d, "worker_error")
-                return self.update(did, mark)
+                    if d.get("job"):
+                        d["job"]["state"] = "failed"
+                fresh = self.update(did, mark)
+                self._finished(job)
+            return fresh
+        self._finished(job)
         return fresh
 
 
 class CloudWorker:
-    """diagnosis.Worker와 같은 모양(submit·request_cancel·cancel_requested·position). 작업마다 Sandbox 하나."""
+    """diagnosis.Worker와 같은 모양(submit·request_cancel·cancel_requested·position). 작업마다 Sandbox 하나.
+
+    submit은 거절하지 않고 대기열에 넣는다(D-044). 실행 자리가 비면 dispatch가 가장 먼저 들어온 작업부터 원자적으로 할당한다.
+    dispatch를 부르는 때: 접수 직후, 작업이 끝난 것을 알았을 때, 대기 화면이 상태를 물을 때(인스턴스마다 QUEUE_TICK초에 한 번)."""
 
     def __init__(self, store: CloudStore, engine: diagnosis.Engine):
         self.store, self.engine = store, engine
         self._lock = threading.Lock()
+        self._dispatch_lock = threading.Lock()
+        self._last_tick = 0.0
+        store.on_finished = self.dispatch
 
     def position(self, diagnosis_id: str) -> int:
-        return 0
+        """앞에 있는 진단 수(실행 중 + 먼저 들어온 대기). 숫자만 — 다른 방문자의 진단 정보는 내지 않는다."""
+        diags = self.store.list(limit=500)
+        me = next((d for d in diags if d["diagnosis_id"] == diagnosis_id), None)
+        if not me or not _waiting(me):
+            return 0
+        mine = me["job"]["enqueued_at"]
+        ahead = sum(1 for d in diags if _waiting(d) and d["job"]["enqueued_at"] < mine)
+        return ahead + self._active_count()
+
+    def tick(self, diagnosis_id: str = "") -> None:
+        """대기 화면의 상태 물음: 기다리는 작업이 있으면 가끔 할당을 다시 시도한다(Blob 쓰기는 자리가 비어 보일 때만)."""
+        if time.time() - self._last_tick < QUEUE_TICK:
+            return
+        self._last_tick = time.time()
+        if any(_waiting(d) for d in self.store.list(limit=500)):
+            self.dispatch()
 
     def _cancel_path(self, diagnosis_id: str) -> Path:
         return self.store.dir(diagnosis_id) / "cancel_requested"
@@ -226,6 +310,13 @@ class CloudWorker:
 
     def request_cancel(self, diagnosis_id: str) -> None:
         diag = diagnosis.DiagnosisStore.load(self.store, diagnosis_id)
+        if diag and _waiting(diag):  # 아직 차례가 오지 않았다: 바로 취소(자리를 잡은 적이 없으니 돌려줄 것도 없다)
+            def mark(d):
+                if _waiting(d):
+                    diagnosis._mark_interrupted(d, "user_cancel")
+                    d["job"]["state"] = "cancelled"
+            self.store.update(diagnosis_id, mark)
+            return
         p = self._cancel_path(diagnosis_id)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(_now(), encoding="utf-8")
@@ -243,53 +334,167 @@ class CloudWorker:
                    if d["diagnosis_id"] != exclude and d["status"] in diagnosis.ACTIVE and d.get("cloud_job")
                    and datetime.fromisoformat(d["cloud_job"]["started_at"]) > horizon)
 
-    def _started_today(self) -> int:
+    def _started_today(self, workspace: str | None = None) -> int:
         today = datetime.now(KST).date().isoformat()
-        return sum(1 for d in self.store.list(limit=500) if d.get("cloud_started_day") == today)
+        return sum(1 for d in self.store.list(limit=500) if d.get("cloud_started_day") == today
+                   and (workspace is None or d.get("workspace_id") == workspace))
 
-    def start_blocked_reason(self, exclude: str = "") -> str | None:
-        """새 진단을 지금 시작할 수 없으면 그 이유(화면에 그대로 보인다)."""
+    def start_blocked_reason(self, exclude: str = "", workspace: str | None = None) -> str | None:
+        """새 진단을 받을 수 없으면 그 이유(화면에 그대로 보인다). 다른 진단이 돌고 있다는 이유로는 막지 않는다 — 대기열에 넣는다.
+        전체 하루 한도·대기열 길이, 그리고 방문자(공간)별: 진행·대기 중 1건, 하루 한도, 연속 요청 간격."""
         limit = _daily_limit()
         if limit and self._started_today() >= limit:
             return f"오늘 진단 가능 횟수({limit}건)를 모두 사용했습니다. 내일(한국 시간 0시 이후) 다시 시도해 주세요."
-        if self._active_count(exclude) >= _max_active():
-            return "지금 다른 진단이 진행 중입니다. 진행 중인 진단이 끝난 뒤 다시 시도해 주세요."
+        diags = [d for d in self.store.list(limit=500) if d["diagnosis_id"] != exclude]
+        if sum(1 for d in diags if _waiting(d)) >= _max_waiting():
+            return "지금 차례를 기다리는 진단이 많습니다. 잠시 뒤 다시 시도해 주세요."
+        if workspace:
+            mine = [d for d in diags if d.get("workspace_id") == workspace]
+            if any(d["status"] in diagnosis.ACTIVE for d in mine):
+                return "이미 진행 중이거나 차례를 기다리는 진단이 있습니다. 그 진단이 끝난 뒤 새 진단을 시작해 주세요."
+            ulimit = _user_daily_limit()
+            if ulimit and self._started_today(workspace) >= ulimit:
+                return f"한 사람이 하루에 시작할 수 있는 진단({ulimit}건)을 모두 사용했습니다. 내일 다시 시도해 주세요."
+            last = max((datetime.fromisoformat(d["created_at"]) for d in mine if d.get("created_at")), default=None)
+            if last and (datetime.now(timezone.utc) - last).total_seconds() < _min_interval():
+                return "방금 진단을 만들었습니다. 잠시 뒤 다시 시도해 주세요."
         return None
 
     def submit(self, kind: str, diagnosis_id: str) -> None:
-        name = sandbox_name(diagnosis_id, kind)
+        """작업을 받는다: 대기 상태로 기록하고(진단 ID가 작업 ID) 할당을 시도한다. 준비 단계는 하루 전체 한도표를 먼저 받는다."""
         try:
             self._cancel_path(diagnosis_id).unlink()
         except OSError:
             pass
-        with self._lock:
-            cloud_store.pull(self.store.root, force=True)  # 다른 인스턴스가 방금 시작한 진단까지 세고 판단한다
+        if kind == "prepare":
+            diag = diagnosis.DiagnosisStore.load(self.store, diagnosis_id)
+            if diag and not diag.get("cloud_started_day") and not self._take_daily_ticket(diagnosis_id):
+                return self._fail(diagnosis_id, kind, f"오늘 진단 가능 횟수({_daily_limit()}건)를 모두 사용했습니다. "
+                                                      "내일(한국 시간 0시 이후) 다시 시도해 주세요.")
+
+        def mark(d):
+            seq = int((d.get("job") or {}).get("seq") or 0) + 1
+            d["job"] = {"kind": kind, "seq": seq, "state": "waiting", "enqueued_at": datetime.now(timezone.utc).isoformat()}
+            release(d.pop("cloud_job", None))  # 이전 단계(끝난 준비·중단된 수행)의 자리를 돌려주고, '실행 중'으로 세지지 않게
             if kind == "prepare":
-                reason = self.start_blocked_reason(exclude=diagnosis_id)
-            else:  # 이미 시작한 진단의 수행·이어서 수행: 하루 횟수는 세지 않고 동시 실행만 본다
-                reason = ("지금 다른 진단이 진행 중입니다. 진행 중인 진단이 끝난 뒤 다시 시도해 주세요."
-                          if self._active_count(exclude=diagnosis_id) >= _max_active() else None)
-            if reason:
-                return self._fail(diagnosis_id, kind, reason)
+                d["stage"] = "waiting"
+                d.setdefault("cloud_started_day", datetime.now(KST).date().isoformat())
 
-            def mark(d):
-                d["cloud_job"] = {"sandbox": name, "kind": kind, "started_at": _now()}
-                if kind == "prepare" and not d.get("cloud_started_day"):
-                    d["cloud_started_day"] = datetime.now(KST).date().isoformat()
-
-            diag = self.store.update(diagnosis_id, mark)
-        if diag is None:
-            return None
-        try:
-            self._launch(name, kind, diag)
-        except Exception as e:  # noqa: BLE001
-            log.exception("Sandbox를 시작하지 못함: %s", diagnosis_id)
-            self._fail(diagnosis_id, kind, f"진단 작업 환경을 시작하지 못했습니다({type(e).__name__}). 잠시 뒤 다시 시도해 주세요.")
+        if self.store.update(diagnosis_id, mark) is not None:
+            self.dispatch()
         return None
+
+    def _take_daily_ticket(self, diagnosis_id: str) -> bool:
+        """하루 전체 한도를 원자적으로 센다: 오늘 날짜의 n번 표를 '없을 때만 만들기'로 받는다."""
+        limit = _daily_limit()
+        if not limit:
+            return True
+        day = datetime.now(KST).date().isoformat()
+        for n in range(min(self._started_today(), limit), limit):
+            if cloud_store.create_exclusive(_q(f"day/{day}/{n}.json"), diagnosis_id.encode()):
+                return True
+        return False
+
+    def dispatch(self) -> None:
+        """비어 있는 실행 자리에 가장 먼저 들어온 대기 작업부터 할당한다. 이 인스턴스에서 동시에 한 번만 돈다."""
+        if not self._dispatch_lock.acquire(blocking=False):
+            return
+        try:
+            for d in self.store.list(limit=500):  # 돌고 있는 작업의 상태부터 확인(끝났으면 자리를 돌려받는다)
+                if d["status"] in diagnosis.ACTIVE and d.get("cloud_job"):
+                    self.store.load(d["diagnosis_id"])
+                elif d.get("cloud_job") and d["status"] not in diagnosis.ACTIVE:
+                    self.store._finished(d["cloud_job"])
+            running = self._active_count()
+            waiting = sorted((d for d in self.store.list(limit=500) if _waiting(d)), key=lambda d: d["job"]["enqueued_at"])
+            for d in waiting:
+                if running >= _max_active():
+                    break
+                result = self._assign(d)
+                if result == "no_slot":
+                    break
+                if result == "launched":
+                    running += 1
+        finally:
+            self._dispatch_lock.release()
+
+    def _assign(self, diag: dict) -> str:
+        """작업 하나를 원자적으로 맡는다: 작업표(claim) → 실행 자리(slot) → 기록 → Sandbox. 결과: launched·taken·no_slot."""
+        did, job = diag["diagnosis_id"], diag["job"]
+        kind, seq = job["kind"], job["seq"]
+        name = sandbox_name(did, kind)
+        now = datetime.now(timezone.utc)
+        body = json.dumps({"diagnosis_id": did, "kind": kind, "seq": seq, "sandbox": name, "acquired_at": now.isoformat(),
+                           "expires_at": (now + timedelta(seconds=_timeout() + LAUNCH_GRACE)).isoformat()}).encode()
+        claim_path = _q(f"claim/{did}-{kind}-{seq}.json")
+        claim_etag = cloud_store.create_exclusive(claim_path, body)
+        if claim_etag is None:
+            return "taken"  # 다른 인스턴스가 이미 맡았다(이 인스턴스의 기록이 늦었다)
+        slot = self._take_slot(body)
+        if slot is None:
+            cloud_store.delete_if(claim_path, claim_etag)  # 다음 기회에 다시 맡을 수 있게
+            return "no_slot"
+        slot_path, slot_etag = slot
+        record = {"sandbox": name, "kind": kind, "started_at": _now(), "slot": slot_path, "slot_etag": slot_etag}
+
+        def mark(d):
+            if (d.get("job") or {}).get("seq") != seq or not _waiting(d):
+                return  # 그사이 취소·재접수됐다
+            d["job"].update(state="assigned", assigned_at=_now())
+            d["cloud_job"] = record
+            if kind == "prepare":
+                d["stage"] = "observe"
+
+        with self._lock:
+            fresh = self.store.update(did, mark)
+        if not fresh or (fresh.get("cloud_job") or {}).get("sandbox") != name:
+            release(record)
+            return "taken"
+        try:
+            self._launch(name, kind, fresh)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Sandbox를 시작하지 못함: %s", did)
+            self._fail(did, kind, f"진단 작업 환경을 시작하지 못했습니다({type(e).__name__}). 잠시 뒤 다시 시도해 주세요.")
+        return "launched"
+
+    def _take_slot(self, body: bytes) -> tuple | None:
+        for n in range(_max_active()):
+            path = _q(f"slot-{n}.json")
+            for _ in range(2):
+                etag = cloud_store.create_exclusive(path, body)
+                if etag:
+                    return path, etag
+                cur = cloud_store.read_entry(path)
+                if cur is None:
+                    continue  # 방금 풀렸다: 한 번 더
+                if not self._stale(cur[0]):
+                    break
+                log.warning("버려진 실행 자리를 회수: %s", path)
+                cloud_store.delete_if(path, cur[1])
+        return None
+
+    def _stale(self, raw: bytes) -> bool:
+        """만료됐거나, 잡은 지 LAUNCH_GRACE가 지났는데 그 Sandbox가 돌고 있지 않은 자리."""
+        try:
+            lease = json.loads(raw)
+            now = datetime.now(timezone.utc)
+            if datetime.fromisoformat(lease["expires_at"]) < now:
+                return True
+            if (now - datetime.fromisoformat(lease["acquired_at"])).total_seconds() < LAUNCH_GRACE:
+                return False
+        except Exception:  # noqa: BLE001 — 읽을 수 없는 자리는 버려진 것으로 본다
+            return True
+        try:
+            sb = _sandbox_api().get_sandbox(name=lease["sandbox"])
+            return str(getattr(sb.status, "value", sb.status)).lower() not in ("pending", "running")
+        except Exception:  # noqa: BLE001 — 없다
+            return True
 
     def _fail(self, diagnosis_id: str, kind: str, message: str) -> None:
         def mark(d):
-            d.pop("cloud_job", None)
+            release(d.pop("cloud_job", None))
+            if d.get("job"):
+                d["job"]["state"] = "failed"
             if kind == "prepare":
                 d["status"], d["error"] = "failed", message
             else:

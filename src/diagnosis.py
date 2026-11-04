@@ -321,7 +321,7 @@ def create_for_task_set(store: "DiagnosisStore", ts: dict, version_no: int, chan
 # ---------------------------------------------------------------------------
 
 
-STAGE_TEXT = {"observe": "사이트 첫 화면을 관찰하는 중", "discover": "사용자가 하려 할 과제를 찾는 중",
+STAGE_TEXT = {"waiting": "실행 차례를 기다리는 중", "observe": "사이트 첫 화면을 관찰하는 중", "discover": "사용자가 하려 할 과제를 찾는 중",
               "validate": "과제마다 성공 기준을 만드는 중"}
 PHASE_TEXT = {"execute": "에이전트가 길을 찾는 중", "judge": "독립 판정자가 도착 화면을 확인하는 중",
               "analyze": "단계별 마찰 지표를 계산하는 중"}

@@ -290,7 +290,7 @@ class CloudDiagnosisE2ETest(unittest.TestCase):
 
 
 class CloudLimitsTest(unittest.TestCase):
-    """하루 3건·동시 1건(DETOUR_DAILY_LIMIT·DETOUR_MAX_ACTIVE 기본값). 막히면 진단을 만들지 않고 이유를 보여 준다."""
+    """하루 3건(DETOUR_DAILY_LIMIT)·방문자별 1건씩. 막히면 진단을 만들지 않고 이유를 보여 준다. 동시 실행 1건을 넘는 요청은 대기열(D-044)."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="cloud_limit_"))
@@ -323,11 +323,13 @@ class CloudLimitsTest(unittest.TestCase):
             if d["status"] in diagnosis.ACTIVE:
                 store.update(d["diagnosis_id"], lambda x: x.update(status="completed"))
 
+    @patch.dict(os.environ, {"DETOUR_USER_DAILY_LIMIT": "0", "DETOUR_CREATE_INTERVAL": "0"})
     def test_one_at_a_time_and_three_per_day(self):
+        """같은 방문자는 자기 진단이 끝나야 새로 시작하고(다른 방문자는 대기열, test_job_queue), 전체는 하루 3건."""
         self.assertEqual(self.create().status_code, 303)
         busy = self.create()
         self.assertEqual(busy.status_code, 429)
-        self.assertIn("다른 진단이 진행 중", busy.get_data(as_text=True))
+        self.assertIn("이미 진행 중이거나 차례를 기다리는", busy.get_data(as_text=True))
         self.assertEqual(len(diagnosis.DiagnosisStore(self.root).list()), 1)  # 막힌 요청은 진단을 만들지 않는다
         for _ in range(2):
             self.finish_all()

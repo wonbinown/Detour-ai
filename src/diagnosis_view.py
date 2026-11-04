@@ -214,7 +214,8 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
     """진단 화면 전체 값. urls: {"screenshot": f(pid, file), "observation": f(run_id), "task": f(did, tid)}."""
     status = diag["status"]
     stage_list = STAGES[:1] if diag.get("task_set") else STAGES  # 과제 세트 재진단은 관찰만(F3)
-    stage_index = next((i for i, (k, _) in enumerate(stage_list) if k == diag.get("stage")), len(stage_list))
+    stage_index = -1 if diag.get("stage") == "waiting" else \
+        next((i for i, (k, _) in enumerate(stage_list) if k == diag.get("stage")), len(stage_list))  # 대기 중: 아직 아무 단계도 시작 전
     stages = [{"label": label, "state": "done" if i < stage_index else ("now" if i == stage_index and status == "preparing" else "todo")}
               for i, (_, label) in enumerate(stage_list)]
     rows = task_rows(project_root, diag, urls)

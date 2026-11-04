@@ -58,6 +58,10 @@ def main(kind: str, diagnosis_id: str) -> int:
             time.sleep(2 * (attempt + 1))
     else:
         code = 2
+    # 결과를 올린 뒤 실행 자리를 돌려준다(다음 대기 작업이 바로 시작될 수 있게). 못 돌려주면 웹이 끝난 것을 보고 돌려준다
+    from . import cloud_runner
+
+    cloud_runner.release((store.load(diagnosis_id) or {}).get("cloud_job"))
     return code
 
 

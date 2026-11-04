@@ -12,6 +12,7 @@ Vercel 함수의 data/는 인스턴스마다 따로이고 사라진다. 그래�
 
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import secrets
@@ -20,6 +21,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 
 def _root_prefix() -> str:
     """환경마다 따로 쌓는다: Preview와 Production이 같은 저장소를 써도 기록이 섞이지 않는다(VERCEL_ENV)."""
@@ -153,21 +155,92 @@ class _DirBlob:
         return [SimpleNamespace(pathname=p.relative_to(self.base).as_posix()) for p in sorted(self.base.rglob("*"))
                 if p.is_file() and p.relative_to(self.base).as_posix().startswith(prefix)]
 
+    @staticmethod
+    def _etag(path: Path) -> str:
+        st = path.stat()
+        return f"{st.st_mtime_ns:x}-{hashlib.sha1(path.read_bytes()).hexdigest()[:12]}"  # 프로세스가 달라도 같은 값
+
     def get_blob(self, pathname: str, access: str = "private"):
         from types import SimpleNamespace
 
-        return SimpleNamespace(body=(self.base / pathname).read_bytes())
+        p = self.base / pathname
+        if not p.exists():
+            raise FileNotFoundError(pathname)
+        return SimpleNamespace(body=p.read_bytes(), metadata=SimpleNamespace(etag=self._etag(p)))
 
-    def put_blob(self, pathname: str, body: bytes, **_kw):
+    def put_blob(self, pathname: str, body: bytes, allow_overwrite: bool = True, **_kw):
         dest = self.base / pathname
         dest.parent.mkdir(parents=True, exist_ok=True)
+        if not allow_overwrite:  # Blob의 '이미 있으면 실패'와 같게: 만들기 자체가 원자적이어야 한다
+            fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            with os.fdopen(fd, "wb") as f:
+                f.write(body)
+            return SimpleNamespace(etag=self._etag(dest))
         tmp = dest.with_name(dest.name + ".part")
         tmp.write_bytes(body)
         os.replace(tmp, dest)
+        return SimpleNamespace(etag=self._etag(dest))
 
-    def delete_blob(self, pathnames):
+    def delete_blob(self, pathnames, if_match: str | None = None):
         for p in [pathnames] if isinstance(pathnames, str) else pathnames:
-            (self.base / p).unlink(missing_ok=True)
+            path = self.base / p
+            if if_match is not None:
+                if not path.exists() or self._etag(path) != if_match:
+                    raise _PreconditionFailed(p)
+            path.unlink(missing_ok=True)
+
+
+class _PreconditionFailed(Exception):
+    pass
+
+
+# ── 원자적 점유(진단 대기열, cloud_runner) ──
+# Blob에는 '이미 있으면 실패'하는 쓰기(allow_overwrite=False)와 ETag 조건부 삭제가 있다. 여러 Vercel 인스턴스가
+# 같은 자리·같은 작업을 동시에 잡지 않게 이것만 쓴다. 쓰기는 고급 작업(Hobby 월 2,000회)이라 실제 할당 때만, 삭제는 무료다.
+
+
+def create_exclusive(pathname: str, body: bytes) -> str | None:
+    """없을 때만 만든다. 만들었으면 ETag, 이미 있으면 None."""
+    blob = _blob()
+    try:
+        if isinstance(blob, _DirBlob):
+            return blob.put_blob(pathname, body, allow_overwrite=False).etag
+        return blob.put_blob(pathname, body, access="private", allow_overwrite=False,
+                             content_type="application/json", cache_control_max_age=60).etag
+    except FileExistsError:
+        return None
+    except Exception:
+        if read_entry(pathname) is not None:  # 이미 있어서 거절됐다
+            return None
+        raise
+
+
+def read_entry(pathname: str) -> tuple | None:
+    """(내용, ETag) 또는 없으면 None."""
+    try:
+        r = _blob().get_blob(pathname, access="private")
+    except FileNotFoundError:
+        return None
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "BlobNotFoundError":
+            return None
+        raise
+    return r.body, getattr(r.metadata, "etag", None)
+
+
+def delete_if(pathname: str, etag: str | None) -> bool:
+    """ETag가 같을 때만 지운다(그사이 다른 인스턴스가 다시 잡았으면 지우지 않는다). 지웠으면 True."""
+    if not etag:
+        return False
+    try:
+        _blob().delete_blob(pathname, if_match=etag)
+        return True
+    except _PreconditionFailed:
+        return False
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ in ("BlobPreconditionFailedError", "BlobNotFoundError"):
+            return False
+        raise
 
 
 def _name(pathname: str) -> str:
