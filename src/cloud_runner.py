@@ -300,12 +300,14 @@ class CloudWorker:
     def _launch(self, name: str, kind: str, diag: dict) -> None:
         sbx = _sandbox_api()
         root = self.store.root
-        kwargs = {"name": name, "execution_time_limit": _timeout(), "destroy": False,
+        # persistent=False: 기본(영구)은 멈출 때마다 약 1.5GB 스냅샷을 남긴다 — Hobby 스냅샷 저장(평생 15GB)을 금방 채운다
+        kwargs = {"name": name, "execution_time_limit": _timeout(), "destroy": False, "persistent": False,
                   "tags": {"app": "detour", "kind": kind}}
         snap = os.environ.get("DETOUR_SANDBOX_SNAPSHOT")
         if snap:
             kwargs["source"] = sbx.SnapshotSource(snapshot_id=snap)
         sb = sbx.create_sandbox(**kwargs)
+        sb.run_command("mkdir", ["-p", SBX_HOME])  # 비영구 Sandbox에는 이 폴더가 처음에 없다
         fs = sb.fs
         fs.write_bytes(f"{SBX_HOME}/app.tar.gz", code_tarball())
         fs.write_bytes(f"{SBX_HOME}/data.tar.gz", cloud_store.tar_files(root, related_files(root, diag)))

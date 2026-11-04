@@ -136,6 +136,10 @@ class FakeSandbox:
         self.status = "stopped"
         return self
 
+    def run_command(self, cmd, args=None, **_kw):
+        if cmd == "mkdir":
+            self.base.mkdir(parents=True, exist_ok=True)
+
     def create_command(self, cmd, args, sudo=False):
         _script, kind, diagnosis_id = args
         app, work = self.base / "app", self.base / "work" / "data"
@@ -167,7 +171,8 @@ class FakeSandboxApi:
     def SnapshotSource(self, **kw):  # noqa: N802
         return kw
 
-    def create_sandbox(self, *, name, **_kw):
+    def create_sandbox(self, *, name, **kw):
+        assert kw.get("persistent") is False, "영구 Sandbox는 멈출 때마다 스냅샷을 남긴다"
         sb = FakeSandbox(name, self.base / name, self.env)
         FakeSandbox.registry[name] = sb
         FakeSandbox.created.append(name)
