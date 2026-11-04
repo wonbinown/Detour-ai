@@ -32,8 +32,24 @@ WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "r
                    "contribution_withdraw", "site_import_tasks", "share_diagnosis", "unshare_diagnosis"}
 
 
+def _auth_flag() -> str:
+    return os.environ.get("DETOUR_AUTH", "auto").strip().lower()
+
+
 def enabled() -> bool:
-    return os.environ.get("DETOUR_AUTH", "off").strip().lower() in ("on", "1", "true", "yes")
+    """로그인 기능을 켜는가. DETOUR_AUTH=on(로그인 필수), 또는 자동: 계정 저장소(DATABASE_URL, Neon)가 연결돼 있으면(D-046)."""
+    flag = _auth_flag()
+    if flag in ("on", "1", "true", "yes", "required"):
+        return True
+    if flag in ("off", "0", "false", "no"):
+        return False
+    return bool(platform_db.database_url())
+
+
+def login_optional() -> bool:
+    """로그인 선택 모드(공개 사이트, D-046): 로그인하지 않아도 익명 공간에서 진단할 수 있고, 로그인하면 내 계정 공간을 쓴다.
+    DETOUR_AUTH=on(로컬 서비스 실행, D-041)은 예전처럼 로그인 필수."""
+    return enabled() and _auth_flag() not in ("on", "1", "true", "yes", "required")
 
 
 # ── 비로그인 방문자 분리(공개 배포) ──
@@ -78,10 +94,15 @@ def shared_tokens() -> set:
 
 
 def ensure_secret(app) -> None:
-    """로그인 모드는 서명 키 없이 시작하지 않는다(AC-10). 쿠키: HttpOnly, SameSite=Lax."""
+    """로그인 모드는 서명 키 없이 시작하지 않는다(AC-10). 쿠키: HttpOnly, SameSite=Lax.
+    키: DETOUR_SECRET_KEY, 없으면 계정 저장소(Neon)에 한 번 만든 공유 키(모든 인스턴스가 같은 키로 세션을 읽는다)."""
     if not enabled():
         return
     key = os.environ.get("DETOUR_SECRET_KEY", "")
+    if len(key) < 16 and not getattr(app, "_detour_db_secret", None):
+        app._detour_db_secret = platform_db.app_secret(Path(app.root_path).parent) or ""
+    if len(key) < 16:
+        key = app._detour_db_secret
     if len(key) < 16:
         raise RuntimeError("DETOUR_AUTH=on에는 16자 이상의 DETOUR_SECRET_KEY가 필요합니다.")
     if app.secret_key != key:
@@ -111,6 +132,11 @@ def load_context(project_root: Path) -> None:
         if session.get("uid"):
             session.clear()
         g.workspace_id = None  # 로그인하지 않은 방문자는 어떤 공간의 기록도 소유하지 않는다(‘이 컴퓨터’ 기록 누출 금지, D-041)
+        if login_optional():  # 로그인 선택 모드: 익명 공간(쿠키)에서 쓴다 — 비로그인 방문자 분리와 같다
+            token = request.cookies.get(GUEST_COOKIE)
+            if not _valid_token(token):
+                token = g.new_guest_token = secrets.token_urlsafe(32)
+            g.guest, g.workspace_id, g.role = True, guest_workspace(token), "owner"
         return
     wss = platform_db.workspaces_for(project_root, user["id"])
     current = next((w for w in wss if w["id"] == session.get("ws")), wss[0] if wss else None)
@@ -132,6 +158,22 @@ def same_origin() -> bool:
 
 def can_write() -> bool:
     return not g.get("auth") or g.get("role") in platform_db.WRITE_ROLES
+
+
+def guest_token() -> str | None:
+    """이 브라우저의 익명 공간 쿠키(소유 증명). 없거나 형식이 틀리면 None."""
+    token = request.cookies.get(GUEST_COOKIE)
+    return token if _valid_token(token) else None
+
+
+# 로그인 선택 모드에서도 계정이 있어야 하는 화면(공간·구성원·초대·데이터 제공·공동 연구·관리)
+ACCOUNT_ENDPOINTS = {"workspace_new", "workspace_switch", "local_records", "members_page", "members_invite",
+                     "members_remove", "members_role", "invite_accept", "invite_revoke", "contributions_page",
+                     "contribution_new", "contribution_page", "contribution_approve", "contribution_withdraw",
+                     "groups_page", "group_new", "group_page", "group_close", "group_leave", "group_invite_new",
+                     "group_invite_accept", "group_contribution", "group_contribution_decide", "group_contribution_review",
+                     "admin_sites", "admin_site_review", "admin_contributions", "admin_contribution_review",
+                     "project_site_link", "site_import_tasks", "site_suggest"}
 
 
 def workspace_for_new() -> str | None:

@@ -5,3 +5,4 @@ openai==3.22.1
 python-dotenv==1.2.3
 waitress==3.0.2         # 운영 WSGI 서버(src/serve.py, D-039)
 vercel==0.12.2          # Vercel 배포: Sandbox(진단 실행)·Blob(기록 저장). 로컬 실행에서는 쓰지 않는다
+psycopg[binary]==3.2.10  # 계정 저장소(Neon Postgres, D-046). DATABASE_URL이 있을 때만 쓴다

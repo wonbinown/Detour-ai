@@ -79,14 +79,19 @@
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
-      {% if auth_on and not current_user %}
+      {% if auth_on and not current_user and not login_optional %}
       <a href="{{ url_for('sites_page') }}">사이트 탐색</a>
       <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
       <a class="btn line sm top-guest" href="{{ url_for('auth_signup') }}">가입</a>
       {% else %}
-      <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>프로젝트</a>
+      {% if login_optional %}<a href="{{ url_for('sites_page') }}"{% if here in ('sites_page', 'site_page') %} aria-current="page"{% endif %}>사이트 탐색</a>{% endif %}
+      <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
       {% if can_write %}<a class="btn line sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endif %}
+      {% if login_optional and not current_user %}
+      <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
+      <a class="btn solid sm top-guest" href="{{ url_for('auth_signup') }}" data-testid="top-signup">회원가입</a>
+      {% endif %}
       {% if auth_on and current_user %}
       <span class="top-ws" data-testid="top-workspace">{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}</span>
       <form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm" type="submit">로그아웃</button></form>
@@ -115,6 +120,7 @@
   <main id="main">
     {% block bleed %}{% endblock %}
     <div class="page">
+    {% with msgs = get_flashed_messages() %}{% if msgs %}<div class="notice" role="status" data-testid="flash">{% for m in msgs %}<p>{{ m }}</p>{% endfor %}</div>{% endif %}{% endwith %}
     {% if flow_step %}
     {% set FLOW = flow_labels or ['주소 입력', '과제 검토', '수행', '리포트'] %}
     <ol class="flow" aria-label="진행 단계">

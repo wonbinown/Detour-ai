@@ -42,7 +42,8 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
+from flask.sessions import SecureCookieSessionInterface
 
 from . import (
     access,
@@ -102,6 +103,22 @@ app.logger.setLevel(logging.INFO)
 # 로그인 모드(PLAT-01, D-034)는 시작할 때 서명 키를 정한다. 세션은 요청 처리보다 먼저 열리므로 여기서 해야 한다.
 if access.enabled():
     access.ensure_secret(app)
+
+
+class _LazySecretSession(SecureCookieSessionInterface):
+    """세션을 여는 순간에 서명 키를 준비한다. 키를 계정 저장소(Neon)에서 받는 경우(D-046), 새 인스턴스의 첫 요청이
+    가입·로그인이어도 세션을 쓸 수 있게(import 때 저장소에 닿지 못했어도)."""
+
+    def get_signing_serializer(self, app):
+        if not app.secret_key and access.enabled():
+            try:
+                access.ensure_secret(app)
+            except Exception:  # noqa: BLE001 — 키가 없으면 세션 없이 응답한다(로그인만 안 된다)
+                app.logger.exception("세션 서명 키를 준비하지 못함")
+        return super().get_signing_serializer(app)
+
+
+app.session_interface = _LazySecretSession()
 server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-039)
 # 값 자체는 절대 로그에 남기지 않는다 — .llm_client가 .env를 이미 읽은
 # 뒤이므로(위 import 시점에 처리됨), 여기서는 그 결과만 확인한다. 매번
@@ -185,6 +202,8 @@ def _auth_gate():
         abort(403)
     if endpoint in access.PUBLIC_ENDPOINTS or not request.endpoint:  # 없는 경로는 그대로 404(로그인으로 보내지 않는다)
         return None
+    if not g.user and access.login_optional() and endpoint not in access.ACCOUNT_ENDPOINTS:
+        return None  # 로그인 선택 모드(D-046): 익명 공간에서 진단·기록을 쓴다. 계정 화면만 로그인을 요구한다
     if not g.user:
         if request.method == "POST" and endpoint == "create_diagnosis":
             # 홈에서 주소를 넣고 시작했으면 로그인 뒤 그 주소가 채워진 홈으로 돌아온다(D-041)
@@ -199,7 +218,8 @@ def _auth_gate():
 def _inject_auth():
     return {"auth_on": g.get("auth", False), "current_user": g.get("user"), "my_workspaces": g.get("workspaces") or [],
             "current_workspace": g.get("workspace_id"), "can_write": access.can_write(), "is_operator": access.is_operator(),
-            "is_platform_admin": catalog.is_admin(g.get("user"))}
+            "is_platform_admin": catalog.is_admin(g.get("user")),
+            "login_optional": bool(g.get("auth")) and access.login_optional()}
 
 
 @app.context_processor
@@ -1284,6 +1304,27 @@ def _start_session(user_id: str, workspace_id: str | None) -> None:
     session["uid"] = user_id
     if workspace_id:
         session["ws"] = workspace_id
+        claimed = _claim_guest_records(workspace_id)
+        if claimed:
+            flash(f"이 브라우저에서 로그인 전에 만든 진단 {claimed}건을 내 작업 공간으로 가져왔습니다.")
+
+
+def _claim_guest_records(workspace_id: str) -> int:
+    """로그인 전 익명 진단을 계정 공간으로 옮긴다(D-046). 소유 증명은 그 익명 공간을 만든 브라우저 쿠키뿐이다 —
+    추측할 수 없는 값이고, 공간 ID는 그 해시라 다른 사람의 익명 기록을 가져올 수 없다."""
+    token = access.guest_token()
+    if not token or not access.login_optional():
+        return 0
+    guest_ws = access.guest_workspace(token)
+    store = diagnosis.DiagnosisStore(PROJECT_ROOT)
+    moved = 0
+    for d in store.list(limit=100000):
+        if d.get("workspace_id") == guest_ws:
+            store.update(d["diagnosis_id"], lambda x: x.update(workspace_id=workspace_id) if x.get("workspace_id") == guest_ws else None)
+            moved += 1
+    if moved:
+        platform_db.record_event(PROJECT_ROOT, "claim_guest_records", "ok", session.get("uid"), f"{workspace_id}:{moved}")
+    return moved
 
 
 @app.route("/auth/login", methods=["GET", "POST"])

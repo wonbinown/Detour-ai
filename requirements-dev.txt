@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest==9.1.1
 rank_bm25==0.2.2        # knowledge_rag/retrieval_baseline.py
+pgserver==0.1.4  # 계정 저장소 테스트용 내장 Postgres(tests/test_accounts_pg.py)
