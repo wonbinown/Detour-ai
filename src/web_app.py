@@ -122,7 +122,10 @@ def _cloud_sync_in():
 
     set_headers(dict(request.headers))  # Sandbox를 만들 때 쓰는 OIDC 토큰은 요청 헤더로 온다
     try:
-        cloud_store.pull(PROJECT_ROOT, force=request.method == "POST")
+        # 진단 상태 폴링(2초마다)은 Blob 목록을 보지 않는다 — 진행 상황은 Sandbox에서, 끝난 결과는 끝을 안 순간 받는다.
+        # Blob 목록 조회는 Hobby 고급 작업(월 2,000회)이라 폴링마다 하면 한도를 넘는다(D-045)
+        if request.endpoint != "diagnosis_api":
+            cloud_store.pull(PROJECT_ROOT, force=request.method == "POST")
     except Exception:  # noqa: BLE001 — 받지 못해도 지금 기록으로 응답한다
         app.logger.exception("기록을 받지 못함")
     g._sync_before = cloud_store.snapshot(PROJECT_ROOT)
@@ -678,8 +681,13 @@ def diagnosis_page(diagnosis_id):
 
 @app.route("/api/diagnoses/<diagnosis_id>")
 def diagnosis_api(diagnosis_id):
+    if cloud_store.enabled() and diagnosis.valid_id(diagnosis_id) and \
+            diagnosis.DiagnosisStore(PROJECT_ROOT).load(diagnosis_id) is None:
+        cloud_store.pull(PROJECT_ROOT, force=True)  # 이 인스턴스가 처음 보는 진단일 때만(새로 뜬 인스턴스)
     store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
     if diag["status"] in diagnosis.ACTIVE and hasattr(worker, "tick"):  # 대기 중이면 가끔 할당을 다시 시도(cloud_runner)
+        if not diag.get("cloud_job"):  # 차례를 기다리는 중: 다른 인스턴스가 맡았는지 알려면 기록을 받아야 한다(60초에 한 번)
+            cloud_store.pull(PROJECT_ROOT)
         worker.tick(diagnosis_id)
         diag = store.load(diagnosis_id) or diag
     return jsonify(diagnosis_id=diagnosis_id, status=diag["status"], revision=diag["revision"],

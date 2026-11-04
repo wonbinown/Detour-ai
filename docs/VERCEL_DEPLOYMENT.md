@@ -24,11 +24,13 @@
 
 | 항목 | 기본값 | 환경 변수 |
 |---|---|---|
-| 하루(한국 시간) 새 진단 | 3건 | `DETOUR_DAILY_LIMIT` |
+| 한 달 새 진단(무료 Sandbox 예산, D-045) | Production 100 · Preview 20 | `DETOUR_MONTHLY_LIMIT` |
+| 하루 전체 새 진단(한 달 몫 보호) | Production 10 · Preview 20 | `DETOUR_DAILY_LIMIT` (0이면 없음) |
 | 동시 실행 | 1건(넘는 요청은 대기열, D-044) | `DETOUR_MAX_ACTIVE` |
-| 방문자별 하루 새 진단 | 2건 | `DETOUR_USER_DAILY_LIMIT` |
+| 방문자별 하루 새 진단 | 3건(Preview 없음) | `DETOUR_USER_DAILY_LIMIT` |
 | 대기열 길이 | 10건 | `DETOUR_MAX_WAITING` |
-| 같은 방문자 연속 생성 간격 | 60초 | `DETOUR_CREATE_INTERVAL` |
+| 같은 방문자 연속 생성 간격 | 60초(Preview 없음) | `DETOUR_CREATE_INTERVAL` |
+| 준비 단계 Sandbox 제한 시간 | 900초 | `DETOUR_SANDBOX_TIMEOUT_PREPARE` |
 | 진단 1건 LLM 호출 | 120회 | `DETOUR_DIAGNOSIS_MAX_CALLS` |
 | Sandbox 제한 시간 | 2400초 | `DETOUR_SANDBOX_TIMEOUT` |
 

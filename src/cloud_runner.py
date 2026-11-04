@@ -64,8 +64,24 @@ def sandbox_name(diagnosis_id: str, kind: str) -> str:
     return f"dx-{diagnosis_id.lower().replace('_', '-')}-{kind}-{secrets.token_hex(2)}"
 
 
-def _timeout() -> int:
+def _timeout(kind: str = "run") -> int:
+    """Sandbox 제한 시간. 끝난 Sandbox가 남아 있으면 메모리(Hobby 420 GB-시간/월)를 쓰므로 준비는 짧게 둔다."""
+    if kind == "prepare":
+        return int(os.environ.get("DETOUR_SANDBOX_TIMEOUT_PREPARE", "900"))
     return int(os.environ.get("DETOUR_SANDBOX_TIMEOUT", "2400"))
+
+
+def _is_preview() -> bool:
+    """개발자 시험 환경(Preview 또는 가짜 LLM). 일반 사용자 한도와 따로 센다."""
+    return (os.environ.get("VERCEL_ENV") == "preview"
+            or os.environ.get("DETOUR_LLM_PROVIDER", "").strip().lower() == "fake")
+
+
+# 한 달 자원 예산(D-045): Hobby Sandbox Active CPU 5시간/월의 80% = 14,400초. 실측 진단 1건(준비+수행) 평균 99초
+# (2026-11-04, 5건 86~123초)를 넉넉히 120초로 잡으면 120건. Preview(개발자 시험)와 Production(사용자)이 같은 Hobby 한도를
+# 함께 쓰므로 나눈다: Production 100, Preview 20. 하루 한도는 한 달 몫이 하루에 다 쓰이지 않게 하는 안전장치(월 예산의 1/10).
+def _monthly_limit() -> int:
+    return int(os.environ.get("DETOUR_MONTHLY_LIMIT", "20" if _is_preview() else "100"))
 
 
 def _max_active() -> int:
@@ -74,15 +90,15 @@ def _max_active() -> int:
 
 
 def _daily_limit() -> int:
-    """하루(한국 시간)에 새로 시작할 수 있는 진단 수. 0이면 제한 없음.
-    기본 3건은 OpenAI 비용 상한이다. 가짜 LLM(DETOUR_LLM_PROVIDER=fake, Preview)은 비용이 없어 Sandbox 사용 시간만 지키는 20건."""
-    default = "20" if os.environ.get("DETOUR_LLM_PROVIDER", "").strip().lower() == "fake" else "3"
+    """전체(모든 사용자) 하루 새 진단 수 — 한 달 자원 예산이 하루에 다 쓰이지 않게 하는 안전장치. 0이면 제한 없음.
+    예전 기본 '하루 3건'(OpenAI 비용 상한)은 없앴다(D-045). 기본은 한 달 예산의 1/10(Production 10, Preview 20)."""
+    default = "20" if _is_preview() else str(max(1, _monthly_limit() // 10))
     return int(os.environ.get("DETOUR_DAILY_LIMIT", default))
 
 
 def _user_daily_limit() -> int:
-    """방문자(공간) 한 명이 하루에 새로 시작할 수 있는 진단 수. 0이면 제한 없음."""
-    return int(os.environ.get("DETOUR_USER_DAILY_LIMIT", "2"))
+    """방문자(공간) 한 명이 하루에 새로 시작할 수 있는 진단 수. 0이면 제한 없음. Preview(개발자 시험)는 기본 없음."""
+    return int(os.environ.get("DETOUR_USER_DAILY_LIMIT", "0" if _is_preview() else "3"))
 
 
 def _max_waiting() -> int:
@@ -91,8 +107,8 @@ def _max_waiting() -> int:
 
 
 def _min_interval() -> int:
-    """같은 방문자가 새 진단을 연달아 만들 수 있는 최소 간격(초) — 반복 요청 차단."""
-    return int(os.environ.get("DETOUR_CREATE_INTERVAL", "60"))
+    """같은 방문자가 새 진단을 연달아 만들 수 있는 최소 간격(초) — 반복 요청 차단. Preview는 기본 없음."""
+    return int(os.environ.get("DETOUR_CREATE_INTERVAL", "0" if _is_preview() else "60"))
 
 
 KST = timezone(timedelta(hours=9))
@@ -154,8 +170,9 @@ def related_files(root: Path, diag: dict) -> list:
     return out
 
 
-def _env_file() -> bytes:
+def _env_file(extra: dict | None = None) -> bytes:
     env = {k: v for k, v in os.environ.items() if PASS_ENV.match(k)}
+    env.update(extra or {})
     if env.get("BLOB_STORE_ID"):
         # Blob은 OIDC로 인증한다. Sandbox에는 요청 헤더가 없으니 지금 요청의 토큰을 넘긴다
         try:
@@ -336,6 +353,10 @@ class CloudWorker:
                    if d["diagnosis_id"] != exclude and d["status"] in diagnosis.ACTIVE and d.get("cloud_job")
                    and datetime.fromisoformat(d["cloud_job"]["started_at"]) > horizon)
 
+    def _started_this_month(self) -> int:
+        month = datetime.now(KST).strftime("%Y-%m")
+        return sum(1 for d in self.store.list(limit=2000) if str(d.get("cloud_started_day") or "").startswith(month))
+
     def _started_today(self, workspace: str | None = None) -> int:
         today = datetime.now(KST).date().isoformat()
         return sum(1 for d in self.store.list(limit=500) if d.get("cloud_started_day") == today
@@ -344,9 +365,14 @@ class CloudWorker:
     def start_blocked_reason(self, exclude: str = "", workspace: str | None = None) -> str | None:
         """새 진단을 받을 수 없으면 그 이유(화면에 그대로 보인다). 다른 진단이 돌고 있다는 이유로는 막지 않는다 — 대기열에 넣는다.
         전체 하루 한도·대기열 길이, 그리고 방문자(공간)별: 진행·대기 중 1건, 하루 한도, 연속 요청 간격."""
+        monthly = _monthly_limit()
+        if monthly and self._started_this_month() >= monthly:
+            return ("이번 달 무료 실행 자원으로 할 수 있는 진단을 모두 사용했습니다. 서비스가 멈추지 않도록 새 진단을 받지 않습니다. "
+                    "다음 달 1일(한국 시간)부터 다시 시작할 수 있습니다.")
         limit = _daily_limit()
         if limit and self._started_today() >= limit:
-            return f"오늘 진단 가능 횟수({limit}건)를 모두 사용했습니다. 내일(한국 시간 0시 이후) 다시 시도해 주세요."
+            return (f"오늘 전체 진단 수({limit}건)가 찼습니다. 한 달 무료 자원을 나눠 쓰기 위한 제한입니다. "
+                    "내일(한국 시간 0시 이후) 다시 시도해 주세요.")
         diags = [d for d in self.store.list(limit=500) if d["diagnosis_id"] != exclude]
         if sum(1 for d in diags if _waiting(d)) >= _max_waiting():
             return "지금 차례를 기다리는 진단이 많습니다. 잠시 뒤 다시 시도해 주세요."
@@ -370,9 +396,9 @@ class CloudWorker:
             pass
         if kind == "prepare":
             diag = diagnosis.DiagnosisStore.load(self.store, diagnosis_id)
-            if diag and not diag.get("cloud_started_day") and not self._take_daily_ticket(diagnosis_id):
-                return self._fail(diagnosis_id, kind, f"오늘 진단 가능 횟수({_daily_limit()}건)를 모두 사용했습니다. "
-                                                      "내일(한국 시간 0시 이후) 다시 시도해 주세요.")
+            reason = self._take_budget_tickets(diagnosis_id) if diag and not diag.get("cloud_started_day") else None
+            if reason:
+                return self._fail(diagnosis_id, kind, reason)
 
         def mark(d):
             seq = int((d.get("job") or {}).get("seq") or 0) + 1
@@ -386,14 +412,26 @@ class CloudWorker:
             self.dispatch()
         return None
 
+    def _take_budget_tickets(self, diagnosis_id: str) -> str | None:
+        """전체 하루 한도와 한 달 자원 예산을 원자적으로 센다(n번 표를 '없을 때만 만들기'로). 못 받으면 그 이유."""
+        if not self._take_ticket(f"day/{datetime.now(KST).date().isoformat()}", _daily_limit(), self._started_today(),
+                                 diagnosis_id):
+            return f"오늘 전체 진단 수({_daily_limit()}건)가 찼습니다. 내일(한국 시간 0시 이후) 다시 시도해 주세요."
+        if not self._take_ticket(f"month/{datetime.now(KST).strftime('%Y-%m')}", _monthly_limit(), self._started_this_month(),
+                                 diagnosis_id):
+            return "이번 달 무료 실행 자원으로 할 수 있는 진단을 모두 사용했습니다. 다음 달 1일(한국 시간)부터 다시 시작할 수 있습니다."
+        return None
+
     def _take_daily_ticket(self, diagnosis_id: str) -> bool:
-        """하루 전체 한도를 원자적으로 센다: 오늘 날짜의 n번 표를 '없을 때만 만들기'로 받는다."""
-        limit = _daily_limit()
+        return self._take_ticket(f"day/{datetime.now(KST).date().isoformat()}", _daily_limit(), self._started_today(),
+                                 diagnosis_id)
+
+    @staticmethod
+    def _take_ticket(prefix: str, limit: int, counted: int, diagnosis_id: str) -> bool:
         if not limit:
             return True
-        day = datetime.now(KST).date().isoformat()
-        for n in range(min(self._started_today(), limit), limit):
-            if cloud_store.create_exclusive(_q(f"day/{day}/{n}.json"), diagnosis_id.encode()):
+        for n in range(min(counted, limit), limit):
+            if cloud_store.create_exclusive(_q(f"{prefix}/{n}.json"), diagnosis_id.encode()):
                 return True
         return False
 
@@ -427,7 +465,7 @@ class CloudWorker:
         name = sandbox_name(did, kind)
         now = datetime.now(timezone.utc)
         body = json.dumps({"diagnosis_id": did, "kind": kind, "seq": seq, "sandbox": name, "acquired_at": now.isoformat(),
-                           "expires_at": (now + timedelta(seconds=_timeout() + LAUNCH_GRACE)).isoformat()}).encode()
+                           "expires_at": (now + timedelta(seconds=_timeout(kind) + LAUNCH_GRACE)).isoformat()}).encode()
         claim_path = _q(f"claim/{did}-{kind}-{seq}.json")
         claim_etag = cloud_store.create_exclusive(claim_path, body)
         if claim_etag is None:
@@ -508,7 +546,7 @@ class CloudWorker:
         sbx = _sandbox_api()
         root = self.store.root
         # persistent=False: 기본(영구)은 멈출 때마다 약 1.5GB 스냅샷을 남긴다 — Hobby 스냅샷 저장(평생 15GB)을 금방 채운다
-        kwargs = {"name": name, "execution_time_limit": _timeout(), "destroy": False, "persistent": False,
+        kwargs = {"name": name, "execution_time_limit": _timeout(kind), "destroy": False, "persistent": False,
                   "tags": {"app": "detour", "kind": kind}}
         snap = os.environ.get("DETOUR_SANDBOX_SNAPSHOT")
         if snap:
@@ -518,7 +556,7 @@ class CloudWorker:
         fs = sb.fs
         fs.write_bytes(f"{SBX_HOME}/app.tar.gz", code_tarball())
         fs.write_bytes(f"{SBX_HOME}/data.tar.gz", cloud_store.tar_files(root, related_files(root, diag)))
-        fs.write_bytes(f"{SBX_HOME}/job.env", _env_file(), mode=0o600)
+        fs.write_bytes(f"{SBX_HOME}/job.env", _env_file({"DETOUR_SANDBOX_NAME": name}), mode=0o600)  # 끝나면 스스로 멈추려고
         fs.write_bytes(f"{SBX_HOME}/job.sh", JOB_SH.encode(), mode=0o755)
         sb.create_command("bash", [f"{SBX_HOME}/job.sh", kind, diag["diagnosis_id"]], sudo=True)
 

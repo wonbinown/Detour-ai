@@ -323,7 +323,7 @@ class CloudLimitsTest(unittest.TestCase):
             if d["status"] in diagnosis.ACTIVE:
                 store.update(d["diagnosis_id"], lambda x: x.update(status="completed"))
 
-    @patch.dict(os.environ, {"DETOUR_USER_DAILY_LIMIT": "0", "DETOUR_CREATE_INTERVAL": "0"})
+    @patch.dict(os.environ, {"DETOUR_USER_DAILY_LIMIT": "0", "DETOUR_CREATE_INTERVAL": "0", "DETOUR_DAILY_LIMIT": "3"})
     def test_one_at_a_time_and_three_per_day(self):
         """같은 방문자는 자기 진단이 끝나야 새로 시작하고(다른 방문자는 대기열, test_job_queue), 전체는 하루 3건."""
         self.assertEqual(self.create().status_code, 303)
@@ -337,7 +337,7 @@ class CloudLimitsTest(unittest.TestCase):
         self.finish_all()
         over = self.create()
         self.assertEqual(over.status_code, 429)
-        self.assertIn("오늘 진단 가능 횟수(3건)", over.get_data(as_text=True))
+        self.assertIn("오늘 전체 진단 수(3건)", over.get_data(as_text=True))
         self.assertEqual(len(self.launched), 3)
 
     def test_run_phase_respects_concurrency_but_not_daily_count(self):

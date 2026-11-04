@@ -62,7 +62,23 @@ def main(kind: str, diagnosis_id: str) -> int:
     from . import cloud_runner
 
     cloud_runner.release((store.load(diagnosis_id) or {}).get("cloud_job"))
+    _stop_self()
     return code
+
+
+def _stop_self() -> None:
+    """결과를 올린 뒤 이 Sandbox를 멈춘다. 켜 둔 채로 두면 아무도 화면을 보지 않을 때 제한 시간까지 메모리
+    (Hobby 420 GB-시간/월)를 쓴다(D-045). 실패하면 웹이 끝난 것을 볼 때 멈추고, 그래도 안 되면 제한 시간에 꺼진다."""
+    name = os.environ.get("DETOUR_SANDBOX_NAME")
+    if not name:
+        return
+    print("stopping sandbox", flush=True)
+    try:
+        from vercel.sandbox import sync as sbx
+
+        sbx.get_sandbox(name=name).stop()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
 
 
 if __name__ == "__main__":

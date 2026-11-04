@@ -37,7 +37,8 @@ class QueueTestBase(unittest.TestCase):
         ]
         for p in self.patches:
             p.start()
-        for k in ("DETOUR_DAILY_LIMIT", "DETOUR_MAX_ACTIVE", "DETOUR_USER_DAILY_LIMIT", "DETOUR_MAX_WAITING"):
+        for k in ("DETOUR_DAILY_LIMIT", "DETOUR_MAX_ACTIVE", "DETOUR_USER_DAILY_LIMIT", "DETOUR_MAX_WAITING",
+                  "DETOUR_MONTHLY_LIMIT", "VERCEL_ENV", "DETOUR_LLM_PROVIDER"):
             os.environ.pop(k, None)
         reset_instance()
 
@@ -87,6 +88,7 @@ class MultiVisitorQueueTest(QueueTestBase):
         c.get(f"/api/diagnoses/{dc}")
         self.assertEqual([x[0] for x in self.launched], [da, db, dc])
 
+    @patch.dict(os.environ, {"DETOUR_USER_DAILY_LIMIT": "2"})
     def test_same_visitor_one_at_a_time_and_daily_limits(self):
         a = self.visitor()
         r1, d1 = self.create(a)
@@ -102,6 +104,7 @@ class MultiVisitorQueueTest(QueueTestBase):
         self.assertIn("한 사람이 하루에 시작할 수 있는 진단(2건)", over.get_data(as_text=True))
         self.assertEqual(len(diagnosis.DiagnosisStore(self.root).list()), 2)  # 막힌 요청은 진단을 만들지 않는다
 
+    @patch.dict(os.environ, {"DETOUR_DAILY_LIMIT": "3"})
     def test_global_daily_cap_and_rapid_repeat(self):
         clients = [self.visitor() for _ in range(4)]
         codes = []
@@ -214,6 +217,66 @@ class AtomicAssignmentTest(QueueTestBase):
         worker.dispatch()  # 돌고 있는 작업 확인 → Sandbox 없음·결과 없음 → 실패 처리·자리 반환 → 다음 작업
         self.assertEqual(store.load(first)["status"], "failed")
         self.assertEqual(self.launched[-1], (second, "prepare"))
+
+
+
+class ResourceLimitTest(QueueTestBase):
+    """D-045: '하루 3건' 하드코딩 제거. 사용자별 한도와 전체 자원(한 달 Sandbox 예산) 한도를 나누고, Preview(개발자 시험)는 따로."""
+
+    def test_defaults_separate_users_resources_and_preview(self):
+        self.assertEqual((cloud_runner._monthly_limit(), cloud_runner._daily_limit(), cloud_runner._user_daily_limit(),
+                          cloud_runner._min_interval()), (100, 10, 3, 0))  # 간격 0은 이 테스트의 설정
+        with patch.dict(os.environ, {"VERCEL_ENV": "preview"}):
+            self.assertEqual((cloud_runner._monthly_limit(), cloud_runner._daily_limit(), cloud_runner._user_daily_limit()), (20, 20, 0))
+        with patch.dict(os.environ, {"DETOUR_LLM_PROVIDER": "fake"}):
+            self.assertTrue(cloud_runner._is_preview())
+        with patch.dict(os.environ, {"DETOUR_DAILY_LIMIT": "0", "DETOUR_MONTHLY_LIMIT": "500"}):
+            self.assertEqual((cloud_runner._daily_limit(), cloud_runner._monthly_limit()), (0, 500))
+
+    @patch.dict(os.environ, {"DETOUR_MONTHLY_LIMIT": "2", "DETOUR_DAILY_LIMIT": "0"})
+    def test_monthly_resource_budget_stops_new_diagnoses_safely(self):
+        codes = []
+        for cl in [self.visitor() for _ in range(3)]:
+            r, did = self.create(cl)
+            codes.append(r.status_code)
+            if r.status_code == 303:
+                self.finish(did)
+        self.assertEqual(codes, [303, 303, 429])
+        self.assertIn("이번 달 무료 실행 자원", r.get_data(as_text=True))
+
+    @patch.dict(os.environ, {"DETOUR_MONTHLY_LIMIT": "3", "DETOUR_DAILY_LIMIT": "0"})
+    def test_monthly_tickets_are_atomic_across_instances(self):
+        workers = [cloud_runner.CloudWorker(cloud_runner.CloudStore(self.tmp / f"i{i}"), diagnosis.Engine(self.tmp / f"i{i}"))
+                   for i in range(5)]
+        got, gate = [], threading.Barrier(5)
+
+        def go(w, i):
+            gate.wait()
+            got.append(w._take_budget_tickets(f"D{i}"))
+        ts = [threading.Thread(target=go, args=(w, i)) for i, w in enumerate(workers)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sum(1 for r in got if r is None), 3)
+
+    def test_prepare_sandbox_gets_a_short_time_limit_and_its_own_name(self):
+        self.assertEqual((cloud_runner._timeout("prepare"), cloud_runner._timeout("run")), (900, 2400))
+        self.assertIn("DETOUR_SANDBOX_NAME=dx-1", cloud_runner._env_file({"DETOUR_SANDBOX_NAME": "dx-1"}).decode())
+
+    def test_status_polling_does_not_list_blob_while_running(self):
+        a = self.visitor()
+        _, did = self.create(a)
+        calls = []
+        real = cloud_store.pull
+        from types import SimpleNamespace
+        running = SimpleNamespace(get_sandbox=lambda name: SimpleNamespace(status="running", fs=SimpleNamespace(exists=lambda p: False)))
+        with patch.object(cloud_store, "pull", lambda root, force=False: calls.append(force) or real(root, force)),                 patch.object(cloud_runner, "_sandbox_api", lambda: running):
+            a.get(f"/api/diagnoses/{did}")  # 실행 중(작업 기록 있음): Sandbox에서 상태를 본다
+        self.assertEqual(calls, [])
+        b = self.visitor()
+        _, waiting = self.create(b)
+        with patch.object(cloud_store, "pull", lambda root, force=False: calls.append(force) or real(root, force)):
+            b.get(f"/api/diagnoses/{waiting}")  # 대기 중: 다른 인스턴스가 맡았는지 보려고 TTL 동기화만
+        self.assertEqual(calls, [False])
 
 
 if __name__ == "__main__":

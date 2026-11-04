@@ -51,7 +51,7 @@ def enabled() -> bool:
 
 
 def _list_ttl() -> float:
-    return float(os.environ.get("DETOUR_SYNC_TTL", "15"))
+    return float(os.environ.get("DETOUR_SYNC_TTL", "60"))
 
 
 def _excluded(rel: str) -> bool:
