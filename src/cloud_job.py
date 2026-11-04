@@ -1,0 +1,57 @@
+"""Sandbox 안에서 진단 작업 하나를 돌린다(cloud_runner가 job.sh로 부른다): python -m src.cloud_job <prepare|run> <diagnosis_id>
+
+기존 Worker._prepare/_run을 그대로 쓰고, 멈추기 요청은 Sandbox 안의 cancel 파일로 받는다.
+끝나면(실패해도) 바뀐 파일을 Blob에 묶음 하나로 올린다.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from . import cloud_store, diagnosis
+
+
+def main(kind: str, diagnosis_id: str) -> int:
+    logging.basicConfig(level=logging.INFO)
+    root = Path(os.environ["DETOUR_STORAGE_ROOT"])
+    cancel_flag = root.parent / "cancel"
+    store = diagnosis.DiagnosisStore(root)
+    worker = diagnosis.Worker(store, diagnosis.Engine(root))
+    worker.cancel_requested = lambda _id: cancel_flag.exists()  # type: ignore[method-assign]
+    before = cloud_store.snapshot(root)
+    code = 0
+    try:
+        if kind == "prepare":
+            worker._prepare(diagnosis_id)
+        elif kind == "run":
+            worker._run(diagnosis_id)
+        else:
+            raise ValueError(kind)
+    except Exception:  # noqa: BLE001 — Worker._loop와 같은 처리: 상태를 남기고 결과는 올린다
+        code = 1
+        detail = traceback.format_exc(limit=3)
+        print(detail, file=sys.stderr)
+        try:
+            store.update(diagnosis_id, lambda d: (diagnosis._mark_interrupted(d, "worker_error"),
+                                                  d.update(error_detail=detail[-800:])))
+        except Exception:  # noqa: BLE001
+            pass
+    for attempt in range(5):
+        try:
+            print("uploaded:", cloud_store.push(root, before))
+            break
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+            time.sleep(2 * (attempt + 1))
+    else:
+        code = 2
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1], sys.argv[2]))

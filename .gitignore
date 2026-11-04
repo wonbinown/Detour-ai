@@ -29,3 +29,6 @@ data/detour.db-*
 
 # 로그인 모드 서명 키(start_service.ps1이 만든다)
 .detour_secret
+
+.vercel
+.env.local

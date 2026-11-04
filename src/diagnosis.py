@@ -891,6 +891,13 @@ def runtime(project_root: Path) -> tuple:
     key = str(Path(project_root).resolve())
     with _singleton_lock:
         if key not in _singleton:
+            from . import cloud_store
+
+            if cloud_store.enabled():  # Vercel: 작업은 Sandbox에서(cloud_runner). 이 프로세스가 맡은 작업이 없으니 복구도 없다
+                from . import cloud_runner
+
+                _singleton[key] = cloud_runner.make_runtime(project_root)
+                return _singleton[key]
             store = DiagnosisStore(project_root)
             store.recover_interrupted()
             _singleton[key] = (store, Worker(store, Engine(project_root)))

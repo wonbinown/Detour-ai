@@ -14,7 +14,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-BROWSER_MODULES = {"test_observer", "test_path_executor", "test_browser_safety", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_live_e2e", "test_diagnosis_e2e", "test_motion", "test_phase1", "test_platform_db", "test_reviews", "test_step_evidence", "test_task_sets", "test_run_stop_e2e"}
+BROWSER_MODULES = {"test_observer", "test_path_executor", "test_browser_safety", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_live_e2e", "test_diagnosis_e2e", "test_motion", "test_phase1", "test_platform_db", "test_reviews", "test_step_evidence", "test_task_sets", "test_run_stop_e2e", "test_cloud"}
 
 
 def pytest_collection_modifyitems(config, items):
@@ -32,7 +32,7 @@ def pytest_collection_modifyitems(config, items):
 # 로컬 fixture 서버(127.0.0.1)를 쓰는 기존 브라우저 테스트에만 loopback을 허용하는 정책을 쓴다.
 # 운영 기본 정책(browser_safety.default_policy)은 loopback을 거부하므로, 보안 테스트
 # 모듈(test_browser_safety)은 이 패치를 받지 않고 엄격한 기본값을 그대로 검증한다.
-LOCAL_POLICY_MODULES = {"test_observer", "test_path_executor", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_diagnosis_e2e", "test_task_sets", "test_run_stop_e2e"}
+LOCAL_POLICY_MODULES = {"test_observer", "test_path_executor", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_diagnosis_e2e", "test_task_sets", "test_run_stop_e2e", "test_cloud"}
 OFFLINE_DNS_MODULES = {"test_web_app"}
 
 

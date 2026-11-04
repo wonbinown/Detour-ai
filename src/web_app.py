@@ -45,6 +45,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 
 from . import (
     access,
+    cloud_store,
     server_config,
     catalog,
     community,
@@ -106,6 +107,36 @@ server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-03
 # 새 PowerShell 세션에서 $env:OPENAI_API_KEY를 다시 설정했는지 헷갈릴 때
 # 이 한 줄로 바로 확인할 수 있다.
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
+
+
+_NO_SYNC = {"static", "healthz", "robots_txt", "sitemap_xml", "rss_xml"}
+
+
+@app.before_request
+def _cloud_sync_in():
+    """Vercel(Blob 연결 시): 요청 전에 다른 인스턴스·작업이 올린 기록을 받고, 바뀐 파일을 찾을 기준을 잡는다."""
+    if not cloud_store.enabled() or request.endpoint in _NO_SYNC:
+        return None
+    from vercel.headers import set_headers
+
+    set_headers(dict(request.headers))  # Sandbox를 만들 때 쓰는 OIDC 토큰은 요청 헤더로 온다
+    try:
+        cloud_store.pull(PROJECT_ROOT, force=request.method == "POST")
+    except Exception:  # noqa: BLE001 — 받지 못해도 지금 기록으로 응답한다
+        app.logger.exception("기록을 받지 못함")
+    g._sync_before = cloud_store.snapshot(PROJECT_ROOT)
+    return None
+
+
+@app.after_request
+def _cloud_sync_out(response):
+    before = g.pop("_sync_before", None)
+    if before is not None:
+        try:
+            cloud_store.push(PROJECT_ROOT, before)
+        except Exception:  # noqa: BLE001
+            app.logger.exception("기록을 올리지 못함")
+    return response
 
 
 @app.before_request
