@@ -74,8 +74,10 @@ def _max_active() -> int:
 
 
 def _daily_limit() -> int:
-    """하루(한국 시간)에 새로 시작할 수 있는 진단 수. 0이면 제한 없음."""
-    return int(os.environ.get("DETOUR_DAILY_LIMIT", "3"))
+    """하루(한국 시간)에 새로 시작할 수 있는 진단 수. 0이면 제한 없음.
+    기본 3건은 OpenAI 비용 상한이다. 가짜 LLM(DETOUR_LLM_PROVIDER=fake, Preview)은 비용이 없어 Sandbox 사용 시간만 지키는 20건."""
+    default = "20" if os.environ.get("DETOUR_LLM_PROVIDER", "").strip().lower() == "fake" else "3"
+    return int(os.environ.get("DETOUR_DAILY_LIMIT", default))
 
 
 def _user_daily_limit() -> int:
