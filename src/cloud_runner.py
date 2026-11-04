@@ -30,7 +30,7 @@ SBX_HOME = "/vercel/sandbox"
 SBX_WORK = f"{SBX_HOME}/work"             # Sandbox 안의 DETOUR_STORAGE_ROOT
 SANDBOX_REQUIREMENTS = ["playwright==1.63.0", "openai==3.22.1", "python-dotenv==1.2.3", "flask==3.1.3", "vercel==0.12.2"]
 # Sandbox로 넘기는 환경 변수(LLM·예산·Blob). 파일(job.env, 0600)로 넘기고 화면·로그에는 남기지 않는다
-PASS_ENV = re.compile(r"^(OPENAI_|DETOUR_LLM_|DETOUR_DIAGNOSIS_|BLOB_READ_WRITE_TOKEN$)")
+PASS_ENV = re.compile(r"^(OPENAI_|DETOUR_LLM_|DETOUR_DIAGNOSIS_|BLOB_READ_WRITE_TOKEN$|BLOB_STORE_ID$)")
 REFRESH_EVERY = 2.0
 START_GRACE = 240                          # Sandbox가 사라졌는데 결과가 없으면 이 시간 뒤 중단으로 본다
 

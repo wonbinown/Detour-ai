@@ -97,6 +97,7 @@ class StoreSyncTest(unittest.TestCase):
     def test_disabled_without_store(self):
         with patch.dict(os.environ, {"DETOUR_BLOB_DIR": ""}):
             os.environ.pop("BLOB_READ_WRITE_TOKEN", None)
+            os.environ.pop("BLOB_STORE_ID", None)
             self.assertFalse(cloud_store.enabled())
             self.assertIsNone(cloud_store.push(self.a, {}))
 

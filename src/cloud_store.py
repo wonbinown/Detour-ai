@@ -1,4 +1,4 @@
-"""Vercel 배포용 영구 저장(Vercel Blob). 로컬 실행에서는 꺼져 있다(BLOB_READ_WRITE_TOKEN이 없으면 아무것도 하지 않는다).
+"""Vercel 배포용 영구 저장(Vercel Blob). 로컬 실행에서는 꺼져 있다(BLOB_STORE_ID·BLOB_READ_WRITE_TOKEN이 없으면 아무것도 하지 않는다).
 
 Vercel 함수의 data/는 인스턴스마다 따로이고 사라진다. 그래서 data/에서 바뀐 파일을 묶음(tar.gz)으로 Blob에 쌓고,
 인스턴스는 처음과 주기적으로 그 묶음을 받아 펼친다. 진단 작업(Sandbox)도 끝날 때 같은 방식으로 결과를 올린다.
@@ -31,7 +31,9 @@ _state: dict = {"applied": set(), "listed_at": 0.0, "synced": {}}  # synced: 받
 
 
 def enabled() -> bool:
-    has_store = os.environ.get("BLOB_READ_WRITE_TOKEN") or os.environ.get("DETOUR_BLOB_DIR")
+    # Vercel에서 저장소를 연결하면 BLOB_STORE_ID(+요청의 OIDC 토큰)가, 예전 방식이면 읽기·쓰기 토큰이 들어온다
+    has_store = (os.environ.get("BLOB_STORE_ID") or os.environ.get("BLOB_READ_WRITE_TOKEN")
+                 or os.environ.get("DETOUR_BLOB_DIR"))
     return bool(has_store) and os.environ.get("DETOUR_CLOUD", "auto") != "off"
 
 
