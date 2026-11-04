@@ -211,6 +211,7 @@ class CloudDiagnosisE2ETest(unittest.TestCase):
         FakeSandbox.registry.clear()
         FakeSandbox.created.clear()
         self.client = web_app.app.test_client()
+        self.client.environ_base["HTTP_ORIGIN"] = "http://localhost"  # 공개 배포 모드는 쓰기 요청의 출처를 검사한다
 
     def tearDown(self):
         for p in self.patches:
@@ -305,6 +306,7 @@ class CloudLimitsTest(unittest.TestCase):
         os.environ.pop("DETOUR_MAX_ACTIVE", None)
         reset_instance()
         self.client = web_app.app.test_client()
+        self.client.environ_base["HTTP_ORIGIN"] = "http://localhost"
 
     def tearDown(self):
         for p in self.patches:

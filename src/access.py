@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -27,11 +29,52 @@ LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks
 WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "review_diagnosis_task", "create_task_set",
                    "task_set_new_version", "task_set_duplicate", "task_set_run", "add_run_review", "add_run_final",
                    "project_category", "project_site_link", "site_suggest", "contribution_new", "contribution_approve",
-                   "contribution_withdraw", "site_import_tasks"}
+                   "contribution_withdraw", "site_import_tasks", "share_diagnosis", "unshare_diagnosis"}
 
 
 def enabled() -> bool:
     return os.environ.get("DETOUR_AUTH", "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+# ── 비로그인 방문자 분리(공개 배포) ──
+# 로그인 없이 쓰는 공개 사이트에서는 방문자(브라우저)마다 익명 공간을 둔다: 추측할 수 없는 쿠키 값의 해시가 공간 ID다.
+# 그 공간에서 만든 진단만 보이고, 소유자가 없는 예전 기록(‘이 컴퓨터’)은 아무 방문자에게도 보이지 않는다.
+# 로컬 도구(클라우드 저장 없음)는 예전처럼 ‘이 컴퓨터’ 하나를 함께 쓴다. DETOUR_GUEST_ISOLATION=on/off로 강제할 수 있다.
+GUEST_COOKIE = "detour_guest"
+SHARED_COOKIE = "detour_shared"
+GUEST_PREFIX = "ws_guest_"
+
+
+def guest_isolation() -> bool:
+    if enabled():
+        return False
+    flag = os.environ.get("DETOUR_GUEST_ISOLATION", "auto").strip().lower()
+    if flag in ("on", "1", "true", "yes"):
+        return True
+    if flag in ("off", "0", "false", "no"):
+        return False
+    from . import cloud_store
+
+    return cloud_store.enabled()
+
+
+def guest_workspace(token: str) -> str:
+    return GUEST_PREFIX + hashlib.sha256(token.encode("utf-8")).hexdigest()[:32]
+
+
+def _valid_token(value: str | None) -> bool:
+    return bool(value) and 32 <= len(value) <= 128 and all(c.isalnum() or c in "-_" for c in value)
+
+
+def scoped() -> bool:
+    """기록을 공간별로 나눠 검사하는가(로그인 모드 또는 비로그인 방문자 분리)."""
+    return bool(g.get("auth") or g.get("guest"))
+
+
+def shared_tokens() -> set:
+    """이 브라우저가 공유 링크로 연 진단의 토큰(읽기 전용)."""
+    raw = request.cookies.get(SHARED_COOKIE) or ""
+    return {t for t in raw.split(".") if _valid_token(t)}
 
 
 def ensure_secret(app) -> None:
@@ -54,7 +97,13 @@ def load_context(project_root: Path) -> None:
     """요청마다 현재 사용자·공간·역할을 g에 둔다. 세션의 공간 ID는 membership으로 다시 확인한다."""
     g.auth = enabled()
     g.user, g.workspaces, g.workspace_id, g.role, g._owners = None, [], LOCAL, "owner", None
+    g.guest, g.new_guest_token = False, None
     if not g.auth:
+        if guest_isolation():
+            token = request.cookies.get(GUEST_COOKIE)
+            if not _valid_token(token):
+                token = g.new_guest_token = secrets.token_urlsafe(32)  # 응답에서 쿠키로 준다(web_app)
+            g.guest, g.workspace_id = True, guest_workspace(token)
         return
     g.role = None
     user = platform_db.get_user(project_root, session.get("uid"))
@@ -77,7 +126,8 @@ def same_origin() -> bool:
         ref = request.headers.get("Referer") or ""
         p = urlparse(ref)
         src = f"{p.scheme}://{p.netloc}" if p.scheme and p.netloc else ""
-    return bool(src) and src.rstrip("/") == request.host_url.rstrip("/")
+    # 호스트만 비교한다: 프록시(Vercel) 뒤에서는 앱이 보는 scheme이 http일 수 있다
+    return bool(src) and urlparse(src).netloc == urlparse(request.host_url).netloc
 
 
 def can_write() -> bool:
@@ -85,8 +135,8 @@ def can_write() -> bool:
 
 
 def workspace_for_new() -> str | None:
-    """새 진단에 적을 공간. 로그인 모드가 아니면 기록하지 않는다(기존 파일 형식 그대로)."""
-    return g.workspace_id if g.get("auth") else None
+    """새 진단에 적을 공간. 로그인 모드·비로그인 방문자 분리가 아니면 기록하지 않는다(기존 파일 형식 그대로)."""
+    return g.workspace_id if scoped() else None
 
 
 def is_operator() -> bool:
@@ -98,34 +148,57 @@ def diag_workspace(diag: dict | None) -> str:
     return (diag or {}).get("workspace_id") or LOCAL
 
 
+def share_token(diag: dict | None) -> str | None:
+    tok = ((diag or {}).get("share") or {}).get("token")
+    return tok if _valid_token(tok) else None
+
+
 def _owners(project_root: Path) -> dict:
-    """요청 안에서 한 번만: 실행 기록·관찰 기록 ID → 공간(그것을 만든 진단에서)."""
+    """요청 안에서 한 번만: 실행 기록·관찰 기록 ID → (공간, 공유 토큰)(그것을 만든 진단에서)."""
     if g.get("_owners") is None:
         runs, obs = {}, {}
         for d in diagnosis.DiagnosisStore(project_root).list(limit=100000):
-            ws = diag_workspace(d)
+            owner = (diag_workspace(d), share_token(d))
             if d.get("observation_run_id"):
-                obs[d["observation_run_id"]] = ws
+                obs[d["observation_run_id"]] = owner
             for t in d.get("tasks") or []:
                 if isinstance(t, dict) and t.get("path_run_id"):
-                    runs[t["path_run_id"]] = ws
+                    runs[t["path_run_id"]] = owner
         g._owners = {"runs": runs, "obs": obs}
     return g._owners
 
 
+# owns_*: 소유(쓰기 포함). can_view_*: 소유했거나 이 브라우저가 그 진단의 공유 링크를 열었다(읽기 전용).
 def owns_diag(diag: dict | None) -> bool:
-    return not g.get("auth") or (diag is not None and diag_workspace(diag) == g.get("workspace_id"))
+    return not scoped() or (diag is not None and diag_workspace(diag) == g.get("workspace_id"))
+
+
+def can_view_diag(diag: dict | None) -> bool:
+    return owns_diag(diag) or (share_token(diag) is not None and share_token(diag) in shared_tokens())
+
+
+def _owner_ok(owner: tuple, write: bool) -> bool:
+    ws, tok = owner
+    return ws == g.get("workspace_id") or (not write and tok is not None and tok in shared_tokens())
 
 
 def owns_run(project_root: Path, path_run_id: str) -> bool:
-    return not g.get("auth") or _owners(project_root)["runs"].get(path_run_id, LOCAL) == g.get("workspace_id")
+    return not scoped() or _owner_ok(_owners(project_root)["runs"].get(path_run_id, (LOCAL, None)), write=True)
+
+
+def can_view_run(project_root: Path, path_run_id: str) -> bool:
+    return not scoped() or _owner_ok(_owners(project_root)["runs"].get(path_run_id, (LOCAL, None)), write=False)
 
 
 def owns_observation(project_root: Path, run_id: str) -> bool:
-    return not g.get("auth") or _owners(project_root)["obs"].get(run_id, LOCAL) == g.get("workspace_id")
+    return not scoped() or _owner_ok(_owners(project_root)["obs"].get(run_id, (LOCAL, None)), write=True)
+
+
+def can_view_observation(project_root: Path, run_id: str) -> bool:
+    return not scoped() or _owner_ok(_owners(project_root)["obs"].get(run_id, (LOCAL, None)), write=False)
 
 
 def owns_task_set(project_root: Path, ts: dict | None) -> bool:
-    if not g.get("auth"):
+    if not scoped():
         return True
     return ts is not None and platform_db.project_workspace(project_root, ts.get("project_id")) == g.get("workspace_id")

@@ -222,6 +222,9 @@ def project_id_for(origin: str, workspace_id: str | None = None) -> str:
 
 def _ensure_project(conn: sqlite3.Connection, origin: str, workspace_id: str = LOCAL_WORKSPACE) -> str:
     pid = project_id_for(origin, workspace_id)
+    if workspace_id.startswith("ws_guest_"):  # 비로그인 방문자의 익명 공간(access.guest_workspace): 색인용 행을 둔다
+        conn.execute("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+                     (workspace_id, "익명 방문자", _now()))
     conn.execute("INSERT INTO projects (id, workspace_id, origin, name, created_at) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT(id) DO NOTHING", (pid, workspace_id, origin, urlparse(origin).netloc, _now()))
     return pid

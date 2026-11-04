@@ -90,6 +90,9 @@ main { flex: 1; display: block; }
 .legal-table { overflow-x: auto; }
 .contact-mail { font-size: 1.15rem; margin: 20px 0 12px; overflow-wrap: anywhere; }
 .contact-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.share-box { margin-top: 10px; }
+.share-url input { width: 100%; max-width: 560px; min-height: 40px; padding: 0 10px; font: inherit; font-size: var(--fs-s);
+  border: 1px solid var(--rule); border-radius: var(--r-ctl); background: transparent; color: var(--ink); }
 .legal table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: var(--fs-s); }
 .legal th, .legal td { border: 1px solid var(--rule); padding: 8px 10px; text-align: left; vertical-align: top; }
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 10; padding: 8px 12px; background: var(--ink); color: var(--on-ink); border-radius: var(--r-ctl); }

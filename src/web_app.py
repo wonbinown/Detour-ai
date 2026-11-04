@@ -37,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -129,6 +130,18 @@ def _cloud_sync_in():
 
 
 @app.after_request
+def _guest_cookie(response):
+    """비로그인 방문자 분리: 처음 온 브라우저에 익명 공간 쿠키를 준다. 사람마다 다른 화면이므로 공유 캐시에 두지 않는다."""
+    if g.get("new_guest_token"):
+        response.set_cookie(access.GUEST_COOKIE, g.new_guest_token, max_age=365 * 24 * 3600, httponly=True,
+                            secure=request.is_secure or bool(os.environ.get("VERCEL")), samesite="Lax")
+    if g.get("guest") and request.endpoint != "static":
+        response.headers["Cache-Control"] = "private, no-store"
+        response.vary.add("Cookie")
+    return response
+
+
+@app.after_request
 def _cloud_sync_out(response):
     before = g.pop("_sync_before", None)
     if before is not None:
@@ -156,6 +169,11 @@ def _auth_gate():
     access.ensure_secret(app)
     access.load_context(PROJECT_ROOT)
     if not access.enabled():
+        if g.get("guest"):  # 공개 배포의 비로그인 방문자: 공간 소유를 남기지 않는 예전 경로를 닫고, 쓰기는 같은 출처만
+            if (request.endpoint or "") in access.LEGACY_ENDPOINTS:
+                abort(404)
+            if request.method == "POST" and not access.same_origin():
+                abort(403)
         return None
     endpoint = request.endpoint or ""
     if endpoint in access.LEGACY_ENDPOINTS:
@@ -413,7 +431,7 @@ def _home(form_error=None, prefill_url=None, status=200):
     diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
     cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
     # 판정 검수 집계는 공간 구분 없이 세므로 로그인 모드에서는 보이지 않는다(다른 공간 수치 누출 금지)
-    quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.enabled() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
+    quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.scoped() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
     hero = diagnosis_view.hero_replay(PROJECT_ROOT, diags, DIAG_URLS)
     return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
                            prefill_url=prefill_url, hero=hero), status
@@ -433,7 +451,7 @@ def _diagnoses_page(form_error=None, prefill_url=None, status=200):
     store, _ = _diag_runtime()
     diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
     cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
-    quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.enabled() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
+    quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.scoped() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
     prefill = prefill_url or (request.args.get("url") or "")[:500].strip() or None
     return render_template("diagnoses.html", cards=cards, quality=quality, form_error=form_error, prefill_url=prefill), status
 
@@ -614,12 +632,22 @@ def create_diagnosis():
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
 
 
-def _load_diag_or_404(diagnosis_id):
+def _load_diag_or_404(diagnosis_id, write=True):
+    """write=False(보기)면 공유 링크로 연 진단도 연다. 바꾸는 요청은 소유자만."""
     store, worker = _diag_runtime()
     diag = store.load(diagnosis_id)
-    if diag is None or not access.owns_diag(diag):  # 다른 공간의 진단은 없는 것처럼(AC-4)
+    allowed = access.owns_diag(diag) if write else access.can_view_diag(diag)
+    if diag is None or not allowed:  # 다른 공간의 진단은 없는 것처럼(AC-4)
         abort(404)
     return store, worker, diag
+
+
+def _share_ctx(diag) -> dict:
+    """리포트의 공유 상자(소유자에게만, 끝난 진단만)."""
+    if not access.scoped() or not access.owns_diag(diag) or diag["status"] not in ("completed", "interrupted"):
+        return {"share": {"enabled": False}}
+    tok = access.share_token(diag)
+    return {"share": {"enabled": True, "url": url_for("shared_link", token=tok, _external=True) if tok else None}}
 
 
 def _diagnosis_view(diag, worker):
@@ -630,14 +658,15 @@ def _diagnosis_view(diag, worker):
 
 @app.route("/d/<diagnosis_id>")
 def diagnosis_page(diagnosis_id):
-    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
     v = _diagnosis_view(diag, worker)
     origin = platform_db.origin_of(diag.get("url"))
+    can_edit = access.owns_diag(diag)
     ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT,
            "project_id": platform_db.project_id_for(origin, diag.get("workspace_id")) if origin else None,
-           "prev_same": None}
+           "prev_same": None, "can_edit": can_edit, **_share_ctx(diag)}
     ts_info = diag.get("task_set")
-    if ts_info and diag["status"] == "completed":  # 같은 세트·같은 버전의 바로 이전 진단(비교 바로가기)
+    if can_edit and ts_info and diag["status"] == "completed":  # 같은 세트·같은 버전의 바로 이전 진단(비교 바로가기)
         earlier = [r["d"] for r in _set_diagnoses(ts_info["set_id"]) if r["d"]["task_set"]["version"] == ts_info["version"]
                    and r["d"]["status"] == "completed" and r["d"]["created_at"] < diag["created_at"]]
         ctx["prev_same"] = earlier[-1] if earlier else None
@@ -648,7 +677,7 @@ def diagnosis_page(diagnosis_id):
 
 @app.route("/api/diagnoses/<diagnosis_id>")
 def diagnosis_api(diagnosis_id):
-    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
     return jsonify(diagnosis_id=diagnosis_id, status=diag["status"], revision=diag["revision"],
                    active=diag["status"] in diagnosis.ACTIVE)
 
@@ -694,8 +723,8 @@ def resume_diagnosis(diagnosis_id):
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
 
 
-def _diag_task_or_404(diagnosis_id, task_id):
-    store, worker, diag = _load_diag_or_404(diagnosis_id)
+def _diag_task_or_404(diagnosis_id, task_id, write=True):
+    store, worker, diag = _load_diag_or_404(diagnosis_id, write=write)
     if not diagnosis.valid_task_id(task_id):
         abort(404)
     task = next((t for t in diag["tasks"] if t["task_id"] == task_id), None)
@@ -709,7 +738,7 @@ def _diag_task_or_404(diagnosis_id, task_id):
 
 @app.route("/d/<diagnosis_id>/t/<task_id>")
 def diagnosis_task(diagnosis_id, task_id):
-    diag, task, run = _diag_task_or_404(diagnosis_id, task_id)
+    diag, task, run = _diag_task_or_404(diagnosis_id, task_id, write=False)
     path_run_id = run["path_result"]["path_run_id"]
     run = {**run, "click_targets": result_view.load_click_targets(PROJECT_ROOT, run["path_result"])}
     view = result_view.build_result_view(
@@ -718,9 +747,44 @@ def diagnosis_task(diagnosis_id, task_id):
     idx = next(i for i, t in enumerate(others) if t["task_id"] == task_id)
     return render_template(
         "diagnosis_task.html", r=_with_review(diagnosis_view.with_route(view), path_run_id), metric_labels=METRIC_LABELS,
-        diag=diag, task=task,
+        diag=diag, task=task, can_edit=access.owns_diag(diag),
         prev_task=others[idx - 1] if idx > 0 else None, next_task=others[idx + 1] if idx + 1 < len(others) else None,
-        **_review_ctx(path_run_id, url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id)), **_contrib_ctx(path_run_id))
+        **_review_ctx(path_run_id, url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id)),
+        **(_contrib_ctx(path_run_id) if access.owns_diag(diag) else {"contrib": None}))
+
+
+@app.route("/d/<diagnosis_id>/share", methods=["POST"])
+def share_diagnosis(diagnosis_id):
+    """공유 링크 만들기(소유자, 끝난 진단만). 링크를 가진 사람만 읽기 전용으로 연다."""
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if diag["status"] not in ("completed", "interrupted"):
+        abort(400)
+    if not access.share_token(diag):
+        token = secrets.token_urlsafe(24)
+        store.update(diagnosis_id, lambda d: d.update(share={"token": token, "created_at": diagnosis._now()}))
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#share", code=303)
+
+
+@app.route("/d/<diagnosis_id>/unshare", methods=["POST"])
+def unshare_diagnosis(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    store.update(diagnosis_id, lambda d: d.pop("share", None))
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
+
+
+@app.route("/s/<token>")
+def shared_link(token):
+    """공유 링크: 토큰이 맞는 진단을 이 브라우저에서 읽기 전용으로 열 수 있게 하고 리포트로 보낸다."""
+    store, _ = _diag_runtime()
+    diag = next((d for d in store.list(limit=100000) if access.share_token(d) and
+                 secrets.compare_digest(access.share_token(d), token)), None) if 32 <= len(token) <= 128 else None
+    if diag is None:
+        abort(404)
+    tokens = [t for t in (request.cookies.get(access.SHARED_COOKIE) or "").split(".") if t and t != token][-19:] + [token]
+    resp = redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
+    resp.set_cookie(access.SHARED_COOKIE, ".".join(tokens), max_age=90 * 24 * 3600, httponly=True,
+                    secure=request.is_secure or bool(os.environ.get("VERCEL")), samesite="Lax")
+    return resp
 
 
 @app.route("/d/<diagnosis_id>/t/<task_id>/review", methods=["POST"])
@@ -738,7 +802,7 @@ def review_diagnosis_task(diagnosis_id, task_id):
 
 @app.route("/observations/<run_id>/screenshot.png")
 def observation_screenshot(run_id):
-    if not _SAFE_ID_RE.fullmatch(run_id) or not access.owns_observation(PROJECT_ROOT, run_id):
+    if not _SAFE_ID_RE.fullmatch(run_id) or not access.can_view_observation(PROJECT_ROOT, run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "runs" / run_id
     if not (directory / "screenshot.png").exists():
@@ -1181,7 +1245,7 @@ def screenshot(path_run_id, filename):
     # path traversal 방지: run_id/파일명 형식을 화이트리스트로 제한한다
     # (path_executor.make_path_run_id()가 실제로 만드는 형식과 일치).
     if not _SAFE_ID_RE.fullmatch(path_run_id) or not _SAFE_SCREENSHOT_RE.fullmatch(filename) \
-            or not access.owns_run(PROJECT_ROOT, path_run_id):
+            or not access.can_view_run(PROJECT_ROOT, path_run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "path_runs" / path_run_id
     if not directory.exists():

@@ -1,5 +1,8 @@
 {% from "_route.html" import route %}
 {% set d = v.d %}
+{# editable: 이 진단의 소유자. 공유 링크로 연 사람은 읽기만 한다(폼을 그리지 않고, 서버도 쓰기를 막는다) #}
+{% set editable = can_edit is not defined or can_edit %}
+{% if not editable %}<p class="notice" role="status" data-testid="shared-view">공유 링크로 연 읽기 전용 리포트입니다.</p>{% endif %}
 <header class="diag-head" data-enter>
   <div>
     <h1 class="page-title">{{ d.site }}</h1>
@@ -35,14 +38,18 @@
 <section class="panel error-panel" role="alert">
   <h2>진단을 준비하지 못했습니다</h2>
   <p>{{ d.error or '예상하지 못한 오류로 중단됐습니다.' }}</p>
+  {% if editable %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
     <input type="hidden" name="url" value="{{ d.url }}">
     <button class="btn solid" type="submit">같은 주소로 다시 진단</button>
     <a class="btn line" href="{{ url_for('diagnoses_page') }}#new">다른 주소 입력</a>
   </form>
+  {% endif %}
 </section>
 
 {# ───────────── 과제 검토 ───────────── #}
+{% elif d.status == 'ready' and not editable %}
+<section class="panel"><p>아직 과제를 검토하는 중인 진단입니다.</p></section>
 {% elif d.status == 'ready' %}
 <section class="review-layout" aria-labelledby="review-title">
   <div class="review-side">
@@ -114,7 +121,7 @@
     {% if v.last_update_text %}<p class="small run-last">마지막 기록 {{ v.last_update_text }}</p>{% endif %}
     {% if v.cancel_requested %}
     <p class="notice run-stopping" role="status" data-testid="run-stopping">멈춰 달라는 요청을 받았습니다. 지금 수행 중인 과제를 끝까지 기록한 뒤 멈춥니다.</p>
-    {% else %}
+    {% elif editable %}
     <form method="post" action="{{ url_for('cancel_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="run-stop">
       <button class="btn line sm" type="submit" data-testid="cancel-run">수행 멈추기</button>
       <span class="small">지금 과제는 끝까지 기록한 뒤 멈춥니다. 끝난 결과는 남고, 남은 과제는 나중에 이어서 수행할 수 있습니다.</span>
@@ -143,9 +150,11 @@
 {% if d.status == 'interrupted' %}
 <section class="notice" role="status">
   <strong>진단이 중간에 멈췄습니다.</strong> {{ v.interrupt_text }} 끝난 과제 결과는 그대로 있습니다.
+  {% if editable %}
   <form method="post" action="{{ url_for('resume_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
     <button class="btn solid sm" type="submit">남은 과제 이어서 수행</button>
   </form>
+  {% endif %}
 </section>
 {% endif %}
 {# 디자인 AC 4층(D-032): 1층 결론 문장·비율·막대 → 2층 먼저 볼 문제 → 3층 과제별 길 → 4층 각 과제 화면의 상세 #}
@@ -188,6 +197,7 @@
   </dl>
   </aside>
   <div class="ac-acts">
+  {% if editable %}
   {% if d.task_set %}
   <p class="small" data-testid="report-task-set">과제 세트 <a href="{{ url_for('task_set_page', set_id=d.task_set.set_id) }}">{{ d.task_set.name }}</a> v{{ d.task_set.version }}로 진단했습니다.
     {%- if d.change_note %} 지난 측정 뒤 바꾼 점: {{ d.change_note }}.{% endif %}
@@ -202,6 +212,25 @@
   <form method="post" action="{{ url_for('resume_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
     <button class="btn line sm" type="submit">오류·건너뛴 과제 {{ rep.retryable }}개 다시 수행</button>
   </form>
+  {% endif %}
+  {% if share is defined and share.enabled %}
+  {# 공유(기본 비공개): 소유자가 링크를 만들 때만, 그 링크를 연 사람이 이 리포트를 읽을 수 있다 #}
+  <div class="share-box" data-testid="share-box">
+    {% if share.url %}
+    <p class="small">공유 중: 이 링크를 연 사람은 이 리포트와 과제 결과를 읽을 수 있습니다(수정 불가).</p>
+    <p class="share-url"><input type="text" readonly value="{{ share.url }}" aria-label="공유 링크" data-testid="share-url" onclick="this.select()"></p>
+    <form method="post" action="{{ url_for('unshare_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
+      <button class="btn line sm" type="submit" data-testid="unshare">공유 중지</button>
+      <span class="small">중지하면 이 링크로는 더 이상 열리지 않습니다.</span>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('share_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
+      <button class="btn line sm" type="submit" data-testid="share">공유 링크 만들기</button>
+      <span class="small">이 리포트는 나만 볼 수 있습니다. 링크를 만들면 그 링크를 가진 사람도 읽을 수 있습니다.</span>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
   {% endif %}
   </div>
 </section>
@@ -224,7 +253,7 @@
   {% elif not rep.judged %}
   <p class="empty-state">판정까지 끝난 과제가 없어 문제를 정리하지 못했습니다.
     {% if rep.retryable and d.status == 'interrupted' %}위의 "남은 과제 이어서 수행"으로 이어서 진행할 수 있습니다.{% elif rep.retryable %}위의 "다시 수행"으로 오류·건너뛴 과제를 다시 수행할 수 있습니다.{% else %}과제 문장을 고쳐 새로 진단해 주세요.{% endif %}</p>
-  {% if not rep.retryable %}
+  {% if not rep.retryable and editable %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
     <input type="hidden" name="url" value="{{ d.url }}">
     <button class="btn line sm" type="submit">같은 주소로 새로 진단</button>

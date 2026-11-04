@@ -188,7 +188,7 @@
     에이전트 한 번의 실행이므로 모든 항목은 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
 </section>
 
-{% block result_review %}{% include "_review_panel.html" %}{% endblock %}
+{% block result_review %}{% if can_edit is not defined or can_edit %}{% include "_review_panel.html" %}{% endif %}{% endblock %}
 {% if contrib %}{% include "_contribute_panel.html" %}{% endif %}
 
 {# 참고 자료: 접어 둔다. 점수는 이 한 곳에만 있다. #}
