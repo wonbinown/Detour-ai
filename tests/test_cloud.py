@@ -349,7 +349,8 @@ class SandboxEnvTest(unittest.TestCase):
         from vercel.headers import set_headers
 
         with patch.dict(os.environ, {"BLOB_STORE_ID": "store_x", "OPENAI_API_KEY": "k", "OPENAI_MODEL": "m",
-                                     "DETOUR_SECRET_KEY": "s" * 40, "DETOUR_LLM_PROVIDER": "openai"}):
+                                     "DETOUR_SECRET_KEY": "s" * 40, "DETOUR_LLM_PROVIDER": "openai",
+                                     "VERCEL_ENV": "preview", "DETOUR_LLM_USAGE_LOG": "/tmp/x"}):
             import base64
             import json as _json
 
@@ -363,5 +364,22 @@ class SandboxEnvTest(unittest.TestCase):
             finally:
                 set_headers(None)
         keys = {line.split("=", 1)[0] for line in text.splitlines() if line}
-        self.assertEqual(keys, {"BLOB_STORE_ID", "OPENAI_API_KEY", "OPENAI_MODEL", "DETOUR_LLM_PROVIDER", "VERCEL_OIDC_TOKEN"})
+        self.assertEqual(keys, {"BLOB_STORE_ID", "OPENAI_API_KEY", "OPENAI_MODEL", "DETOUR_LLM_PROVIDER", "VERCEL_OIDC_TOKEN",
+                                "VERCEL_ENV"})  # 로그인 비밀키·함수의 /tmp 경로는 넘기지 않는다
         self.assertIn(f"VERCEL_OIDC_TOKEN={token}", text)
+
+
+class NamespaceTest(StoreSyncTest):
+    def test_preview_and_production_do_not_mix(self):
+        with patch.dict(os.environ, {"VERCEL_ENV": "preview"}):
+            before = cloud_store.snapshot(self.a)
+            self.write(self.a, "diagnoses/DP/diagnosis.json", "preview")
+            cloud_store.push(self.a, before)
+        reset_instance()
+        with patch.dict(os.environ, {"VERCEL_ENV": "production"}):
+            cloud_store.pull(self.b, force=True)
+        self.assertFalse((self.b / "data/diagnoses/DP").exists())
+        reset_instance()
+        with patch.dict(os.environ, {"VERCEL_ENV": "preview"}):
+            cloud_store.pull(self.b, force=True)
+        self.assertTrue((self.b / "data/diagnoses/DP/diagnosis.json").exists())

@@ -3,8 +3,8 @@
 Vercel 함수의 data/는 인스턴스마다 따로이고 사라진다. 그래서 data/에서 바뀐 파일을 묶음(tar.gz)으로 Blob에 쌓고,
 인스턴스는 처음과 주기적으로 그 묶음을 받아 펼친다. 진단 작업(Sandbox)도 끝날 때 같은 방식으로 결과를 올린다.
 
-- 묶음: sync/d/<시각>-<난수>.tar.gz. 고쳐 쓰지 않고 새로 추가만 한다(Blob에는 조건부 쓰기가 없어 경합을 이렇게 피한다).
-- 압축본: 묶음이 쌓이면 sync/b/<마지막 묶음 이름>.tar.gz 하나로 합치고 그 이전 묶음을 지운다.
+- 묶음: sync/<환경>/d/<시각>-<난수>.tar.gz. 고쳐 쓰지 않고 새로 추가만 한다(Blob에는 조건부 쓰기가 없어 경합을 이렇게 피한다).
+- 압축본: 묶음이 쌓이면 sync/<환경>/b/<마지막 묶음 이름>.tar.gz 하나로 합치고 그 이전 묶음을 지운다.
 - 같은 파일이 여러 묶음에 있으면 파일 수정 시각이 가장 늦은 것이 남는다(적용 순서와 무관).
 - 올리지 않는 것: detour.db(파일에서 다시 만드는 색인), *.tmp, llm_usage.jsonl.
 - 지운 파일은 전파하지 않는다(다른 인스턴스에는 남는다).
@@ -21,8 +21,19 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-DELTA_PREFIX = "sync/d/"
-BASE_PREFIX = "sync/b/"
+def _root_prefix() -> str:
+    """환경마다 따로 쌓는다: Preview와 Production이 같은 저장소를 써도 기록이 섞이지 않는다(VERCEL_ENV)."""
+    return f"sync/{os.environ.get('VERCEL_ENV') or 'local'}/"
+
+
+def _dp() -> str:
+    return _root_prefix() + "d/"
+
+
+def _bp() -> str:
+    return _root_prefix() + "b/"
+
+
 COMPACT_AFTER = 40              # 압축본 이후 묶음이 이만큼 쌓이면 합친다
 COMPACT_MIN_AGE = 300           # 이보다 최근 묶음은 합치지 않는다(올리는 중인 묶음을 빠뜨리지 않게)
 
@@ -166,12 +177,12 @@ def _name(pathname: str) -> str:
 def _listing() -> tuple:
     """(압축본 이름들, 묶음 이름들) — 이름순(=시각순)."""
     bases, deltas = [], []
-    for b in _blob().query_blobs(prefix="sync/"):
+    for b in _blob().query_blobs(prefix=_root_prefix()):
         if not b.pathname.endswith(".tar.gz"):
             continue
-        if b.pathname.startswith(BASE_PREFIX):
+        if b.pathname.startswith(_bp()):
             bases.append(_name(b.pathname))
-        elif b.pathname.startswith(DELTA_PREFIX):
+        elif b.pathname.startswith(_dp()):
             deltas.append(_name(b.pathname))
     return sorted(bases), sorted(deltas)
 
@@ -192,12 +203,12 @@ def pull(root: Path, force: bool = False) -> int:
         n = 0
         marker = bases[-1] if bases else ""
         if marker and ("b:" + marker) not in _state["applied"]:
-            n += extract(root, _get(f"{BASE_PREFIX}{marker}.tar.gz"))
+            n += extract(root, _get(f"{_bp()}{marker}.tar.gz"))
             _state["applied"].add("b:" + marker)
         for d in deltas:
             if d <= marker or d in _state["applied"]:
                 continue
-            n += extract(root, _get(f"{DELTA_PREFIX}{d}.tar.gz"))
+            n += extract(root, _get(f"{_dp()}{d}.tar.gz"))
             _state["applied"].add(d)
         return n
 
@@ -217,7 +228,7 @@ def push(root: Path, before: dict) -> str | None:
         return None
     with _lock:
         name = new_delta_name()
-        _blob().put_blob(f"{DELTA_PREFIX}{name}.tar.gz", tar_files(root, changed), access="private",
+        _blob().put_blob(f"{_dp()}{name}.tar.gz", tar_files(root, changed), access="private",
                          content_type="application/gzip")
         _state["applied"].add(name)
     try:
@@ -242,11 +253,11 @@ def compact(root: Path) -> bool:
         _state["listed_at"] = 0.0
         pull(root, force=True)  # 합치기 전에 전부 받아 둔다
         new_marker = old[-1]
-        _blob().put_blob(f"{BASE_PREFIX}{new_marker}.tar.gz", tar_files(root, snapshot(root).keys()), access="private",
+        _blob().put_blob(f"{_bp()}{new_marker}.tar.gz", tar_files(root, snapshot(root).keys()), access="private",
                          content_type="application/gzip")
         _state["applied"].add("b:" + new_marker)
-        stale = [f"{DELTA_PREFIX}{d}.tar.gz" for d in deltas if d <= new_marker]
-        stale += [f"{BASE_PREFIX}{b}.tar.gz" for b in bases if b < new_marker]
+        stale = [f"{_dp()}{d}.tar.gz" for d in deltas if d <= new_marker]
+        stale += [f"{_bp()}{b}.tar.gz" for b in bases if b < new_marker]
         for i in range(0, len(stale), 100):
             _blob().delete_blob(stale[i:i + 100])
         return True
