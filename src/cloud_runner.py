@@ -18,7 +18,7 @@ import shlex
 import tarfile
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import cloud_store, diagnosis
@@ -68,7 +68,17 @@ def _timeout() -> int:
 
 
 def _max_active() -> int:
-    return int(os.environ.get("DETOUR_MAX_ACTIVE", "2"))
+    """동시에 수행 중인 진단 수 상한(Sandbox 사용량·LLM 비용)."""
+    return int(os.environ.get("DETOUR_MAX_ACTIVE", "1"))
+
+
+def _daily_limit() -> int:
+    """하루(한국 시간)에 새로 시작할 수 있는 진단 수. 0이면 제한 없음."""
+    return int(os.environ.get("DETOUR_DAILY_LIMIT", "3"))
+
+
+KST = timezone(timedelta(hours=9))
+
 
 
 def code_tarball() -> bytes:
@@ -217,9 +227,25 @@ class CloudWorker:
             except Exception:  # noqa: BLE001 — Sandbox가 이미 끝났으면 멈출 것도 없다
                 log.warning("멈추기 요청을 Sandbox에 전하지 못함: %s", diagnosis_id)
 
-    def _active_count(self) -> int:
-        return sum(1 for d in self.store.list(limit=200) if d["status"] in diagnosis.ACTIVE and d.get("cloud_job")
-                   and d["status"] != "queued")
+    def _active_count(self, exclude: str = "") -> int:
+        """지금 Sandbox에서 돌고 있는 진단 수. 제한 시간이 지난 작업은 끝난 것으로 본다(Sandbox도 그때 꺼진다)."""
+        horizon = datetime.now(timezone.utc) - timedelta(seconds=_timeout() + 60)
+        return sum(1 for d in self.store.list(limit=200)
+                   if d["diagnosis_id"] != exclude and d["status"] in diagnosis.ACTIVE and d.get("cloud_job")
+                   and datetime.fromisoformat(d["cloud_job"]["started_at"]) > horizon)
+
+    def _started_today(self) -> int:
+        today = datetime.now(KST).date().isoformat()
+        return sum(1 for d in self.store.list(limit=500) if d.get("cloud_started_day") == today)
+
+    def start_blocked_reason(self, exclude: str = "") -> str | None:
+        """새 진단을 지금 시작할 수 없으면 그 이유(화면에 그대로 보인다)."""
+        limit = _daily_limit()
+        if limit and self._started_today() >= limit:
+            return f"오늘 진단 가능 횟수({limit}건)를 모두 사용했습니다. 내일(한국 시간 0시 이후) 다시 시도해 주세요."
+        if self._active_count(exclude) >= _max_active():
+            return "지금 다른 진단이 진행 중입니다. 진행 중인 진단이 끝난 뒤 다시 시도해 주세요."
+        return None
 
     def submit(self, kind: str, diagnosis_id: str) -> None:
         name = sandbox_name(diagnosis_id, kind)
@@ -228,10 +254,21 @@ class CloudWorker:
         except OSError:
             pass
         with self._lock:
-            if self._active_count() >= _max_active():
-                return self._fail(diagnosis_id, kind, "지금은 다른 진단이 진행 중이라 시작할 수 없습니다. 잠시 뒤 다시 시도해 주세요.")
-            diag = self.store.update(diagnosis_id, lambda d: d.update(
-                cloud_job={"sandbox": name, "kind": kind, "started_at": _now()}))
+            cloud_store.pull(self.store.root, force=True)  # 다른 인스턴스가 방금 시작한 진단까지 세고 판단한다
+            if kind == "prepare":
+                reason = self.start_blocked_reason(exclude=diagnosis_id)
+            else:  # 이미 시작한 진단의 수행·이어서 수행: 하루 횟수는 세지 않고 동시 실행만 본다
+                reason = ("지금 다른 진단이 진행 중입니다. 진행 중인 진단이 끝난 뒤 다시 시도해 주세요."
+                          if self._active_count(exclude=diagnosis_id) >= _max_active() else None)
+            if reason:
+                return self._fail(diagnosis_id, kind, reason)
+
+            def mark(d):
+                d["cloud_job"] = {"sandbox": name, "kind": kind, "started_at": _now()}
+                if kind == "prepare" and not d.get("cloud_started_day"):
+                    d["cloud_started_day"] = datetime.now(KST).date().isoformat()
+
+            diag = self.store.update(diagnosis_id, mark)
         if diag is None:
             return None
         try:

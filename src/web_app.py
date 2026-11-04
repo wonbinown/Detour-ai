@@ -606,6 +606,9 @@ def create_diagnosis():
     if _unsafe_url_reason(url):
         return page(UNSAFE_URL_MESSAGE, url, 400)
     store, worker = _diag_runtime()
+    busy = getattr(worker, "start_blocked_reason", lambda: None)()  # Vercel: 하루·동시 진단 상한(cloud_runner)
+    if busy:
+        return page(busy, url, 429)
     diag = store.create(url, access.workspace_for_new())
     worker.submit("prepare", diag["diagnosis_id"])
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)

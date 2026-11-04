@@ -281,3 +281,64 @@ class CloudDiagnosisE2ETest(unittest.TestCase):
         diag = diagnosis.DiagnosisStore(self.web_root).load(did)
         self.assertEqual(diag["status"], "failed")
         self.assertIn("작업 환경을 시작하지 못했습니다", diag["error"])
+
+
+class CloudLimitsTest(unittest.TestCase):
+    """하루 3건·동시 1건(DETOUR_DAILY_LIMIT·DETOUR_MAX_ACTIVE 기본값). 막히면 진단을 만들지 않고 이유를 보여 준다."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="cloud_limit_"))
+        self.root = self.tmp / "web"
+        self.launched = []
+        self.patches = [patch.dict(os.environ, {"DETOUR_BLOB_DIR": str(self.tmp / "blob"), "DETOUR_SYNC_TTL": "0"}),
+                        patch("src.web_app.PROJECT_ROOT", self.root),
+                        patch("src.web_app._unsafe_url_reason", lambda url: None),
+                        patch.object(cloud_runner.CloudWorker, "_launch", lambda w, name, kind, d: self.launched.append(name))]
+        for p in self.patches:
+            p.start()
+        os.environ.pop("DETOUR_DAILY_LIMIT", None)
+        os.environ.pop("DETOUR_MAX_ACTIVE", None)
+        reset_instance()
+        self.client = web_app.app.test_client()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        reset_instance()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def create(self):
+        return self.client.post("/diagnoses", data={"url": "https://example.com"})
+
+    def finish_all(self):
+        store = diagnosis.DiagnosisStore(self.root)
+        for d in store.list():
+            if d["status"] in diagnosis.ACTIVE:
+                store.update(d["diagnosis_id"], lambda x: x.update(status="completed"))
+
+    def test_one_at_a_time_and_three_per_day(self):
+        self.assertEqual(self.create().status_code, 303)
+        busy = self.create()
+        self.assertEqual(busy.status_code, 429)
+        self.assertIn("다른 진단이 진행 중", busy.get_data(as_text=True))
+        self.assertEqual(len(diagnosis.DiagnosisStore(self.root).list()), 1)  # 막힌 요청은 진단을 만들지 않는다
+        for _ in range(2):
+            self.finish_all()
+            self.assertEqual(self.create().status_code, 303)
+        self.finish_all()
+        over = self.create()
+        self.assertEqual(over.status_code, 429)
+        self.assertIn("오늘 진단 가능 횟수(3건)", over.get_data(as_text=True))
+        self.assertEqual(len(self.launched), 3)
+
+    def test_run_phase_respects_concurrency_but_not_daily_count(self):
+        self.assertEqual(self.create().status_code, 303)
+        store = diagnosis.DiagnosisStore(self.root)
+        first = store.list()[0]["diagnosis_id"]
+        store.update(first, lambda d: d.update(status="ready"))  # 준비 끝, 과제 검토 대기
+        worker = diagnosis.runtime(self.root)[1]
+        store.update(first, lambda d: d.update(status="queued"))
+        worker.submit("run", first)
+        self.assertEqual(len(self.launched), 2)
+        self.assertEqual(store.load(first)["cloud_started_day"], store.load(first)["cloud_started_day"])
+        self.assertEqual(worker._started_today(), 1)  # 수행 단계는 하루 횟수에 넣지 않는다
