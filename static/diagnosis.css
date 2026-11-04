@@ -432,3 +432,24 @@
 .gl-ev-gap li::marker { content: "–  "; color: var(--no); }
 .gl-caution { margin: 6px 0 0; font-size: var(--fs-s); color: var(--ink-2); }
 .gl-none { margin: 0; color: var(--ink-2); }
+
+/* UX 커뮤니티(D-047): AI 진단(리포트)과 사람 의견을 다른 모양으로 */
+.hub { margin-top: 28px; }
+.hub-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.hub-h { margin: 22px 0 8px; font-size: var(--fs-m); }
+.hub-issues, .hub-thread, .hub-replies { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.hub-issues li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.hub-split { padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--amber-bg); }
+.hub-form { display: grid; gap: 6px; max-width: 640px; margin: 8px 0 16px; }
+.hub-form textarea, .hub-form input, .hub-form select { font: inherit; }
+.hub-comment { padding: 10px 14px; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); }
+.hub-replies { margin: 10px 0 0 18px; }
+.hub-who { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.hub-body { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-more > summary { cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; }
+.hub-mine { display: flex; gap: 8px; align-items: center; }
+.hub-mine .run-row { flex: 1; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 16px; border-bottom: 1px solid var(--rule); }
+.tabs a { padding: 10px 2px; min-height: 44px; color: var(--ink-2); text-decoration: none; }
+.tabs a[aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--amber); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-s); }

@@ -212,6 +212,7 @@
         <div><dt>개선 제안</dt><dd>{{ f.suggestion }}
           {% for c in (g.cards if g else []) if not c.repeat_of %}<p class="gl-rec"><span class="gl-k">지침에 따른 권고</span>{{ c.recommendation }}</p>{% endfor %}</dd></div>
       </dl>
+      {% if g and hub_public is defined and hub_public and task is defined %}<p class="small"><a class="text-link" data-testid="finding-discuss" href="{{ url_for('diagnosis_page', diagnosis_id=diag.diagnosis_id, about=task.task_id ~ '#finding-' ~ f.no) }}#discussion">이 문제에 대한 사용자 의견 보기·남기기</a></p>{% endif %}
     </li>
     {% endfor %}
   </ol>

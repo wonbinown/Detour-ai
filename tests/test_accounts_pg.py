@@ -34,7 +34,9 @@ def tearDownModule():
     shutil.rmtree(_PG["dir"], ignore_errors=True)
 
 
-class OptionalLoginTest(QueueTestBase):
+class PgLoginBase(QueueTestBase):
+    """내장 Postgres를 계정 저장소로(DATABASE_URL). 테스트 없음 — 다른 테스트가 상속한다."""
+
     def setUp(self):
         super().setUp()
         self.env = patch.dict(os.environ, {"DATABASE_URL": _PG["uri"]})
@@ -48,6 +50,8 @@ class OptionalLoginTest(QueueTestBase):
         self.env.stop()
         super().tearDown()
 
+
+class OptionalLoginTest(PgLoginBase):
     def test_mode_turns_on_with_database_and_stays_optional(self):
         self.assertTrue(access.enabled())
         self.assertTrue(access.login_optional())

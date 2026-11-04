@@ -46,6 +46,7 @@ from flask import Flask, abort, flash, g, jsonify, redirect, render_template, re
 from flask.sessions import SecureCookieSessionInterface
 
 from . import (
+    community_hub,
     access,
     cloud_store,
     server_config,
@@ -688,7 +689,7 @@ def diagnosis_page(diagnosis_id):
     can_edit = access.owns_diag(diag)
     ctx = {"v": v, "kind_text": diagnosis.KIND_TEXT,
            "project_id": platform_db.project_id_for(origin, diag.get("workspace_id")) if origin else None,
-           "prev_same": None, "can_edit": can_edit, **_share_ctx(diag)}
+           "prev_same": None, "can_edit": can_edit, **_share_ctx(diag), **_hub_ctx(diag, can_edit)}
     ts_info = diag.get("task_set")
     if can_edit and ts_info and diag["status"] == "completed":  # 같은 세트·같은 버전의 바로 이전 진단(비교 바로가기)
         earlier = [r["d"] for r in _set_diagnoses(ts_info["set_id"]) if r["d"]["task_set"]["version"] == ts_info["version"]
@@ -779,10 +780,245 @@ def diagnosis_task(diagnosis_id, task_id):
     idx = next(i for i, t in enumerate(others) if t["task_id"] == task_id)
     return render_template(
         "diagnosis_task.html", r=_with_review(diagnosis_view.with_route(view), path_run_id), metric_labels=METRIC_LABELS,
-        diag=diag, task=task, can_edit=access.owns_diag(diag),
+        diag=diag, task=task, can_edit=access.owns_diag(diag), hub_public=access.is_community(diag),
         prev_task=others[idx - 1] if idx > 0 else None, next_task=others[idx + 1] if idx + 1 < len(others) else None,
         **_review_ctx(path_run_id, url_for("diagnosis_task", diagnosis_id=diagnosis_id, task_id=task_id)),
         **(_contrib_ctx(path_run_id) if access.owns_diag(diag) else {"contrib": None}))
+
+
+# ── UX 커뮤니티(3단계, D-047): 공개·토론·문제 상태·신고·사이트 탐색·내 정보 ──
+def _login_required():
+    if not g.get("user"):
+        return redirect(url_for("auth_login", next=request.referrer or url_for("community_page")))
+    return None
+
+
+def _industry_suggestion(diag: dict) -> dict:
+    """산업 분류 후보(AI, 실패하면 주소 규칙). 진단 파일에 한 번만 저장한다(LLM 호출은 한 번)."""
+    if diag.get("industry_suggestion"):
+        return diag["industry_suggestion"]
+    host = community_hub.host_of(diag.get("url"))
+    title, headings = "", []
+    ev = PROJECT_ROOT / "data" / "runs" / (diag.get("observation_run_id") or "_") / "evidence.json"
+    if diag.get("observation_run_id") and ev.exists():
+        try:
+            data = json.loads(ev.read_text(encoding="utf-8"))
+            title = (data.get("page") or {}).get("title") or ""
+            headings = [c.get("text") for c in data.get("content_blocks") or [] if str(c.get("tag", "")).startswith("h")][:8]
+        except (OSError, ValueError):
+            pass
+    industry, source = community_hub.suggest_industry(host, title, headings)
+    sug = {"industry": industry, "source": source}
+    diagnosis.DiagnosisStore(PROJECT_ROOT).update(diag["diagnosis_id"], lambda d: d.update(industry_suggestion=sug))
+    return sug
+
+
+def _hub_ctx(diag: dict, can_edit: bool) -> dict:
+    """리포트 아래 커뮤니티 칸. 저장소에 닿지 못해도 리포트는 그대로 보인다."""
+    if diag["status"] not in ("completed", "interrupted"):
+        return {"hub": None}
+    try:
+        rep = community_hub.get_report(PROJECT_ROOT, diag["diagnosis_id"]) if (can_edit or access.is_community(diag)) else None
+        public = bool(rep and rep["visibility"] == "community" and access.is_community(diag))
+        hub = {"public": public, "report": rep, "can_edit": can_edit, "industries": community_hub.INDUSTRIES,
+               "issue_status": community_hub.ISSUE_STATUS, "flag_reasons": community_hub.FLAG_REASONS,
+               "about": request.args.get("about", ""), "logged_in": bool(g.get("user")), "accounts": access.enabled()}
+        if public:
+            hub["threads"] = community_hub.threads(PROJECT_ROOT, diag["diagnosis_id"], (g.get("user") or {}).get("id"))
+            hub["statuses"] = community_hub.issue_statuses(PROJECT_ROOT, diag["diagnosis_id"])
+        elif can_edit and g.get("user"):
+            hub["suggest"] = _industry_suggestion(diag)
+        return {"hub": hub}
+    except Exception:  # noqa: BLE001
+        app.logger.exception("커뮤니티 정보를 읽지 못함")
+        return {"hub": None}
+
+
+@app.route("/d/<diagnosis_id>/publish", methods=["POST"])
+def publish_diagnosis(diagnosis_id):
+    """커뮤니티 공개(소유자·로그인, 끝난 진단). 개인정보·민감 화면 확인을 받아야만 공개한다."""
+    if (r := _login_required()):
+        return r
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    sug = diag.get("industry_suggestion") or {}
+    industry = request.form.get("industry") or sug.get("industry") or "other"
+    source = "ai" if sug.get("source") == "ai" and industry == sug.get("industry") else "user"
+    try:
+        community_hub.publish(PROJECT_ROOT, diag, diagnosis.build_report(PROJECT_ROOT, diag), g.user, access.diag_workspace(diag),
+                              industry, source, request.form.get("pii_confirmed") == "yes")
+    except community_hub.HubError as e:
+        flash(str(e))
+        return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#community", code=303)
+    store.update(diagnosis_id, lambda d: d.update(visibility="community", published_at=platform_db._now()))
+    platform_db.record_event(PROJECT_ROOT, "publish", "ok", g.user["id"], diagnosis_id)
+    flash("커뮤니티에 공개했습니다. 누구나 이 리포트와 과제 결과·화면을 볼 수 있습니다. 언제든 공개를 취소할 수 있습니다.")
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#community", code=303)
+
+
+@app.route("/d/<diagnosis_id>/withdraw", methods=["POST"])
+def withdraw_diagnosis(diagnosis_id):
+    if (r := _login_required()):
+        return r
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    community_hub.withdraw(PROJECT_ROOT, diagnosis_id)
+    store.update(diagnosis_id, lambda d: (d.pop("visibility", None), d.pop("published_at", None)))
+    platform_db.record_event(PROJECT_ROOT, "withdraw", "ok", g.user["id"], diagnosis_id)
+    flash("공개를 취소했습니다. 이제 나만 볼 수 있습니다(남긴 의견은 보관되며 다시 공개하면 보입니다).")
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
+
+
+def _public_diag_or_404(diagnosis_id):
+    store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
+    if not access.is_community(diag):
+        abort(404)
+    return diag
+
+
+@app.route("/d/<diagnosis_id>/comments", methods=["POST"])
+def comment_new(diagnosis_id):
+    if (r := _login_required()):
+        return r
+    _public_diag_or_404(diagnosis_id)
+    try:
+        community_hub.add_comment(PROJECT_ROOT, diagnosis_id, g.user, request.form.get("body", ""), request.form.get("anchor", ""),
+                                  request.form.get("parent_id", ""), request.form.get("as_operator") == "yes")
+    except community_hub.HubError as e:
+        flash(str(e))
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#discussion", code=303)
+
+
+def _comment_or_404(comment_id):
+    c = community_hub.comment(PROJECT_ROOT, comment_id)
+    if not c or not community_hub.is_public(PROJECT_ROOT, c["diagnosis_id"]):
+        abort(404)
+    return c
+
+
+@app.route("/comments/<comment_id>/agree", methods=["POST"])
+def comment_agree(comment_id):
+    if (r := _login_required()):
+        return r
+    c = _comment_or_404(comment_id)
+    community_hub.toggle_agree(PROJECT_ROOT, comment_id, g.user["id"])
+    return redirect(url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + f"#{comment_id}", code=303)
+
+
+@app.route("/comments/<comment_id>/flag", methods=["POST"])
+def comment_flag(comment_id):
+    if (r := _login_required()):
+        return r
+    c = _comment_or_404(comment_id)
+    try:
+        community_hub.flag(PROJECT_ROOT, comment_id, g.user["id"], request.form.get("reason", ""))
+        flash("신고를 받았습니다. 관리자가 확인합니다.")
+    except community_hub.HubError as e:
+        flash(str(e))
+    return redirect(url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + f"#{comment_id}", code=303)
+
+
+@app.route("/comments/<comment_id>/delete", methods=["POST"])
+def comment_delete(comment_id):
+    if (r := _login_required()):
+        return r
+    c = community_hub.comment(PROJECT_ROOT, comment_id) or abort(404)
+    try:
+        community_hub.delete_comment(PROJECT_ROOT, comment_id, g.user["id"])
+    except PermissionError:
+        abort(403)
+    return redirect(request.form.get("back") or url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + "#discussion", code=303)
+
+
+@app.route("/d/<diagnosis_id>/issues", methods=["POST"])
+def issue_status_new(diagnosis_id):
+    """문제 상태 기록(검토·수정·재진단). 진단 소유자, 또는 그 사이트 운영자라고 밝힌 사용자(확인 안 됨 표시)."""
+    if (r := _login_required()):
+        return r
+    diag = _public_diag_or_404(diagnosis_id)
+    as_operator = request.form.get("as_operator") == "yes"
+    if not access.owns_diag(diag) and not as_operator:
+        abort(403)
+    try:
+        community_hub.set_issue_status(PROJECT_ROOT, diagnosis_id, request.form.get("anchor", ""), request.form.get("status", ""),
+                                       g.user, request.form.get("note", ""), as_operator and not access.owns_diag(diag))
+    except community_hub.HubError as e:
+        flash(str(e))
+    return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#issues", code=303)
+
+
+@app.route("/explore")
+def explore_page():
+    q, industry, ptype = (request.args.get("q") or "").strip()[:100], request.args.get("industry", ""), request.args.get("type", "")
+    try:
+        sites = community_hub.list_sites(PROJECT_ROOT, q, industry, ptype)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("공개 사이트 목록을 읽지 못함")
+        sites = []
+    return render_template("explore.html", sites=sites, q=q, industry=industry, ptype=ptype,
+                           industries=community_hub.INDUSTRIES, types=community_hub.PROBLEM_TYPES)
+
+
+@app.route("/explore/<host>")
+def explore_site(host):
+    reports = community_hub.site_reports(PROJECT_ROOT, host.lower()[:200])
+    if not reports:
+        abort(404)
+    return render_template("explore_site.html", host=host, reports=reports)
+
+
+@app.route("/community")
+def community_page():
+    tab = request.args.get("tab", "latest")
+    try:
+        data = {"latest": community_hub.latest_comments(PROJECT_ROOT) if tab == "latest" else [],
+                "popular": community_hub.popular_reports(PROJECT_ROOT) if tab == "popular" else [],
+                "unresolved": community_hub.unresolved(PROJECT_ROOT) if tab == "unresolved" else []}
+    except Exception:  # noqa: BLE001
+        app.logger.exception("커뮤니티를 읽지 못함")
+        data = {"latest": [], "popular": [], "unresolved": []}
+    return render_template("community.html", tab=tab, data=data)
+
+
+@app.route("/me")
+def profile_page():
+    if (r := _login_required()):
+        return r
+    return render_template("profile.html", comments=community_hub.my_comments(PROJECT_ROOT, g.user["id"]),
+                           reports=community_hub.my_reports(PROJECT_ROOT, g.user["id"]),
+                           visibility_text=community_hub.VISIBILITY_TEXT)
+
+
+@app.route("/me", methods=["POST"])
+def profile_update():
+    if (r := _login_required()):
+        return r
+    try:
+        platform_db.update_display_name(PROJECT_ROOT, g.user["id"], request.form.get("name", ""))
+        flash("이름을 바꿨습니다. 새로 쓰는 의견부터 이 이름으로 보입니다.")
+    except platform_db.AuthError as e:
+        flash(str(e))
+    return redirect(url_for("profile_page"), code=303)
+
+
+@app.route("/admin/flags")
+def admin_flags():
+    if (r := _login_required()):
+        return r
+    if not catalog.is_admin(g.user):
+        abort(404)
+    return render_template("admin_flags.html", flags=community_hub.open_flags(PROJECT_ROOT))
+
+
+@app.route("/admin/flags/<comment_id>", methods=["POST"])
+def admin_flag_resolve(comment_id):
+    if (r := _login_required()):
+        return r
+    if not catalog.is_admin(g.user):
+        abort(404)
+    try:
+        community_hub.resolve_flags(PROJECT_ROOT, comment_id, g.user["id"], request.form.get("action", ""))
+    except community_hub.HubError as e:
+        flash(str(e))
+    return redirect(url_for("admin_flags"), code=303)
 
 
 @app.route("/d/<diagnosis_id>/share", methods=["POST"])

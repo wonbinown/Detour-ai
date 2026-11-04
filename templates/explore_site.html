@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ host }} — 사이트 탐색 · DETOUR AI{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('explore_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span>{{ host }}</span></nav>
+<h1 class="page-title">{{ host }}</h1>
+<p class="lede">이 사이트에 대해 공개된 진단 {{ reports|length }}건입니다. 각 진단은 AI 에이전트의 실행 기록이며, 공개한 사람이 언제든 공개를 취소할 수 있습니다.</p>
+<ul class="run-list" data-testid="site-reports">
+  {% for r in reports %}
+  <li><a class="run-row" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}">
+    <span class="run-verdict">{{ r.status_text }}</span>
+    <span class="run-goal">{{ r.headline or '진단 결과' }} <span class="sub">{{ r.industry_text }} · 공개 {{ r.owner_name or '이름 없음' }}</span></span>
+    <span class="run-meta">{% for t in r.type_texts %}<span>{{ t }}</span>{% endfor %}<span>의견 {{ r.comments }}</span><span>{{ (r.published_at or '')[:10] }}</span></span></a></li>
+  {% endfor %}
+</ul>
+{% endblock %}

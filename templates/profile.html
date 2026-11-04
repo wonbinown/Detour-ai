@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}내 정보 — DETOUR AI{% endblock %}
+{% block content %}
+<h1 class="page-title">내 정보</h1>
+<section class="panel" aria-labelledby="p-name">
+  <h2 class="section-title" id="p-name">프로필</h2>
+  <p class="small">{{ current_user.email }}</p>
+  <form method="post" action="{{ url_for('profile_update') }}" class="inline-actions" data-testid="profile-form">
+    <label class="field-label" for="p-display">이름(의견에 보이는 이름)</label>
+    <input id="p-display" name="name" value="{{ current_user.display_name }}" maxlength="40" required>
+    <button class="btn line sm" type="submit">저장</button>
+  </form>
+  <p class="small"><a class="text-link" href="{{ url_for('diagnoses_page') }}">내 진단</a> · <a class="text-link" href="{{ url_for('projects') }}">내 프로젝트</a></p>
+</section>
+<section class="panel" aria-labelledby="p-reports">
+  <h2 class="section-title" id="p-reports">내가 공개한 진단</h2>
+  {% if reports %}<ul class="run-list">{% for r in reports %}<li><a class="run-row" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}#community">
+    <span class="run-verdict">{{ visibility_text[r.visibility] }}</span><span class="run-goal">{{ r.host }} <span class="sub">{{ r.headline }}</span></span>
+    <span class="run-meta"><span>{{ (r.published_at or '')[:10] }}</span></span></a></li>{% endfor %}</ul>
+  {% else %}<p class="small">공개한 진단이 없습니다. 진단 리포트 아래 ‘커뮤니티’에서 공개할 수 있습니다.</p>{% endif %}
+</section>
+<section class="panel" aria-labelledby="p-comments">
+  <h2 class="section-title" id="p-comments">내가 쓴 의견</h2>
+  {% if comments %}<ul class="run-list" data-testid="my-comments">{% for c in comments %}<li class="hub-mine">
+    <a class="run-row" href="{{ url_for('diagnosis_page', diagnosis_id=c.diagnosis_id) }}#{{ c.id }}"><span class="run-verdict">{{ c.host or '비공개된 진단' }}</span>
+      <span class="run-goal">{{ c.body[:120] }}{% if c.hidden_at %} <span class="sub">관리자가 숨김</span>{% endif %}</span><span class="run-meta"><span>{{ c.created_at[:10] }}</span></span></a>
+    <form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}"><input type="hidden" name="back" value="{{ url_for('profile_page') }}"><button class="btn line sm" type="submit">지우기</button></form></li>{% endfor %}</ul>
+  {% else %}<p class="small">쓴 의견이 없습니다.</p>{% endif %}
+</section>
+{% endblock %}

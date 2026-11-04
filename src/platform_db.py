@@ -556,6 +556,15 @@ def get_user(project_root: Path, user_id: str | None) -> dict | None:
     return dict(row) if row else None
 
 
+def update_display_name(project_root: Path, user_id: str, name: str) -> None:
+    name = (name or "").strip()[:40]
+    if not name:
+        raise AuthError("이름을 입력해 주세요.")
+    with contextlib.closing(account_db(project_root)) as conn:
+        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, user_id))
+        conn.commit()
+
+
 def workspaces_for(project_root: Path, user_id: str) -> list:
     """사용자가 속한 공간(만든 순, ‘이 컴퓨터’는 맨 뒤)과 역할."""
     with contextlib.closing(account_db(project_root)) as conn:

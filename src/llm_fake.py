@@ -150,6 +150,8 @@ def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
         return _judge(user_prompt)
     if "goal_candidates" in props:
         return _goal_target(user_prompt)
+    if "industry" in props:
+        return {"industry": "education", "reason": "[FAKE] 고정 분류"}
     if props == {"score", "reason"}:
         return {"score": 60, "reason": "[FAKE] 고정 점수 — 의미 없음"}
     raise ValueError(f"fake provider가 모르는 schema입니다: {sorted(props)}")

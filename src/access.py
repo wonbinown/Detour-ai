@@ -22,7 +22,8 @@ LOCAL = platform_db.LOCAL_WORKSPACE
 # 로그인하지 않아도 보는 화면(D-041·D-042): 소개 홈과 승인된 사이트 목록·사이트 개요·공개 사례.
 # 진단·프로젝트·과제 기록(내 정보)과 공동 연구·데이터 제공(게시판)은 로그인 뒤에만.
 PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page",
-                    "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
+                    "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
+                    "explore_page", "explore_site", "community_page"}
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}
 # 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)
@@ -99,10 +100,12 @@ def ensure_secret(app) -> None:
     if not enabled():
         return
     key = os.environ.get("DETOUR_SECRET_KEY", "")
-    if len(key) < 16 and not getattr(app, "_detour_db_secret", None):
-        app._detour_db_secret = platform_db.app_secret(Path(app.root_path).parent) or ""
-    if len(key) < 16:
-        key = app._detour_db_secret
+    url = platform_db.database_url()
+    if len(key) < 16 and url:  # 저장소 키는 그 저장소(주소)에 묶어 둔다
+        cached = getattr(app, "_detour_db_secret", None)
+        if not cached or cached[0] != url:
+            app._detour_db_secret = (url, platform_db.app_secret(Path(app.root_path).parent) or "")
+        key = app._detour_db_secret[1]
     if len(key) < 16:
         raise RuntimeError("DETOUR_AUTH=on에는 16자 이상의 DETOUR_SECRET_KEY가 필요합니다.")
     if app.secret_key != key:
@@ -173,7 +176,9 @@ ACCOUNT_ENDPOINTS = {"workspace_new", "workspace_switch", "local_records", "memb
                      "groups_page", "group_new", "group_page", "group_close", "group_leave", "group_invite_new",
                      "group_invite_accept", "group_contribution", "group_contribution_decide", "group_contribution_review",
                      "admin_sites", "admin_site_review", "admin_contributions", "admin_contribution_review",
-                     "project_site_link", "site_import_tasks", "site_suggest"}
+                     "project_site_link", "site_import_tasks", "site_suggest", "profile_page", "profile_update",
+                     "publish_diagnosis", "withdraw_diagnosis", "comment_new", "comment_agree", "comment_flag",
+                     "comment_delete", "issue_status_new", "admin_flags", "admin_flag_resolve"}
 
 
 def workspace_for_new() -> str | None:
@@ -200,7 +205,7 @@ def _owners(project_root: Path) -> dict:
     if g.get("_owners") is None:
         runs, obs = {}, {}
         for d in diagnosis.DiagnosisStore(project_root).list(limit=100000):
-            owner = (diag_workspace(d), share_token(d))
+            owner = (diag_workspace(d), share_token(d), is_community(d))
             if d.get("observation_run_id"):
                 obs[d["observation_run_id"]] = owner
             for t in d.get("tasks") or []:
@@ -215,29 +220,34 @@ def owns_diag(diag: dict | None) -> bool:
     return not scoped() or (diag is not None and diag_workspace(diag) == g.get("workspace_id"))
 
 
+def is_community(diag: dict | None) -> bool:
+    """소유자가 커뮤니티에 공개한 진단(D-047). 누구나 읽을 수 있고, 쓰기는 여전히 소유자만."""
+    return (diag or {}).get("visibility") == "community"
+
+
 def can_view_diag(diag: dict | None) -> bool:
-    return owns_diag(diag) or (share_token(diag) is not None and share_token(diag) in shared_tokens())
+    return owns_diag(diag) or is_community(diag) or (share_token(diag) is not None and share_token(diag) in shared_tokens())
 
 
 def _owner_ok(owner: tuple, write: bool) -> bool:
-    ws, tok = owner
-    return ws == g.get("workspace_id") or (not write and tok is not None and tok in shared_tokens())
+    ws, tok, public = owner
+    return ws == g.get("workspace_id") or (not write and (public or (tok is not None and tok in shared_tokens())))
 
 
 def owns_run(project_root: Path, path_run_id: str) -> bool:
-    return not scoped() or _owner_ok(_owners(project_root)["runs"].get(path_run_id, (LOCAL, None)), write=True)
+    return not scoped() or _owner_ok(_owners(project_root)["runs"].get(path_run_id, (LOCAL, None, False)), write=True)
 
 
 def can_view_run(project_root: Path, path_run_id: str) -> bool:
-    return not scoped() or _owner_ok(_owners(project_root)["runs"].get(path_run_id, (LOCAL, None)), write=False)
+    return not scoped() or _owner_ok(_owners(project_root)["runs"].get(path_run_id, (LOCAL, None, False)), write=False)
 
 
 def owns_observation(project_root: Path, run_id: str) -> bool:
-    return not scoped() or _owner_ok(_owners(project_root)["obs"].get(run_id, (LOCAL, None)), write=True)
+    return not scoped() or _owner_ok(_owners(project_root)["obs"].get(run_id, (LOCAL, None, False)), write=True)
 
 
 def can_view_observation(project_root: Path, run_id: str) -> bool:
-    return not scoped() or _owner_ok(_owners(project_root)["obs"].get(run_id, (LOCAL, None)), write=False)
+    return not scoped() or _owner_ok(_owners(project_root)["obs"].get(run_id, (LOCAL, None, False)), write=False)
 
 
 def owns_task_set(project_root: Path, ts: dict | None) -> bool:

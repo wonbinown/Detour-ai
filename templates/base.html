@@ -35,6 +35,13 @@
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>과제 기록</a>
     </nav>
     {% endif %}
+    <nav class="side-group appnav" aria-label="커뮤니티" data-testid="nav-community">
+      <h2>커뮤니티</h2>
+      <a href="{{ url_for('explore_page') }}"{% if here in ('explore_page', 'explore_site') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>사이트 탐색</a>
+      <a href="{{ url_for('community_page') }}"{% if here == 'community_page' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>UX 커뮤니티</a>
+      {% if current_user %}<a href="{{ url_for('profile_page') }}"{% if here == 'profile_page' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/></svg>내 정보</a>{% endif %}
+      {% if is_platform_admin %}<a href="{{ url_for('admin_flags') }}"{% if here == 'admin_flags' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>신고 처리</a>{% endif %}
+    </nav>
     {% if auth_on and current_user %}
     <nav class="side-group appnav" aria-label="공동 연구">
       <h2>공동 연구</h2>
@@ -80,11 +87,13 @@
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
       {% if auth_on and not current_user and not login_optional %}
-      <a href="{{ url_for('sites_page') }}">사이트 탐색</a>
+      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
+      <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
       <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
       <a class="btn line sm top-guest" href="{{ url_for('auth_signup') }}">가입</a>
       {% else %}
-      {% if login_optional %}<a href="{{ url_for('sites_page') }}"{% if here in ('sites_page', 'site_page') %} aria-current="page"{% endif %}>사이트 탐색</a>{% endif %}
+      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
+      <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
       {% if can_write %}<a class="btn line sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endif %}
@@ -93,6 +102,7 @@
       <a class="btn solid sm top-guest" href="{{ url_for('auth_signup') }}" data-testid="top-signup">회원가입</a>
       {% endif %}
       {% if auth_on and current_user %}
+      <a href="{{ url_for('profile_page') }}" data-testid="top-profile">{{ current_user.display_name }}</a>
       <span class="top-ws" data-testid="top-workspace">{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}</span>
       <form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm" type="submit">로그아웃</button></form>
       {% endif %}
