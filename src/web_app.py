@@ -109,7 +109,7 @@ server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-03
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
 
 
-_NO_SYNC = {"static", "healthz", "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page"}
+_NO_SYNC = {"static", "healthz", "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
 
 
 @app.before_request
@@ -1802,6 +1802,12 @@ def _seo_context():
 @app.route("/privacy")
 def privacy_page():
     return render_template("privacy.html", effective=POLICY_EFFECTIVE, auth_on=access.enabled())
+
+
+@app.route("/contact")
+def contact_page():
+    """문의: mailto는 메일 앱이 없는 PC에서 아무 반응이 없어, 주소 복사·웹메일로 쓰기를 함께 둔다."""
+    return render_template("contact.html")
 
 
 @app.route("/terms")

@@ -129,7 +129,7 @@
     <nav class="footer-links" aria-label="정책">
       <a href="{{ url_for('privacy_page') }}"><b>개인정보 처리방침</b></a>
       <a href="{{ url_for('terms_page') }}">이용약관</a>
-      <a href="mailto:{{ site_contact }}">문의</a>
+      <a href="{{ url_for('contact_page') }}">문의</a>
     </nav>
     <p class="footer-meta">운영 {{ site_operator }} · 비영리 프로젝트 · 개인정보 보호책임자 {{ site_operator }} · <a href="mailto:{{ site_contact }}">{{ site_contact }}</a></p>
     <p class="footer-meta">© 2026 DETOUR AI</p>

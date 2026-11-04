@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}문의 — DETOUR AI{% endblock %}
+{% block content %}
+<article class="legal" data-testid="contact">
+  <h1>문의</h1>
+  <p class="legal-meta">운영 {{ site_operator }}</p>
+  <p>서비스 이용, 진단 기록 삭제 요청, 개인정보 관련 문의는 아래 이메일로 보내 주세요.
+    삭제를 요청할 때는 진단 화면 주소(또는 진단한 사이트 주소)를 함께 적어 주시면 빨리 찾을 수 있습니다.</p>
+  <p class="contact-mail"><b data-testid="contact-email">{{ site_contact }}</b></p>
+  <div class="contact-actions">
+    <button class="btn solid" type="button" data-copy="{{ site_contact }}" data-testid="copy-email">이메일 주소 복사</button>
+    <a class="btn" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ site_contact|urlencode }}&amp;su={{ 'DETOUR AI 문의'|urlencode }}"
+       target="_blank" rel="noopener">Gmail로 쓰기</a>
+    <a class="btn" href="mailto:{{ site_contact }}?subject={{ 'DETOUR AI 문의'|urlencode }}">메일 앱으로 쓰기</a>
+  </div>
+  <p class="field-note" data-copy-status role="status" aria-live="polite"></p>
+</article>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-copy]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    var status = document.querySelector("[data-copy-status]");
+    var text = btn.getAttribute("data-copy");
+    function done(ok) { status.textContent = ok ? "복사했습니다: " + text : "복사하지 못했습니다. 주소를 직접 선택해 복사해 주세요."; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      done(false);
+    }
+  });
+});
+</script>
+{% endblock %}

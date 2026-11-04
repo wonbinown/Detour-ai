@@ -114,6 +114,11 @@ class PolicyPagesTest(unittest.TestCase):
         for text in ("국외 이전", "OpenAI", "Vercel", "다른 이용자에게도 보입니다", "개인정보 보호책임자"):
             self.assertIn(text, body)
         self.assertEqual(c.get("/terms").status_code, 200)
+        # 문의는 메일 앱이 없어도 되게 페이지로(주소 표시·복사·웹메일)
+        self.assertIn('href="/contact"', home)
+        contact = c.get("/contact").get_data(as_text=True)
+        self.assertIn("12wonbin1@gmail.com", contact)
+        self.assertIn("mail.google.com/mail/?view=cm", contact)
         sitemap = c.get("/sitemap.xml").get_data(as_text=True)
         self.assertIn("/privacy</loc>", sitemap)
         self.assertIn("/terms</loc>", sitemap)
