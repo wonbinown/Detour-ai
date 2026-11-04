@@ -23,6 +23,14 @@ def main(kind: str, diagnosis_id: str) -> int:
     store = diagnosis.DiagnosisStore(root)
     worker = diagnosis.Worker(store, diagnosis.Engine(root))
     worker.cancel_requested = lambda _id: cancel_flag.exists()  # type: ignore[method-assign]
+    tok = os.environ.get("VERCEL_OIDC_TOKEN")
+    if tok:  # 결과를 올릴 때 쓰는 토큰의 남은 시간(값은 남기지 않는다)
+        try:
+            from vercel.oidc import get_token_payload
+
+            print(f"oidc token minutes left: {(get_token_payload(tok)['exp'] - time.time()) / 60:.0f}", flush=True)
+        except Exception:  # noqa: BLE001
+            pass
     before = cloud_store.snapshot(root)
     code = 0
     try:

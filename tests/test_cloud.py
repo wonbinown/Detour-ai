@@ -342,3 +342,26 @@ class CloudLimitsTest(unittest.TestCase):
         self.assertEqual(len(self.launched), 2)
         self.assertEqual(store.load(first)["cloud_started_day"], store.load(first)["cloud_started_day"])
         self.assertEqual(worker._started_today(), 1)  # 수행 단계는 하루 횟수에 넣지 않는다
+
+
+class SandboxEnvTest(unittest.TestCase):
+    def test_env_file_passes_llm_blob_and_oidc_only(self):
+        from vercel.headers import set_headers
+
+        with patch.dict(os.environ, {"BLOB_STORE_ID": "store_x", "OPENAI_API_KEY": "k", "OPENAI_MODEL": "m",
+                                     "DETOUR_SECRET_KEY": "s" * 40, "DETOUR_LLM_PROVIDER": "openai"}):
+            import base64
+            import json as _json
+
+            def b64(obj):
+                return base64.urlsafe_b64encode(_json.dumps(obj).encode()).decode().rstrip("=")
+
+            token = f"{b64({'alg': 'none'})}.{b64({'exp': int(time.time()) + 3600})}.sig"  # 함수 요청 헤더로 오는 토큰 모양
+            set_headers({"X-Vercel-Oidc-Token": token})
+            try:
+                text = cloud_runner._env_file().decode()
+            finally:
+                set_headers(None)
+        keys = {line.split("=", 1)[0] for line in text.splitlines() if line}
+        self.assertEqual(keys, {"BLOB_STORE_ID", "OPENAI_API_KEY", "OPENAI_MODEL", "DETOUR_LLM_PROVIDER", "VERCEL_OIDC_TOKEN"})
+        self.assertIn(f"VERCEL_OIDC_TOKEN={token}", text)

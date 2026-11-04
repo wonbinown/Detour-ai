@@ -30,7 +30,7 @@ SBX_HOME = "/vercel/sandbox"
 SBX_WORK = f"{SBX_HOME}/work"             # Sandbox 안의 DETOUR_STORAGE_ROOT
 SANDBOX_REQUIREMENTS = ["playwright==1.63.0", "openai==3.22.1", "python-dotenv==1.2.3", "flask==3.1.3", "vercel==0.12.2"]
 # Sandbox로 넘기는 환경 변수(LLM·예산·Blob). 파일(job.env, 0600)로 넘기고 화면·로그에는 남기지 않는다
-PASS_ENV = re.compile(r"^(OPENAI_|DETOUR_LLM_|DETOUR_DIAGNOSIS_|BLOB_READ_WRITE_TOKEN$|BLOB_STORE_ID$)")
+PASS_ENV = re.compile(r"^(OPENAI_|DETOUR_LLM_PROVIDER$|DETOUR_DIAGNOSIS_|BLOB_READ_WRITE_TOKEN$|BLOB_STORE_ID$)")
 REFRESH_EVERY = 2.0
 START_GRACE = 240                          # Sandbox가 사라졌는데 결과가 없으면 이 시간 뒤 중단으로 본다
 
@@ -108,7 +108,16 @@ def related_files(root: Path, diag: dict) -> list:
 
 
 def _env_file() -> bytes:
-    lines = [f"{k}={shlex.quote(v)}" for k, v in sorted(os.environ.items()) if PASS_ENV.match(k)]
+    env = {k: v for k, v in os.environ.items() if PASS_ENV.match(k)}
+    if env.get("BLOB_STORE_ID"):
+        # Blob은 OIDC로 인증한다. Sandbox에는 요청 헤더가 없으니 지금 요청의 토큰을 넘긴다
+        try:
+            from vercel.oidc import get_vercel_oidc_token
+
+            env["VERCEL_OIDC_TOKEN"] = get_vercel_oidc_token()
+        except Exception:  # noqa: BLE001 — 없으면 결과를 올리지 못한다(웹이 시간이 지나 실패로 표시)
+            log.warning("Sandbox에 넘길 OIDC 토큰을 얻지 못함", exc_info=True)
+    lines = [f"{k}={shlex.quote(v)}" for k, v in sorted(env.items())]
     return ("\n".join(lines) + "\n").encode()
 
 
