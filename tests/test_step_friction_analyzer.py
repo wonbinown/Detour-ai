@@ -353,7 +353,7 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
 
     def test_label_clarity_accepts_valid_score(self):
         target = _el("E-0001", "Downloads")
-        result, errors = sfa.compute_label_clarity("다운로드한다", target, fake_llm_good_score(95, "명확함"))
+        result, errors = sfa.compute_label_clarity(target, fake_llm_good_score(95, "명확함"))
         self.assertIsNone(errors)
         self.assertEqual(result["score"], 95)
 
@@ -361,7 +361,7 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
         def bad_llm(system_prompt, user_prompt, schema):
             return {"score": 250, "reason": "범위 밖"}
 
-        result, errors = sfa.compute_label_clarity("다운로드한다", _el("E-0001", "Downloads"), bad_llm)
+        result, errors = sfa.compute_label_clarity(_el("E-0001", "Downloads"), bad_llm)
         self.assertIsNone(result)
         self.assertTrue(any("범위" in e for e in errors))
 
@@ -439,7 +439,7 @@ class StepFrictionAnalyzerTestCase(unittest.TestCase):
             multimodal_llm_call=fake_multimodal_good(),
         )
 
-        self.assertEqual(result["scoring_version"], "heuristic_v0.2")
+        self.assertEqual(result["scoring_version"], "heuristic_v0.3")
         self.assertFalse(result["validated_human_metric"])
         self.assertEqual(result["steps_analyzed"], 2)
 

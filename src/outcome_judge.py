@@ -38,7 +38,7 @@ VERDICTS = ("SUCCESS", "FAILURE", "BLOCKED", "INDETERMINATE")
 FAILURE_CATEGORIES = (
     "observation_failure", "perception_error", "reasoning_error", "action_execution_error",
     "environment_failure", "access_restriction", "task_specification_error",
-    "potential_ux_friction", "unknown_ambiguous",
+    "potential_ux_friction", "unknown_ambiguous", "service_error",
 )
 MIN_QUOTE_CHARS = 2
 
@@ -228,11 +228,14 @@ def reconcile(record: dict | None, path_result: dict) -> dict | None:
     """저장된 판정을 현재 BLOCKED 규칙으로 다시 맞춘다(저장 파일은 바꾸지 않음, D-014와 같은 원칙).
     예전 규칙으로 BLOCKED가 된 기록은 기준 결과로 판정을 되돌리고 실패 분류를 다시 한다. 바꾼 경우 reconciled를 남긴다."""
     j = (record or {}).get("judgement") or {}
-    if j.get("verdict") != "BLOCKED":
+    if not j:
         return record
+    if j.get("verdict") != "BLOCKED":  # 실패 분류는 사실 신호에 대한 규칙이라 지금 규칙으로 다시 센다(서비스 오류 분리, D-044)
+        return {**record, "failure_classification": classify_failure(path_result, j)}
     reason = _blocked_reason(path_result)
     if reason:
-        return {**record, "judgement": {**j, "blocked_reason": reason}}
+        return {**record, "judgement": {**j, "blocked_reason": reason},
+                "failure_classification": classify_failure(path_result, {**j, "blocked_reason": reason})}
     verdict = _verdict_from_criteria(j.get("criteria_results") or [])
     judgement = {**j, "verdict": verdict, "blocked_reason": None,
                  "notes": [n for n in j.get("notes") or [] if "로그인 화면이거나" not in n]  # 예전 BLOCKED 안내 문장
@@ -292,8 +295,12 @@ def classify_failure(path_result: dict, judgement: dict) -> dict:
                 "alternative_explanations": alternatives}
 
     status = sig["status"]
+    # DETOUR 자체 오류(LLM 호출·판정 실패)는 사이트·에이전트 원인과 섞지 않는다(D-044)
     if status == "error" and sig["llm_call_failures"]:
-        return out("environment_failure", "high", "LLM API 호출이 실패해 실행이 중단됐습니다(인프라 문제).", [])
+        return out("service_error", "high", "DETOUR가 LLM을 호출하지 못해 실행이 멈췄습니다. 사이트와 무관한 이 서비스의 오류입니다.", [])
+    if judgement.get("verification_level") == "none" and any(
+            "판정 호출 실패" in n or "유효한 판정 응답" in n for n in judgement.get("notes") or []):
+        return out("service_error", "high", "DETOUR의 독립 판정 호출이 실패해 결과를 판정하지 못했습니다. 이 서비스의 오류입니다.", [])
     if sig["final_is_error_page"] or (sig["network_fetch_failures"] >= 5 and sig["step_count"] <= 1):
         return out("environment_failure", "medium", "페이지 로딩/네트워크 실패 신호가 있습니다.",
                    ["사이트의 봇 차단 또는 일시적 장애", "이 서비스의 네트워크 보안 장치와 맞지 않는 사이트일 가능성"])

@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from . import guidelines, outcome_judge
 from .path_executor import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
-from .step_friction_analyzer import compute_navigation_effort, navigation_signal_steps
+from .step_friction_analyzer import LABEL_BASIS, compute_navigation_effort, navigation_signal_steps
 
 FAKE_MODELS = {"fake-deterministic"}
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
@@ -49,7 +49,8 @@ CATEGORY_TEXT = {
     "perception_error": "화면 내용을 잘못 읽음",
     "reasoning_error": "에이전트의 판단 오류",
     "action_execution_error": "클릭 실행 실패",
-    "environment_failure": "환경 문제(네트워크·사이트·API)",
+    "environment_failure": "환경 문제(네트워크·사이트)",
+    "service_error": "DETOUR 서비스 오류(LLM 호출·판정 실패)",
     "access_restriction": "접근 제한(로그인·결제 등)",
     "task_specification_error": "과제 정의 문제",
     "potential_ux_friction": "UX 문제 후보",
@@ -367,7 +368,10 @@ def build_heuristics(friction: dict | None, verdict: dict, effort: dict) -> dict
         competition = m["choice_competition"].get("score")
         values = {
             "target_findability": (m["target_findability"].get("score"), plain_terms(m["target_findability"].get("reason"))),
-            "label_clarity": (m["label_clarity"].get("score"), plain_terms(m["label_clarity"].get("reason"))),
+            "label_clarity": (m["label_clarity"].get("score"),
+                              ("" if m["label_clarity"].get("basis") == LABEL_BASIS else
+                               "이전 방식(과제 문장과의 관련성)으로 매긴 값이라 문제 판단에 쓰지 않습니다. ")
+                              + plain_terms(m["label_clarity"].get("reason"))),
             "choice_clarity": (None if competition is None else 100 - competition,
                                plain_terms(m["choice_competition"].get("reason"))),
             "visual_clarity": (m["visual_clarity"].get("score"), plain_terms(m["visual_clarity"].get("reason"))),
@@ -513,9 +517,10 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "이 서비스는 로그인하지 않으므로 그 너머는 평가하지 못했습니다.",
             "이 과제가 로그인 없이 가능해야 하는지 판단하세요. 로그인이 꼭 필요하다면 과제 범위를 그 앞까지로 줄여 다시 분석하세요.",
             "method", "login_wall"))
-    if cause and cause["code"] in ("environment_failure", "action_execution_error"):
+    if cause and cause["code"] in ("environment_failure", "action_execution_error", "service_error"):
         findings.append(_finding(
-            "사이트 문제가 아니라 실행 환경 문제일 수 있습니다",
+            "사이트 문제가 아니라 DETOUR 서비스 오류입니다" if cause["code"] == "service_error"
+            else "사이트 문제가 아니라 실행 환경 문제일 수 있습니다",
             f"실패 원인 분류가 ‘{cause['title']}’입니다(확신도 {cause['confidence']}).",
             "이 경우 결과를 사이트의 사용성으로 해석하면 안 됩니다.",
             "같은 과제를 한 번 더 실행해 결과가 반복되는지 확인하세요.",
@@ -530,12 +535,15 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
 
     clicked_targets = [st for st in (friction or {}).get("steps") or []
                        if st.get("metrics") and (st.get("target") or {}).get("target_type") != "goal_completion"]
+    # 추정 점수만으로는 문제를 만들지 않는다(D-044): 이름 점수는 '이름 ↔ 실제 목적·도착 결과'로 매긴 것(v0.3)만,
+    # 선택지 수는 같은 단계(또는 바로 다음 단계)에 행동 신호(변화 없음·반복·되돌아옴)가 있을 때만 발견으로 올린다.
+    behaved = set(signal["no_effect"]) | set(signal["repeated"]) | {n - 1 for n in signal["backtracking"]} | set(signal["backtracking"])
     for st in clicked_targets:
         m, ref = st["metrics"], element_ref(st["target"].get("text"))
         no = st.get("step_no")
         target = {"text": st["target"].get("text"), "role": (elements.get(no) or {}).get("role")}
         label = m["label_clarity"].get("score")
-        if label is not None and label < LOW_LABEL_CLARITY:
+        if label is not None and label < LOW_LABEL_CLARITY and m["label_clarity"].get("basis") == LABEL_BASIS:
             findings.append(_finding(
                 f"메뉴 이름 {ref}만으로는 목적을 알기 어려울 수 있습니다",
                 f"이름의 명확성 추정 {label}점(LLM 판단). {plain_terms(m['label_clarity'].get('reason'))}".strip(),
@@ -543,7 +551,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 "사용자가 과제를 말할 때 쓰는 단어로 이름을 바꾸거나 짧은 설명을 붙여 보세요.",
                 "estimated", "label_unclear", [no], target))
         competition = m["choice_competition"].get("score")
-        if competition is not None and 100 - competition < LOW_CHOICE_CLARITY:
+        if competition is not None and 100 - competition < LOW_CHOICE_CLARITY and no in behaved:
             findings.append(_finding(
                 f"{ref} 주변에 선택지가 많습니다",
                 plain_terms(m["choice_competition"].get("reason")) or f"주변 선택지와의 구분 {100 - competition}점",
@@ -582,9 +590,11 @@ CAUSE_KIND = {
     "potential_ux_friction": "site", "access_restriction": "policy", "task_specification_error": "task",
     "perception_error": "agent", "reasoning_error": "agent", "action_execution_error": "agent",
     "observation_failure": "observation", "environment_failure": "observation", "unknown_ambiguous": "unknown",
+    "service_error": "service",
 }
 CAUSE_KIND_TEXT = {
-    "site": "사이트의 사용성 문제 후보", "agent": "에이전트 능력의 한계", "observation": "브라우저·관찰 실패",
+    "site": "사이트의 사용성 문제 후보", "agent": "에이전트 판단 오류", "observation": "브라우저·관찰 실패",
+    "service": "DETOUR 서비스 오류",
     "policy": "이 서비스의 안전 정책", "task": "과제 문장의 문제", "unknown": "원인 불명",
 }
 EXECUTION_OK = ("success", "finished_failure")  # 에이전트가 스스로 끝을 선언한 경우만 '끝까지 실행'
@@ -633,7 +643,7 @@ def _next_action(v: dict, ex: dict, cause: dict | None, signal_steps: list) -> d
         return {"value": "도착 화면과 판정 근거를 보고 사람이 판정을 검수하세요.", "href": "#review"}
     if v["code"] == "BLOCKED":
         return {"value": "로그인·결제·제출이 필요한 과제는 시험할 수 없습니다. 과제를 바꿔 다시 진단하세요.", "href": "#verdict-title"}
-    if v["code"] == "FAILURE" and kind in ("agent", "observation"):
+    if v["code"] == "FAILURE" and kind in ("agent", "observation", "service"):
         return {"value": "사이트 문제가 아닐 수 있습니다. 다시 수행해 같은 곳에서 막히는지 확인하세요.", "href": "#findings-title"}
     if signal_steps:
         return {"value": f"{signal_steps[0]}단계 화면에서 걸림돌 신호를 확인하세요.", "href": f"#step-{signal_steps[0]}"}

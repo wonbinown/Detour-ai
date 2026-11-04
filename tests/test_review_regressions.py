@@ -133,7 +133,7 @@ class ReportCopyTest(unittest.TestCase):
             self.assertTrue(v["findings"], verdict)
 
     def test_label_clarity_title_has_no_particle_guess(self):  # R-17
-        friction = {"steps": [{"metrics": {"target_findability": {"score": 50}, "label_clarity": {"score": 20, "reason": "모호"},
+        friction = {"steps": [{"metrics": {"target_findability": {"score": 50}, "label_clarity": {"score": 20, "reason": "모호", "basis": "purpose_destination"},
                                            "choice_competition": {"score": 10}, "visual_clarity": {"score": 80}},
                                "target": {"text": "CUSTOMER", "target_type": "navigation"}}]}
         v = _view({"steps": [CLICK_NAV, FINISH_OK], "success": True}, _judgement("SUCCESS"), friction)

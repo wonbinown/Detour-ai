@@ -66,7 +66,7 @@ class SummaryTest(unittest.TestCase):
 
     def test_cause_kinds_separate_site_from_agent_and_observation(self):
         agent = self.view(code="FAILURE", cause={"code": "reasoning_error", "title": "에이전트의 판단 오류", "confidence": "중간"})
-        self.assertIn("에이전트 능력의 한계", agent["cause"]["value"])
+        self.assertIn("에이전트 판단 오류", agent["cause"]["value"])
         self.assertIn("사이트 문제가 아닐 수 있습니다", agent["next"]["value"])
         site = self.view(code="FAILURE", cause={"code": "potential_ux_friction", "title": "UX 문제 후보", "confidence": "낮음"},
                          no_effect=[3])

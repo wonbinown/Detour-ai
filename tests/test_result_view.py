@@ -143,7 +143,7 @@ class FindingsTest(unittest.TestCase):
         self.assertFalse(any("되돌아" in x["title"] for x in view["findings"]))
 
     def test_low_label_clarity_on_clicked_target_is_estimated_not_goal_completion(self):
-        metrics = {"label_clarity": {"score": 30, "reason": "모호"}, "choice_competition": {"score": 10},
+        metrics = {"label_clarity": {"score": 30, "reason": "모호", "basis": "purpose_destination"}, "choice_competition": {"score": 10},
                    "target_findability": {"score": 50}, "visual_clarity": {"score": 80}}
         fr = {"navigation_effort_detail": {"click_count": 1}, "steps": [
             {"metrics": metrics, "target": {"text": "서비스", "target_type": "navigation"}},

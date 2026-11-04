@@ -204,10 +204,10 @@ class FailureClassificationTest(unittest.TestCase):
         self.assertEqual(c["category"], "reasoning_error")
         self.assertTrue(c["alternative_explanations"])
 
-    def test_llm_api_failure_is_environment(self):
+    def test_llm_api_failure_is_service_error(self):  # D-044: DETOUR 자체 오류는 환경 문제와 나눈다
         pr = _path_result(status="error", success=False, steps=[
             {"step_no": 1, "url": "u", "action": None, "reason": "LLM 호출 실패: timeout", "outcome": None}])
-        self.assertEqual(self.cls(pr, "INDETERMINATE")["category"], "environment_failure")
+        self.assertEqual(self.cls(pr, "INDETERMINATE")["category"], "service_error")
 
     def test_policy_block_is_access_restriction(self):
         pr = _path_result(status="finished_failure", success=False, steps=[

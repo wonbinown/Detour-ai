@@ -37,6 +37,36 @@ LEAK_LABEL_MIN_CHARS = 4
 
 _CLICK_COMMAND_RE = re.compile(r"(클릭|누른다|누르기|눌러|탭한다|click|tap\b|press\b)", re.IGNORECASE)
 
+# 제한 행동을 '실제로 하는' 과제만 거절한다. '로그인 버튼을 찾는다'처럼 찾기·확인만 하는 과제는 실행할 수 있다(D-044).
+# 예전에는 과제 문장 전체를 클릭 차단 목록에 대 '로그인'이라는 단어만으로 거절했다(실사용 detourai.co.kr, 2026-11-04).
+_PERFORM_RESTRICTED_RE = re.compile(
+    r"(로그인|로그아웃|회원\s*가입|가입|결제|구매|주문|제출|신청|예약|등록|삭제|탈퇴|인증|송금|이체|업로드|작성)\s*(을|를)?\s*"
+    r"(한다|하다|하기|해서|하여|하고|해야|한\s*(뒤|후|다음)|후|뒤|완료|된\s*상태)"
+    r"|(비밀번호|아이디)\s*(을|를)?\s*(재설정|변경|초기화)\s*(한다|하기|해서)")
+_FIND_INTENT_RE = re.compile(r"(찾는다|찾기|찾아|확인한다|확인하기|알아본다|어디|위치|있는지|방법|조건|안내|\bfind\b|\blocate\b)",
+                             re.IGNORECASE)
+# 방문자 자신이 아니라 사용자·에이전트·서비스를 주어로 쓴 과제는 사이트 설명·제품 목표이지 방문자의 행동이 아니다
+_META_GOAL_RE = re.compile(r"(사용자가|방문자가|에이전트가|에이전트를|에이전트의|\bAI agent|\bthe users?\b)", re.IGNORECASE)
+PAGE_COPY_RATIO = 0.8
+
+
+def requires_restricted_action(goal: str) -> bool:
+    """로그인·결제·제출 등을 실제로 해야 끝나는 과제인가. 찾기·확인만 하는 과제는 False.
+    수행 동사(로그인한다·신청한다·가입 후…)가 있으면 True. 클릭 차단 목록의 말만 있고 찾기·확인 의도가 없어도 True."""
+    if _PERFORM_RESTRICTED_RE.search(goal):
+        return True
+    return not browser_safety.check_action("click", {"text": goal}).allowed and not _FIND_INTENT_RE.search(goal)
+
+
+def copied_page_text(goal: str, page: dict | None, content_blocks: list) -> str | None:
+    """과제 문장이 화면의 소개 문구를 거의 그대로 옮겼으면 그 문구."""
+    g = _norm(goal).rstrip(".")
+    for text in [(page or {}).get("title") or ""] + [c.get("text") or "" for c in content_blocks or []]:
+        t = _norm(text).rstrip(".")
+        if len(t) >= 12 and (difflib.SequenceMatcher(None, g, t).ratio() >= PAGE_COPY_RATIO or (len(g) >= 12 and g in t)):
+            return text
+    return None
+
 SUCCESS_CRITERIA_SCHEMA = {
     "type": "object",
     "properties": {
@@ -65,6 +95,9 @@ SUCCESS_CRITERIA_SYSTEM_PROMPT = """당신은 웹 사용성 실험의 평가 설
   열려 있다", "입학 모집요강 문서 또는 그 안내 페이지가 보인다").
 - 어떤 메뉴를 어떤 순서로 누르는지(경로)는 쓰지 않는다. 결과 상태만 쓴다.
 - 로그인, 결제, 제출을 완료해야만 확인되는 기준은 쓰지 않는다. 그런 목표라면 빈 배열을 반환한다.
+- 목표가 로그인·회원가입·결제 '하는 곳을 찾는' 것이면, 그 버튼·링크·화면이 보이는 상태가 성공 기준이다.
+  로그인된 상태나 결제 완료를 기준으로 쓰지 않는다.
+- 목표 문장에 끝 상태가 없어 화면으로 확인할 수 없으면(예: "서비스를 이해한다") 빈 배열을 반환한다.
 - 1~3개. observable_signal에는 화면에 나타날 단서(제목, 문구, 버튼 이름 등)를 짧게 쓴다.
 - evidence_ids에는 입력 Evidence에 실제로 존재하는 ID만 쓴다. 근거가 없으면 빈 배열.
 - already_met_on_start_page: 입력 Evidence(시작 페이지)만으로 성공 기준이 이미 모두 충족돼 있어, 다른 화면으로
@@ -133,7 +166,8 @@ def find_label_leakage(goal: str, elements: list, page: dict | None = None) -> l
     return sorted(set(leaks))
 
 
-def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: list, page: dict | None = None) -> dict:
+def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: list, page: dict | None = None,
+                     content_blocks: list | None = None) -> dict:
     """결정적 검사. LLM 호출 없음."""
     goal = task.get("task") or ""
     issues: list = []      # 거절 사유
@@ -153,9 +187,15 @@ def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: li
     if not specific:
         issues.append("too_vague")
 
-    restricted = browser_safety.check_action("click", {"text": goal}).allowed is False
+    restricted = requires_restricted_action(goal)
     if restricted:
         issues.append("requires_restricted_action")
+
+    if _META_GOAL_RE.search(goal):
+        issues.append("meta_goal_not_user_action")
+    copied = None if user_written else copied_page_text(goal, page, content_blocks)
+    if copied:
+        issues.append("restates_page_copy")
 
     duplicate_of = None
     for prev in prior_goals:
@@ -175,6 +215,7 @@ def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: li
         "unknown_evidence_ids": unknown,
         "specific": specific,
         "requires_restricted_action": restricted,
+        "copied_page_text": copied,
         "duplicate_of": duplicate_of,
         "leaked_labels": leaks,
         "issues": issues,
@@ -224,7 +265,8 @@ def validate_tasks(
     specs = []
     prior_goals: list = []
     for task in discovery_result.get("task_candidates") or []:
-        rules = check_task_rules(task, prior_goals, valid_ids, elements, trimmed_evidence.get("page"))
+        rules = check_task_rules(task, prior_goals, valid_ids, elements, trimmed_evidence.get("page"),
+                                 trimmed_evidence.get("content_blocks"))
         criteria, criteria_errors = [], []
         if not rules["issues"]:
             try:
@@ -252,8 +294,12 @@ def validate_tasks(
         specs.append({
             "task_id": task["task_id"],
             "source": task.get("source") or "discovery",
-            "goal": task["task"],                 # Executor에게 전달되는 유일한 Task 정보
+            "goal": task["task"],                 # Executor에게 전달되는 유일한 Task 정보(수행 행동)
             "persona": "first_time_visitor",      # v0.1 고정(Persona Discovery는 P1)
+            # 시작 조건 · 수행 행동(goal) · 성공 기준(success_criteria)을 따로 둔다(D-044)
+            "start_condition": {"url": (trimmed_evidence.get("page") or {}).get("url"),
+                                "title": (trimmed_evidence.get("page") or {}).get("title"),
+                                "state": "로그인하지 않은 첫 방문자, 이 화면에서 출발"},
             "success_criteria": criteria,         # Judge 전용 — Executor에게 전달 금지
             "criteria_errors": criteria_errors,
             "validation": rules,

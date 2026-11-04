@@ -50,7 +50,7 @@ from .step_friction_analyzer_prompts import (
 # 상수
 # ---------------------------------------------------------------------------
 
-SCORING_VERSION = "heuristic_v0.2"
+SCORING_VERSION = "heuristic_v0.3"
 
 # Path Executor(v0.1.1 시점)가 고정으로 쓰는 viewport 크기를 그대로 가정한다.
 # path_result.json/step evidence에는 viewport 크기가 저장되지 않으므로, 실행마다
@@ -355,19 +355,33 @@ def validate_score_result(raw) -> list:
     return errors
 
 
+LABEL_BASIS = "purpose_destination"  # v0.3: 과제 문장과의 유사성이 아니라 이름 ↔ 실제 목적·도착 결과(D-044)
+
+
+def label_context(step: dict, target_element: dict) -> dict:
+    """이름 평가에 주는 문맥: 화면 제목, 영역 제목, 실제 도착 결과(클릭 단계) 또는 링크 주소."""
+    outcome = step.get("outcome") or {}
+    destination = None
+    if step.get("action") == "click" and (outcome.get("url_changed") or outcome.get("title_changed")):
+        destination = {"title": outcome.get("after_title"), "url": outcome.get("after_url")}
+    elif step.get("action") == "click" and outcome.get("action_effect"):
+        destination = {"observed_effect": outcome.get("action_effect")}
+    return {"page_title": step.get("title"), "section_heading": target_element.get("section_heading"),
+            "destination": destination}
+
+
 def compute_label_clarity(
-    task: str, target_element: dict, llm_call: Callable[[str, str, dict], dict]
+    target_element: dict, llm_call: Callable[[str, str, dict], dict], context: dict | None = None
 ) -> tuple:
-    user_prompt = build_label_clarity_user_prompt(
-        task, target_element.get("text"), target_element.get("aria_label")
-    )
+    user_prompt = build_label_clarity_user_prompt(target_element, context or {})
     raw, errors = _with_retry(
         lambda: llm_call(LABEL_CLARITY_SYSTEM_PROMPT, user_prompt, SCORE_REASON_SCHEMA),
         validate_score_result,
     )
     if raw is None:
         return None, errors
-    return {"score": round(raw["score"]), "reason": raw["reason"]}, None
+    return {"score": round(raw["score"]), "reason": raw["reason"], "basis": LABEL_BASIS,
+            "destination_known": bool((context or {}).get("destination") or target_element.get("href"))}, None
 
 
 # ---------------------------------------------------------------------------
@@ -574,7 +588,7 @@ def analyze_step(
     findability = compute_target_findability(target_element, elements, VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
     competition = compute_choice_competition(target_element, elements)
 
-    label_result, label_errors = compute_label_clarity(task, target_element, llm_call)
+    label_result, label_errors = compute_label_clarity(target_element, llm_call, label_context(step, target_element))
     if label_result is None:
         label_result = {"score": None, "reason": "Label Clarity 평가 실패: " + "; ".join(label_errors)}
 
