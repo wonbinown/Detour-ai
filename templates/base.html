@@ -124,9 +124,15 @@
     {% block content %}{% endblock %}
     </div>
   </main>
-  <footer class="footer">
-    <p>DETOUR AI는 AI 에이전트가 사이트를 직접 사용해 본 기록을 보여 줍니다. 실제 사용자 테스트를 대신하지 않습니다.
-</p>
+  <footer class="footer" data-testid="site-footer">
+    <p>DETOUR AI는 AI 에이전트가 사이트를 직접 사용해 본 기록을 보여 줍니다. 실제 사용자 테스트를 대신하지 않습니다.</p>
+    <nav class="footer-links" aria-label="정책">
+      <a href="{{ url_for('privacy_page') }}"><b>개인정보 처리방침</b></a>
+      <a href="{{ url_for('terms_page') }}">이용약관</a>
+      <a href="mailto:{{ site_contact }}">문의</a>
+    </nav>
+    <p class="footer-meta">운영 {{ site_operator }} · 비영리 프로젝트 · 개인정보 보호책임자 {{ site_operator }} · <a href="mailto:{{ site_contact }}">{{ site_contact }}</a></p>
+    <p class="footer-meta">© 2026 DETOUR AI</p>
   </footer>
   {% if not public_page %}</div></div>{% endif %}
   <script src="{{ url_for('static', filename='app.js') }}"></script>

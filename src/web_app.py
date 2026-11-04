@@ -109,7 +109,7 @@ server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-03
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
 
 
-_NO_SYNC = {"static", "healthz", "robots_txt", "sitemap_xml", "rss_xml"}
+_NO_SYNC = {"static", "healthz", "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page"}
 
 
 @app.before_request
@@ -1782,6 +1782,10 @@ def group_contribution_decide(group_id, cid):
 SITE_NAME = "Detour AI"
 SITE_DESCRIPTION = "URL을 입력하면 AI가 실제 페이지를 관찰하고, 사용자 Task를 직접 수행하며 UX 마찰을 분석합니다."
 NAVER_SITE_VERIFICATION = "16e03d37426813fca0c094eeda5ead55743a244e"
+# 운영 정보(푸터·개인정보 처리방침·이용약관). 사업자 없는 비영리 프로젝트
+SITE_OPERATOR = "DETOUR AI 팀"
+SITE_CONTACT = "12wonbin1@gmail.com"
+POLICY_EFFECTIVE = "2026년 11월 4일"
 
 
 def _site_url() -> str:
@@ -1791,7 +1795,18 @@ def _site_url() -> str:
 @app.context_processor
 def _seo_context():
     return {"site_name": SITE_NAME, "site_description": SITE_DESCRIPTION,
-            "naver_site_verification": NAVER_SITE_VERIFICATION}
+            "naver_site_verification": NAVER_SITE_VERIFICATION,
+            "site_operator": SITE_OPERATOR, "site_contact": SITE_CONTACT}
+
+
+@app.route("/privacy")
+def privacy_page():
+    return render_template("privacy.html", effective=POLICY_EFFECTIVE, auth_on=access.enabled())
+
+
+@app.route("/terms")
+def terms_page():
+    return render_template("terms.html", effective=POLICY_EFFECTIVE, auth_on=access.enabled())
 
 
 @app.route("/robots.txt")
@@ -1807,7 +1822,7 @@ def sitemap_xml():
     base = escape(_site_url())
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     urls = "".join(f"<url><loc>{base}{p}</loc><lastmod>{now}</lastmod><changefreq>weekly</changefreq>"
-                   f"<priority>{pr}</priority></url>" for p, pr in (("/", "1"), ("/sites", "0.7")))
+                   f"<priority>{pr}</priority></url>" for p, pr in (("/", "1"), ("/sites", "0.7"), ("/privacy", "0.2"), ("/terms", "0.2")))
     body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
     return app.response_class(body, mimetype="application/xml")

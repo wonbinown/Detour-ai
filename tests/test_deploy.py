@@ -96,3 +96,24 @@ class DeployTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PolicyPagesTest(unittest.TestCase):
+    """푸터의 운영 정보·정책 링크, 개인정보 처리방침·이용약관(로그인 없이 열림, 사이트맵 포함)."""
+
+    def test_footer_and_policy_pages(self):
+        from src import web_app
+
+        c = web_app.app.test_client()
+        home = c.get("/").get_data(as_text=True)
+        for text in ("개인정보 처리방침", "이용약관", "DETOUR AI 팀", "12wonbin1@gmail.com", 'href="/privacy"', 'href="/terms"'):
+            self.assertIn(text, home)
+        privacy = c.get("/privacy")
+        self.assertEqual(privacy.status_code, 200)
+        body = privacy.get_data(as_text=True)
+        for text in ("국외 이전", "OpenAI", "Vercel", "다른 이용자에게도 보입니다", "개인정보 보호책임자"):
+            self.assertIn(text, body)
+        self.assertEqual(c.get("/terms").status_code, 200)
+        sitemap = c.get("/sitemap.xml").get_data(as_text=True)
+        self.assertIn("/privacy</loc>", sitemap)
+        self.assertIn("/terms</loc>", sitemap)

@@ -22,5 +22,6 @@
     <p>로그인·결제·제출은 하지 않습니다. 결과는 AI 에이전트의 실행 기록이며, 실제 사용자 시험을 대신하지 않습니다.</p>
     <p data-testid="external-processing">분석을 위해 페이지 글자(링크·버튼 이름, 본문 일부)와 단계 화면을 LLM 제공자(OpenAI API)로 보냅니다. 로그인한 화면이나 개인정보가 보이는 페이지는 진단하지 마세요.</p>
     <p data-testid="screenshot-policy">저장하는 화면에서 입력칸·텍스트 영역·선택 상자는 회색으로 가립니다. 입력값·비밀번호가 이미지에 남지 않게 하기 위해서입니다.</p>
+    {% if not auth_on %}<p data-testid="public-records">로그인 없이 쓰는 공개 서비스라, 넣은 주소와 진단 결과는 다른 방문자에게도 보입니다. <a href="{{ url_for('privacy_page') }}">개인정보 처리방침</a></p>{% endif %}
   </details>
 </form>
