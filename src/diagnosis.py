@@ -772,7 +772,7 @@ def task_outcome(project_root: Path, task: dict) -> dict:
             "review": load_review(project_root, task.get("path_run_id"))}
 
 
-KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단",
+KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단",
              "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음",
              "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "검증에서 제외"}
 JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")

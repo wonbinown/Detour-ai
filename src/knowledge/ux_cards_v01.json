@@ -1,0 +1,573 @@
+{
+ "cards_version": "ux_cards_v0.1",
+ "corpus": "DETOUR_UX_Knowledge_RAG_v01_minimum_corpus",
+ "corpus_zip_sha256": "b958514ce0a28720f7cbfa9ce73afcc07f7dbc5de5233fd16012b327b9f2c396",
+ "legal_note": "법적 의무 여부는 판단하지 않는다. 출처 유형(규범 기준/지침/권고)만 구분한다.",
+ "cards": [
+  {
+   "card_id": "COGA-4.2.5-CLEAR-CONTROLS",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "누를 수 있는 요소와 그 쓰임을 분명히",
+   "source": {
+    "organization": "W3C COGA Task Force",
+    "document": "Making Content Usable for People with Cognitive and Learning Disabilities",
+    "section": "4.2.5 Clearly Identify Controls and Their Use (Pattern)",
+    "criterion_id": null,
+    "level": null,
+    "version": "W3C Working Group Note 29 April 2021",
+    "url": "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#clearly-identify-controls-and-their-use-pattern",
+    "verified_on": "2026-09-22",
+    "authority": "accessibility_guidance",
+    "authority_ko": "접근성 지침(W3C 노트, 규범 아님)",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S07-P-4.2.5",
+    "source_hash": "9d4468006730ef018a246a297b805d7b5488efa2646be57e4fd5bdbf5c700e9e",
+    "attribution": "This document includes material copied from Making Content Usable for People with Cognitive and Learning Disabilities, https://www.w3.org/TR/coga-usable/#clearly-identify-controls-and-their-use-pattern. Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang). HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Use a clear and recognizable design for controls. Make it clear what elements are controls and how to use them.",
+    "Ensuring items that are not clickable do not look like links or controls."
+   ],
+   "detour": {
+    "summary_ko": "누를 수 있는 요소는 알아보기 쉬운 모양이어야 하고, 누를 수 없는 것은 링크·버튼처럼 보이면 안 된다.",
+    "applies_to": [
+     "no_change",
+     "repeat"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "클릭한 요소가 누를 수 있는 것처럼 보였는데 누른 뒤 화면이 바뀌지 않았거나, 같은 요소를 다시 눌렀다.",
+    "required_evidence": [
+     "interaction_trace",
+     "step_screens",
+     "change_check",
+     "element_text"
+    ],
+    "exceptions_ko": [
+     "요소가 실제로 동작했지만 이 서비스가 비교하지 않는 부분(본문 글·이미지·스크롤 위치)만 바뀌었을 수 있다.",
+     "기다린 시간 뒤에 바뀌었을 수 있다."
+    ],
+    "recommendation_ko": "그 요소가 동작한다면 누른 결과가 화면에 바로 보이게 하고, 동작하지 않는다면 링크·버튼처럼 보이지 않게 바꾼다."
+   },
+   "index": [
+    {
+     "chunk_id": "S07-C-4.2.5-001",
+     "text": "4.2.5 Clearly Identify Controls and Their Use (Pattern) recognizable_controls control_purpose recognizable_controls control_purpose 4.2.5 Clearly Identify Controls and Their Use (Pattern)\n\n4.2.5.1 User Need\n\nI need to understand my options and the tasks I can perform and I can identify the controls I can interact with in order to complete actions.\n\nRelated User Story: Clear Operation.\n\n4.2.5.2 What to Do\n\nUse a clear and recognizable design for controls. Make it clear what elements are controls and how to use them.\n\nThis includes:\n\nUsing a common style on controls (for example, links being underlined).\nUsing common design patterns on links and controls (for example, clicking on a link takes you to the page).\nMaking the borders of controls clear. Links in text do not need borders if identified properly (for example, a help icon has a border).\nMaking controls large enough so that users can click on it and not the item next to it.\nEnsuring items that are not clickable do not look like links or controls.\n\nWhen this is not possible, provide instructions that explain how to use the control. Instructions should be on the same page or one click away and written in easy to understand language.\n\n4.2.5.3 How it Helps\n\nControls are parts of web pages that do something, e.g. a link, button, checkbox. Common style and design patterns on controls are easier to recognize and understand how to use it.\n\nThe goal of these controls is to allow someone to use them. As soon as the user needs to discover the control or work out how to use it, some users will fail. 클릭 반응 없음 누를 수 있는 요소 recognizable controls clickable control purpose no feedback"
+    },
+    {
+     "chunk_id": "S07-C-4.2.5-002",
+     "text": "4.2.5 Clearly Identify Controls and Their Use (Pattern) recognizable_controls control_purpose recognizable_controls control_purpose For example, an older user with age-related forgetfulness takes longer to learn new designs. They go to an ecommerce site that has boxes around the headers such as “sale”. It also has simple large text for controls such as the “add to cart” button. The user clicks on the headings and not on the “add to cart” button (that looks like text). After a few failures they assume they cannot manage it and leave the site.\n\nSome users have trouble when controls have a different look, color, or shape than they have used before. For example, when links do not have underlines and blue or purple text some users will not know there is a link (even if this appears with focus).\n\nIf you have difficulty with memory, it can be harder to use unique controls. It may take longer to find controls on the page. Even if they work just a little differently than similar ones, some users may need to relearn how to use them each time.\n\nUsing typical controls on the page will help people know how to use them. When using more unique controls, include easy to follow instructions and make them easy to find. It should be easy to identify, understand, and use the controls, regardless of how a user uses the page (vision, auditory, voice input).\n\n4.2.5.4 Getting Started\n\nUse standard controls and design patterns.\n\nIf you are designing a new control, make them easy to:\n\nidentify (I know they are there),\nunderstand (I know what they do), and\nuse (I know how to use them). 클릭 반응 없음 누를 수 있는 요소 recognizable controls clickable control purpose no feedback"
+    },
+    {
+     "chunk_id": "S07-C-4.2.5-003",
+     "text": "4.2.5 Clearly Identify Controls and Their Use (Pattern) recognizable_controls control_purpose recognizable_controls control_purpose Use a simple style or have easy to follow instructions that explain their use. Test with people with different cognitive and learning disabilities.\n\n4.2.5.5 Examples\n\nUse:\n\nStandard blue and purple link colors or links with an underline and distinct text color (the link text color used is not used for static text on the site).\nButtons with a standard button design (3D rectangles) that support the standard user actions and make it clear when they are pressed.\nTabs that look like tabs and make it clear when they are selected.\n\nAvoid:\n\nLinks without an underline.\nLinks that have the same color as static text on the site, even if the links have a clear focused state. 클릭 반응 없음 누를 수 있는 요소 recognizable controls clickable control purpose no feedback"
+    }
+   ]
+  },
+  {
+   "card_id": "COGA-4.2.4-EACH-STEP-CLEAR",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "지금 어디에 있는지, 다음 단계가 무엇인지 분명히",
+   "source": {
+    "organization": "W3C COGA Task Force",
+    "document": "Making Content Usable for People with Cognitive and Learning Disabilities",
+    "section": "4.2.4 Make Each Step Clear (Pattern)",
+    "criterion_id": null,
+    "level": null,
+    "version": "W3C Working Group Note 29 April 2021",
+    "url": "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#make-each-step-clear-pattern",
+    "verified_on": "2026-09-22",
+    "authority": "accessibility_guidance",
+    "authority_ko": "접근성 지침(W3C 노트, 규범 아님)",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S07-P-4.2.4",
+    "source_hash": "021f8fc511b490d5a3ba939646c13c8ef67c051fe408ac3d3fc0e18962d66eea",
+    "attribution": "This document includes material copied from Making Content Usable for People with Cognitive and Learning Disabilities, https://www.w3.org/TR/coga-usable/#make-each-step-clear-pattern. Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang). HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Provide breadcrumbs, a “how I got here” button, or heading to help the user orientate themselves inside a site or task."
+   ],
+   "detour": {
+    "summary_ko": "이동 경로(breadcrumb)·제목 등으로 사이트나 과제 안에서 현재 위치를 알 수 있게 한다.",
+    "applies_to": [
+     "repeat"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "같은 요소를 연속으로 다시 골랐다. 지금 위치나 다음에 할 일이 화면에서 드러나지 않았을 가능성이 있다.",
+    "required_evidence": [
+     "interaction_trace",
+     "step_screens",
+     "orientation_cues"
+    ],
+    "exceptions_ko": [
+     "에이전트가 화면을 잘못 읽어 반복했을 수 있다(사람에게 같은 문제가 있는지는 모름)."
+    ],
+    "recommendation_ko": "반복된 요소를 누른 뒤의 화면에 현재 위치(제목·이동 경로)와 다음 행동이 보이는지 확인하고, 없다면 추가한다."
+   },
+   "index": [
+    {
+     "chunk_id": "S07-C-4.2.4-001",
+     "text": "4.2.4 Make Each Step Clear (Pattern) orientation step_progress breadcrumb orientation step_progress breadcrumb 4.2.4 Make Each Step Clear (Pattern)\n\n4.2.4.1 User Need\n\nI need to recognize where I am in the architecture of the web site, application, or multi-step process, even after I get distracted.\n\nRelated User Story: Clear Purpose.\n\n4.2.4.2 What to Do\n\nProvide breadcrumbs, a “how I got here” button, or heading to help the user orientate themselves inside a site or task.\n\nIn a multi-step process, this includes showing:\n\nthe steps completed,\nthe current step,\nthe steps pending, and\nany important choices.\n\n4.2.4.3 How it Helps\n\nThis pattern helps a user who loses focus, forget what they are doing or gets distracted reorient themselves to their current activity. Clearly indicating the current location and progress helps the user continue after they lose focus without reading a great deal of content or restarting.\n\nProviding information about the steps that need to complete a task helps users determine if they can successfully finish the task. This is especially important for users who often find processes difficult to complete.\n\nExamples include:\n\nSomeone with early stage dementia is interrupted in their task or loses focus and then cannot remember what they were doing. By seeing the bread crumbs they can remind themselves where they are and continue their task.\nSomeone with an attention disability gets distracted and then needs to pick up where they left off.\nSomeone with a processing difficulty is not sure if this application has too many steps and if they will manage. By seeing they are half-way through they can gauge if they can cope with the entire process. 반복 같은 행동 현재 위치 breadcrumb orientation where am I step progress"
+    },
+    {
+     "chunk_id": "S07-C-4.2.4-002",
+     "text": "4.2.4 Make Each Step Clear (Pattern) orientation step_progress breadcrumb orientation step_progress breadcrumb 4.2.4.4 Examples\n\nUse:\n\nBreadcrumbs that indicate the current step in the process, important choices, as well as past and future steps.\nHeadings that clarify exactly were the user is inside the content.\nA “how I got here” button. When the user clicks the button they receive orientation information about: the page,\nhow they got here, and\nwhere they are inside the content.\n\nAvoid:\n\nCompleted steps and choices that are hard to find and check. For example: Placing completed steps on previous pages.\nPlacing selected choices in a control that hides and reveals content (such as an accordion). 반복 같은 행동 현재 위치 breadcrumb orientation where am I step progress"
+    }
+   ]
+  },
+  {
+   "card_id": "COGA-4.3.2-SITE-HIERARCHY",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "사이트 구조와 메뉴를 이해하고 따라가기 쉽게",
+   "source": {
+    "organization": "W3C COGA Task Force",
+    "document": "Making Content Usable for People with Cognitive and Learning Disabilities",
+    "section": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)",
+    "criterion_id": null,
+    "level": null,
+    "version": "W3C Working Group Note 29 April 2021",
+    "url": "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#make-the-site-hierarchy-easy-to-understand-and-navigate-pattern",
+    "verified_on": "2026-09-22",
+    "authority": "accessibility_guidance",
+    "authority_ko": "접근성 지침(W3C 노트, 규범 아님)",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S07-P-4.3.2",
+    "source_hash": "bd82e4789765a4a0b0c8468364b633d0df5fe236712a6d814c66169a14227171",
+    "attribution": "This document includes material copied from Making Content Usable for People with Cognitive and Learning Disabilities, https://www.w3.org/TR/coga-usable/#make-the-site-hierarchy-easy-to-understand-and-navigate-pattern. Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang). HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Make it easy to understand and use the site hierarchy and the menu structure.",
+    "Users should guess correctly, the first time, where to find sub menu items."
+   ],
+   "detour": {
+    "summary_ko": "사이트 구조와 메뉴 구성이 이해하기 쉬워야 하며, 사용자가 하위 메뉴의 위치를 처음에 맞게 추측할 수 있어야 한다.",
+    "applies_to": [
+     "backtrack",
+     "nav_failure"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "메뉴를 골라 들어갔다가 이미 지나온 주소로 되돌아왔거나, 목적지로 가는 메뉴를 끝내 찾지 못했다.",
+    "required_evidence": [
+     "interaction_trace",
+     "revisit_trace",
+     "step_screens",
+     "menu_structure"
+    ],
+    "exceptions_ko": [
+     "여러 곳을 비교하려고 일부러 돌아온 것일 수 있다.",
+     "에이전트의 탐색 전략 오류일 수 있다."
+    ],
+    "recommendation_ko": "되돌아오기 직전에 고른 메뉴의 이름과 그 아래 내용이 맞는지 확인하고, 사용자가 처음에 고를 곳에 하위 메뉴를 둔다."
+   },
+   "index": [
+    {
+     "chunk_id": "S07-C-4.3.2-001",
+     "text": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern) site_hierarchy navigation_structure site_hierarchy navigation_structure 4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern)\n\n4.3.2.1 User Need\n\nI need to easily understand, navigate, and browse both the site and page structure.\n\nRelated User Story: Clear Navigation.\n\n4.3.2.2 What to do\n\nMake it easy to understand and use the site hierarchy and the menu structure.\n\nThis includes:\n\nThink about the topics covered in your content. Then organize the site into logical, cohesive sections.\nUse the site organization in the main menu structure.\nCreate sub-menu items that are clearly and logically associated with the main menu items under which they fall. It should be easy to know that sub-menu items are there and how to get to them. Users should guess correctly, the first time, where to find sub menu items.\n\nMake it easy to identify:\n\nthe site organization,\nthe menu and content structure,\nthat there are sub-menus and,\nif there are sub-menu items, how to reach them.\n\n4.3.2.3 How it Helps\n\nUsers often become confused and lost when they do not understand the visual hierarchy of the site, menus, and structure. Clear sub-menus and a well-defined structure will help the user know what is on the site and how to find it.\n\nUsers often are confused when:\n\norganization is unclear,\nmenu terms are hard to understand, and\nmenus and sub-menus are hard to find. 되돌아옴 재방문 메뉴 구조 사이트 구조 site hierarchy menu structure go back navigation"
+    },
+    {
+     "chunk_id": "S07-C-4.3.2-002",
+     "text": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern) site_hierarchy navigation_structure site_hierarchy navigation_structure Dividing the site into clear logical sections can help. Make sections clear and subsections easy to find. Make the category structure and headings easy to understand. Create an outline that could serve as a summary of what is on the site.\n\nThe terms used in the menu need to make sense to the user. It needs to be obvious to the user what category the page they are looking for would fall under. Using common words that are familiar to the user is very important.\n\nMake the levels in the content hierarchy easy to perceive and understand. Minimal type size or type weight differences or color differences may not be perceived or understood. Hierarchy solely dependent on small unique design elements creates confusion.\n\nFor example, a drop down accordion menu of additional sub-menu items may not be viewable without understanding it needs to be clicked (or “rolled over”) as indicated by a small unique design element.\n\nWhen opening a web page for the first time, the sub-menus are typically collapsed. Some designs may make it difficult to know that there are sub-menus. Some users with cognitive disabilities may not guess that sub-menus are present. Even if they see a menu expand by accident, they may not generalize that this structure may be present for other items in a menu. Making it easy to notice that there are sub-menu items by adding a visual indicator to ensure users can use all of the site. 되돌아옴 재방문 메뉴 구조 사이트 구조 site hierarchy menu structure go back navigation"
+    },
+    {
+     "chunk_id": "S07-C-4.3.2-003",
+     "text": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern) site_hierarchy navigation_structure site_hierarchy navigation_structure There are times when opening the sub-menu item may not be easy for some people with cognitive and learning disabilities. For example, the control to expand a menu item relies on a particular gesture or way of rolling over the area with a mouse. The end user may not figure out how to expand the sub-menu and may abandon the task. For example, a menu that expands only after moving the mouse over a particular side of the menu text.\n\n4.3.2.4 More Details\n\nSmall design elements that indicate sub-menu items are not always meaningful to the user. Test designs with a diverse user set whenever possible to make sure they are clear.\nConsistently use best practices to make it understandable to the user.\nSeries of nested elements that depend on interpreting small design elements are also confusing, and users may not understand the hierarchy.\nClearly indicate when text is hidden or when it can be hidden or revealed.\n\n4.3.2.5 Getting Started\n\nThink about the types of content and categories of content in your site.\nDivide the content into clear categories.\nBuild the main navigation from the important categories.\nIf you have sub-menus, add a clear symbol that show when sub-menus are closed and when they are open.\n\n4.3.2.6 Examples\n\nUse:\n\nA visually clear and logical site hierarchy.\nClear indicators when text is hidden. For example: Consistently using “+” sign to show that additional information will be shown when pressed.\nConsistently using triangles next to hidden sub-menu items in menus. 되돌아옴 재방문 메뉴 구조 사이트 구조 site hierarchy menu structure go back navigation"
+    },
+    {
+     "chunk_id": "S07-C-4.3.2-004",
+     "text": "4.3.2 Make the Site Hierarchy Easy to Understand and Navigate (Pattern) site_hierarchy navigation_structure site_hierarchy navigation_structure Avoid:\n\nA site hierarchy where users do not correctly guess what item is under each menu item.\nUnclear logic for the menu categories.\nNo visual indication of sub-menu items next to the menu item. For example: The only way to discover the presence of the sub-menu item with a mouse is to move the mouse over the sub-menu item.\nOpening a sub-menu requires putting the mouse on part of the menu item, and this area is not clear and visually distinguished. 되돌아옴 재방문 메뉴 구조 사이트 구조 site hierarchy menu structure go back navigation"
+    }
+   ]
+  },
+  {
+   "card_id": "COGA-4.6.2-SHORT-CRITICAL-PATHS",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "핵심 경로를 짧게",
+   "source": {
+    "organization": "W3C COGA Task Force",
+    "document": "Making Content Usable for People with Cognitive and Learning Disabilities",
+    "section": "4.6.2 Make Short Critical Paths (Pattern)",
+    "criterion_id": null,
+    "level": null,
+    "version": "W3C Working Group Note 29 April 2021",
+    "url": "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#make-short-critical-paths-pattern",
+    "verified_on": "2026-09-22",
+    "authority": "accessibility_guidance",
+    "authority_ko": "접근성 지침(W3C 노트, 규범 아님)",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S07-P-4.6.2",
+    "source_hash": "e31204e46ee2e5736b6335b7e4b77c46a1040439a2318a5dd47b7626e668f03a",
+    "attribution": "This document includes material copied from Making Content Usable for People with Cognitive and Learning Disabilities, https://www.w3.org/TR/coga-usable/#make-short-critical-paths-pattern. Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang). HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Streamline processes and workflows so that they include only the minimally necessary steps."
+   ],
+   "detour": {
+    "summary_ko": "과정과 흐름에는 꼭 필요한 단계만 두고, 선택 단계는 따로 뺀다.",
+    "applies_to": [
+     "backtrack"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "목적지까지 가는 동안 지나온 곳으로 되돌아오는 우회가 있었다.",
+    "required_evidence": [
+     "interaction_trace",
+     "revisit_trace",
+     "reference_path"
+    ],
+    "exceptions_ko": [
+     "더 짧은 경로가 실제로 있는지는 이 실행만으로 알 수 없다(기준 경로가 없음)."
+    ],
+    "recommendation_ko": "이 과제의 가장 짧은 경로를 사람이 정해 두고, 에이전트가 거친 우회 단계가 왜 생겼는지 비교한다."
+   },
+   "index": [
+    {
+     "chunk_id": "S07-C-4.6.2-001",
+     "text": "4.6.2 Make Short Critical Paths (Pattern) short_critical_paths optional_steps short_critical_paths optional_steps 4.6.2 Make Short Critical Paths (Pattern)\n\n4.6.2.1 User Need\n\nI need to be able to find features and content easily.\n\nRelated User Story: Distractions.\n\n4.6.2.2 What to Do\n\nStreamline processes and workflows so that they include only the minimally necessary steps. Separate out optional steps that are supplemental but not required. Do not require the user to go through optional steps.\n\n4.6.2.3 How it Helps\n\nStreamlining processes and workflows reduces distractions, mistakes, and mental fatigue. Using short critical paths increases the chance that users with cognitive and learning disabilities can successfully and accurately complete a process or task and navigate a workflow.\n\nFor example, a user with early stage dementia is trying to buy a new phone. Before they can pay, steps are added offering them headphones and other items. They become overwhelmed and confused. They leave the site without buying the phone. 우회 단계 수 짧은 경로 critical path minimal steps detour"
+    },
+    {
+     "chunk_id": "S07-C-4.6.2-002",
+     "text": "4.6.2 Make Short Critical Paths (Pattern) short_critical_paths optional_steps short_critical_paths optional_steps 4.6.2.4 Examples\n\nUse:\n\nProcesses that only require necessary steps. For example: The steps included in the online process to buy movie tickets are: select a movie,\nselect the date and time,\nselect seats,\npay,\nprint or save tickets.\nThe movie theater allows the user to view descriptions about the movie and ratings, buy snacks ahead of time, and donate to a charity. These actions, or steps, are not required in order for the user to complete the task of purchasing a movie ticket. Instead of requiring the user make these selections as part of the purchasing process, the user is given these options before the process is started and after it is complete.\nShort navigation to key features. For example, for the most used function in an app: open the app,\nrun the most used function.\n\nAvoid:\n\nAdding unnecessary steps. For example, the steps included in the online process to buy movie tickets are: select a movie,\nselect the date and time,\nselect seats,\npurchase snacks ahead of time or opt out,\nmake a charitable donation or opt out,\ncreate an account,\npay,\nprint tickets.\n\nThe movie theater forces users to decide on snacks and make a charitable donation before paying for their tickets. While an opt out option is available, it is somewhat hidden on the screen, particularly on mobile devices, and users often stop when they cannot figure out how to pay. 우회 단계 수 짧은 경로 critical path minimal steps detour"
+    },
+    {
+     "chunk_id": "S07-C-4.6.2-003",
+     "text": "4.6.2 Make Short Critical Paths (Pattern) short_critical_paths optional_steps short_critical_paths optional_steps Long navigation for the most used features. For example, for the most used function in an app: go to the applications introduction page, press continue,\ngo to the applications main page,\ngo to a sub page,\nselect an option,\nselect another option,\nrun the most used function. 우회 단계 수 짧은 경로 critical path minimal steps detour"
+    }
+   ]
+  },
+  {
+   "card_id": "COGA-4.3.1-FIND-KEY-TASKS",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "중요한 과제와 기능을 찾기 쉽게",
+   "source": {
+    "organization": "W3C COGA Task Force",
+    "document": "Making Content Usable for People with Cognitive and Learning Disabilities",
+    "section": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)",
+    "criterion_id": null,
+    "level": null,
+    "version": "W3C Working Group Note 29 April 2021",
+    "url": "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#make-it-easy-to-find-the-most-important-tasks-and-features-of-the-site-pattern",
+    "verified_on": "2026-09-22",
+    "authority": "accessibility_guidance",
+    "authority_ko": "접근성 지침(W3C 노트, 규범 아님)",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S07-P-4.3.1",
+    "source_hash": "9c8f95055ec40f27712bdae22974adf10b0dd137522d6aef449618f06a8e6719",
+    "attribution": "This document includes material copied from Making Content Usable for People with Cognitive and Learning Disabilities, https://www.w3.org/TR/coga-usable/#make-it-easy-to-find-the-most-important-tasks-and-features-of-the-site-pattern. Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang). HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Make important tasks and features on the site stand out and easy to find.",
+    "Including key tasks at a top level of the main navigation."
+   ],
+   "detour": {
+    "summary_ko": "중요한 과제·기능은 눈에 띄고 찾기 쉬워야 하며, 주 메뉴의 최상위에 두는 것을 포함한다.",
+    "applies_to": [
+     "nav_failure"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "실행 오류나 정책 차단 없이, 성공 기준에 맞는 화면에 도달하지 못했다.",
+    "required_evidence": [
+     "interaction_trace",
+     "judge_criteria",
+     "step_screens",
+     "human_check"
+    ],
+    "exceptions_ko": [
+     "에이전트 판단 오류일 수 있다.",
+     "과제가 이 사이트의 주요 과제가 아닐 수 있다."
+    ],
+    "recommendation_ko": "이 과제가 사이트의 주요 과제라면 첫 화면이나 주 메뉴 최상위에서 바로 보이게 한다."
+   },
+   "index": [
+    {
+     "chunk_id": "S07-C-4.3.1-001",
+     "text": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern) important_tasks feature_discovery important_tasks feature_discovery 4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern)\n\n4.3.1.1 User Need\n\nI need to find it easy to identify the content that I need, and do not need. Information I need to know and important information stands out, or is the first thing I read and does not get lost in the noise of less important information.\n\nRelated User Story: Findable.\n\n4.3.1.2 What to Do\n\nMake important tasks and features on the site stand out and easy to find.\n\nThis includes:\n\nOn the home page, calling out key tasks for the web site.\nUsing call out boxes or sections of the home page for these tasks and features.\nGiving the most important tasks/features visual weight.\nPlacing the tasks/features towards the top of the page so the user does not have to scroll to see them.\nPlacing the tasks/features toward the top of the content so assistive technology finds them quickly.\nProviding useful headings for each key task or feature.\nIncluding key tasks at a top level of the main navigation.\n\n4.3.1.3 How it Helps\n\nPeople with impaired executive function, impaired memory, and other cognitive and learning disabilities may have difficulty determining what they can do on a site. By calling out important tasks and features, people can more quickly determine whether the site will meet their needs.\n\nFor example, a user goes to a web site to buy tickets. He sees many reviews and other information but cannot see how to buy the tickets. The user leaves the site. 찾지 못함 목적지 주요 과제 findable important tasks key features main navigation"
+    },
+    {
+     "chunk_id": "S07-C-4.3.1-002",
+     "text": "4.3.1 Make it Easy to Find the Most Important Tasks and Features of the Site (Pattern) important_tasks feature_discovery important_tasks feature_discovery 4.3.1.4 More Details\n\nMake important features and tasks both visually and programmatically prominent. See The Web Content Accessibility Guidelines WCAG [WCAG22].\n\n4.3.1.5 Getting started\n\nStart by thinking about what are the key tasks for the user.\n\nInclude:\n\nThe most common tasks users want to perform.\nTasks that may affect users’ health or well-being.\n\nUsage data can normally identify the most common tasks. Focus groups and surveys are also useful for identifying what users want.\n\n4.3.1.6 Examples\n\nUse:\n\nThe most important tasks are directly on the main page and in visually distinct boxes. For example, important tasks on a library site might be: searching, signing up for a library card, locating a branch, and reserving a conference room.\nThe most used features are near the top of the page.\n\nAvoid:\n\nItems that the team wish to promote more prominently placed than the main reason for users coming to the site. For example: A library web site only includes upcoming events on the main page. Users have to click through non obvious links to search for books, signing up for a library card, locating a branch, or reserving a conference room.\nPositioning information users are likely to want so they have to scroll, or page down, to find it. 찾지 못함 목적지 주요 과제 findable important tasks key features main navigation"
+    }
+   ]
+  },
+  {
+   "card_id": "WCAG22-2.4.4-LINK-PURPOSE",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "링크 목적(맥락 안)",
+   "source": {
+    "organization": "W3C",
+    "document": "Web Content Accessibility Guidelines (WCAG) 2.2",
+    "section": "Success Criterion 2.4.4 Link Purpose (In Context)",
+    "criterion_id": "2.4.4",
+    "level": "A",
+    "version": "W3C Recommendation 12 December 2024",
+    "url": "https://www.w3.org/TR/2024/REC-WCAG22-20241212/#link-purpose-in-context",
+    "verified_on": "2026-09-22",
+    "authority": "normative_standard",
+    "authority_ko": "규범 기준(WCAG 성공 기준)",
+    "is_normative": true,
+    "language": "en",
+    "parent_id": "S01-P-sc-2.4.4",
+    "source_hash": "e2524726d89146704ac521cac6abbb2defbad9fa4f59616287239c809636938d",
+    "attribution": "This document includes material copied from Web Content Accessibility Guidelines (WCAG) 2.2, https://www.w3.org/TR/WCAG22/#link-purpose-in-context. Copyright © 2020-2024 World Wide Web Consortium. Original text retained; HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "The purpose of each link can be determined from the link text alone or from the link text together with its programmatically determined link context, except where the purpose of the link would be ambiguous to users in general."
+   ],
+   "detour": {
+    "summary_ko": "링크 텍스트만으로, 또는 프로그램으로 결정되는 링크 문맥과 함께 링크의 목적을 알 수 있어야 한다.",
+    "applies_to": [
+     "label_unclear"
+    ],
+    "element_roles": [
+     "link"
+    ],
+    "applies_when_ko": "클릭한 요소가 링크이고, 그 이름만으로 목적을 알기 어렵다는 추정이 나왔다.",
+    "required_evidence": [
+     "element_text",
+     "element_role",
+     "destination",
+     "link_context",
+     "human_check"
+    ],
+    "exceptions_ko": [
+     "같은 문장·목록 항목·표 머리글 같은 프로그램으로 결정되는 문맥이 목적을 설명하면 충족될 수 있다.",
+     "일반 사용자에게도 목적이 모호할 수밖에 없는 링크는 예외다."
+    ],
+    "recommendation_ko": "링크 문맥을 검토한 뒤에도 목적이 불분명하면, 링크 이름에 목적지를 드러내거나 연결된 설명을 붙인다."
+   },
+   "index": [
+    {
+     "chunk_id": "S01-C-sc-2.4.4-001",
+     "text": "Success Criterion 2.4.4 Link Purpose (In Context) link_purpose programmatic_context link_purpose programmatic_context Success Criterion 2.4.4 Link Purpose (In Context)\n\n(Level A)\n\nThe purpose of each link can be determined from the link text alone or from the link text together with its programmatically determined link context, except where the purpose of the link would be ambiguous to users in general. 링크 이름 링크 목적 더보기 link purpose link text in context"
+    }
+   ]
+  },
+  {
+   "card_id": "WCAG22-2.4.6-HEADINGS-LABELS",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "제목과 레이블",
+   "source": {
+    "organization": "W3C",
+    "document": "Web Content Accessibility Guidelines (WCAG) 2.2",
+    "section": "Success Criterion 2.4.6 Headings and Labels",
+    "criterion_id": "2.4.6",
+    "level": "AA",
+    "version": "W3C Recommendation 12 December 2024",
+    "url": "https://www.w3.org/TR/2024/REC-WCAG22-20241212/#headings-and-labels",
+    "verified_on": "2026-09-22",
+    "authority": "normative_standard",
+    "authority_ko": "규범 기준(WCAG 성공 기준)",
+    "is_normative": true,
+    "language": "en",
+    "parent_id": "S01-P-sc-2.4.6",
+    "source_hash": "223e3e578641d6119e5274d3fd4fb1ed5408d61bdc4239cfd5c23e13e6dfc990",
+    "attribution": "This document includes material copied from Web Content Accessibility Guidelines (WCAG) 2.2, https://www.w3.org/TR/WCAG22/#headings-and-labels. Copyright © 2020-2024 World Wide Web Consortium. Original text retained; HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Headings and labels describe topic or purpose."
+   ],
+   "detour": {
+    "summary_ko": "제목과 레이블은 주제나 목적을 설명해야 한다.",
+    "applies_to": [
+     "label_unclear"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "클릭한 메뉴·버튼의 이름이 과제와 관련된 목적을 설명하지 못한다는 추정이 나왔다.",
+    "required_evidence": [
+     "element_text",
+     "element_role",
+     "human_check"
+    ],
+    "exceptions_ko": [
+     "이 기준은 레이블이 있을 때 그것이 목적을 설명하는지를 본다. 레이블 유무는 다른 기준(3.3.2 등)이다."
+    ],
+    "recommendation_ko": "사용자가 과제를 말할 때 쓰는 단어로 이름을 바꾸거나 짧은 설명을 붙인다."
+   },
+   "index": [
+    {
+     "chunk_id": "S01-C-sc-2.4.6-001",
+     "text": "Success Criterion 2.4.6 Headings and Labels headings labels headings labels Success Criterion 2.4.6 Headings and Labels\n\n(Level AA)\n\nHeadings and labels describe topic or purpose. 메뉴 이름 레이블 이름 명확성 headings labels describe purpose"
+    }
+   ]
+  },
+  {
+   "card_id": "KRDS-BUTTON-LABEL-VERB",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "버튼 레이블은 실행될 기능을 예측할 수 있게",
+   "source": {
+    "organization": "행정안전부 KRDS",
+    "document": "버튼 (Button)",
+    "section": "사용성 가이드라인",
+    "criterion_id": null,
+    "level": null,
+    "version": "KRDS component guidance; live page snapshot",
+    "url": "https://www.krds.go.kr/html/site/component/component_05_02.html",
+    "verified_on": "2026-09-22",
+    "authority": "design_recommendation",
+    "authority_ko": "디자인 시스템 권고",
+    "is_normative": false,
+    "language": "ko",
+    "parent_id": "S19-P-usability",
+    "source_hash": "08bccd6e6824f7ec903fdc468ce387fa101a60a243e6f6b73200824b6c542159",
+    "attribution": "출처: 행정안전부 KRDS (Korea Design System), https://www.krds.go.kr/html/site/component/component_05_02.html. KOGL 제1유형. 원문 텍스트를 추출하고 DETOUR 검색 metadata를 별도로 추가함."
+   },
+   "excerpts": [
+    "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다."
+   ],
+   "detour": {
+    "summary_ko": "버튼 이름은 눌렀을 때 실행되는 기능을 예측할 수 있도록 명확하게, 원칙적으로 동사형으로 쓴다.",
+    "applies_to": [
+     "label_unclear"
+    ],
+    "element_roles": [
+     "button"
+    ],
+    "applies_when_ko": "클릭한 요소가 버튼이고, 그 이름만으로 무엇을 하는지 알기 어렵다는 추정이 나왔다.",
+    "required_evidence": [
+     "element_text",
+     "element_role",
+     "human_check"
+    ],
+    "exceptions_ko": [
+     "‘완료’·‘닫기’·‘취소’ 같은 일반 작업이나, 동사형이 오히려 길고 모호해지는 경우는 원문이 예외로 둔다."
+    ],
+    "recommendation_ko": "버튼 이름을 실행되는 기능을 나타내는 동사형으로 바꾼다(예: ‘신청’ → ‘신청서 작성하기’)."
+   },
+   "index": [
+    {
+     "chunk_id": "S19-C-usability-005",
+     "text": "버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다. action_labels verb_labels label_exceptions action_labels verb_labels label_exceptions 버튼의 텍스트 레이블은 버튼을 통해 실행되는 기능을 예측할 수 있는 명확한 내용을 동사형으로 제공한다.\n\n버튼은 어떤 기능이나 동작을 실행시키는 요소이므로 사용자가 수행하는 작업을 동사로 표현하는 것이 적절하다. 명사나 형용사 레이블은 버튼의 용도나 목적을 명확하게 전달하지 못할 수 있으므로 ‘완료’, ‘닫기’, ‘취소’, ‘추가’, ‘삭제’와 같은 일반적인 작업인 경우와 동사를 사용했을 때 버튼 길이에 문제가 발생하거나 해석이 모호해지는 경우를 제외하고 항상 동사형 레이블을 제공해야 한다. 버튼 이름 버튼 레이블 동사형 button label"
+    }
+   ]
+  },
+  {
+   "card_id": "COGA-4.3.4-KEY-ACTIONS-STAND-OUT",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "페이지의 가장 중요한 행동·정보를 찾기 쉽게",
+   "source": {
+    "organization": "W3C COGA Task Force",
+    "document": "Making Content Usable for People with Cognitive and Learning Disabilities",
+    "section": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern)",
+    "criterion_id": null,
+    "level": null,
+    "version": "W3C Working Group Note 29 April 2021",
+    "url": "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#make-it-easy-to-find-the-most-important-actions-and-information-on-the-page-pattern",
+    "verified_on": "2026-09-22",
+    "authority": "accessibility_guidance",
+    "authority_ko": "접근성 지침(W3C 노트, 규범 아님)",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S07-P-4.3.4",
+    "source_hash": "468bb1c8e27a218580c5966ba7b83d7c7ce63751619af8c911907f4a961ae65f",
+    "attribution": "This document includes material copied from Making Content Usable for People with Cognitive and Learning Disabilities, https://www.w3.org/TR/coga-usable/#make-it-easy-to-find-the-most-important-actions-and-information-on-the-page-pattern. Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang). HTML extraction and retrieval metadata added by DETOUR."
+   },
+   "excerpts": [
+    "Make key content visually stand out. Key content should be visible to users without needing to scroll the page or hover over content."
+   ],
+   "detour": {
+    "summary_ko": "핵심 내용은 시각적으로 두드러져야 하고, 스크롤이나 마우스 올리기 없이 보여야 한다.",
+    "applies_to": [
+     "choice_crowded"
+    ],
+    "element_roles": null,
+    "applies_when_ko": "목표로 가는 요소 주변의 보이는 영역에 클릭할 수 있는 요소가 많아 구분이 어렵다는 추정이 나왔다.",
+    "required_evidence": [
+     "nearby_controls",
+     "step_screens",
+     "visual_prominence",
+     "human_check"
+    ],
+    "exceptions_ko": [
+     "선택지가 많다는 사실만으로 사람이 헤맨다고 단정할 수 없다."
+    ],
+    "recommendation_ko": "이 과제에 중요한 항목을 묶거나 강조해 주변 선택지와 구분하고, 스크롤 없이 보이는 곳에 둔다."
+   },
+   "index": [
+    {
+     "chunk_id": "S07-C-4.3.4-001",
+     "text": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern) primary_action visual_hierarchy competing_actions primary_action visual_hierarchy competing_actions 4.3.4 Make it easy to find the most important actions and information on the page (Pattern)\n\n4.3.4.1 User Need\n\nI need to reach important information and the controls I need without scrolling or carrying out other actions. They are not hidden or off screen.\n\nRelated User Story: Findable.\n\n4.3.4.2 What to Do\n\nMake key content visually stand out. Key content should be visible to users without needing to scroll the page or hover over content. This includes:\n\ncritical tasks and the controls needed to complete them,\ninteractions for critical features (e.g. login forms, send buttons), and\nimportant information (e.g. health warnings or information that can affect safety).\n\n4.3.4.3 How it Helps\n\nSlow readers, people with impaired executive function, impaired memory, and other cognitive and learning disabilities may not be able to find the information and features on a page. For example, content that requires a lot of reading or the use of the scroll bar or pointer hovers may be hard to find. Other users cannot find content that requires paging through different screens\n\nUsers who are unfamiliar with the page (or common design patterns) may rely on prominent visual styling aids to find important information. A clear heading structure can also help with this by reducing what needs to be read. 선택지 많음 강조 주요 행동 stand out key content visual hierarchy primary action"
+    },
+    {
+     "chunk_id": "S07-C-4.3.4-002",
+     "text": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern) primary_action visual_hierarchy competing_actions primary_action visual_hierarchy competing_actions For example, an elementary school publishes a weekly newsletter with stories, activities, and important announcements. One important announcement is that school will end early one day. The newsletter has less important information before the early school dismissal, and does not have a warning symbol next to the important information. A parent who reads slowly may need to stop before the important information and does not find out that the school is ending early one day. The parent is not home for the child on time.\n\nIn another example, a user is writing a comment, but the send button is not visible when the focus is on the text area. As a result, she cannot see how to send her feedback. The company will then not receive any feedback from groups who unable to find the feedback button.\n\n4.3.4.4 More Details\n\nThe amount of page visible before scrolling is dependent on a wide range of factors such as physical device size and resolution. Where possible, use site statistics to understand what technology users are using. Keep this in mind when designing the page.\n\nConsider the most constrained user experience first (e.g., a 240px wide mobile phone) and then design upwards from there. This will account for the widest range of scenarios. Adopting responsive development practices can improve the flexibility of the page for more devices and situations.\n\n4.3.4.5 Getting Started\n\nMake it easy to find the most important things on the page. Identify key content and its placement early in the design process. 선택지 많음 강조 주요 행동 stand out key content visual hierarchy primary action"
+    },
+    {
+     "chunk_id": "S07-C-4.3.4-003",
+     "text": "4.3.4 Make it easy to find the most important actions and information on the page (Pattern) primary_action visual_hierarchy competing_actions primary_action visual_hierarchy competing_actions Space at the top of the document is most likely to be visible to users without scrolling. Place key content at the top of the page to give the best experience to the widest range of users.\n\n4.3.4.6 Examples\n\nUse:\n\nImportant controls and features that are visible without the need to scroll the page.\nImportant controls, such as a submit button, that stand out from less important links and buttons.\nCritical information (such as information about health and safety) that is highlighted and visible without scrolling.\nCritical information that visually stands out from other less important information on the page.\n\nAvoid:\n\nImportant information, controls, or features that the user cannot find straight away. For example: Warnings about user safety that are not visually distinct and above the fold. 선택지 많음 강조 주요 행동 stand out key content visual hierarchy primary action"
+    }
+   ]
+  },
+  {
+   "card_id": "GOVUK-BUTTON-ONE-DEFAULT",
+   "revision": 1,
+   "status": "active",
+   "review": "DETOUR v0.1 작성·원문 대조(자동). 사람 전문가 검토 전.",
+   "title_ko": "주 행동 버튼은 한 화면에 하나",
+   "source": {
+    "organization": "GOV.UK Design System / GDS",
+    "document": "Button",
+    "section": "Default buttons",
+    "criterion_id": null,
+    "level": null,
+    "version": "GOV.UK Design System component guidance; live page snapshot",
+    "url": "https://design-system.service.gov.uk/components/button/#default-buttons",
+    "verified_on": "2026-09-22",
+    "authority": "design_recommendation",
+    "authority_ko": "디자인 시스템 권고",
+    "is_normative": false,
+    "language": "en",
+    "parent_id": "S12-P-default-buttons",
+    "source_hash": "8ff701db56957004d162e9c72dfbcb787cdcb1e4db3fe2b80fab2c1ea10dccee",
+    "attribution": "Contains public sector information licensed under the Open Government Licence v3.0. Source: GOV.UK Design System, https://design-system.service.gov.uk/components/button/#default-buttons."
+   },
+   "excerpts": [
+    "Avoid using multiple default buttons on a single page. Having more than one main call to action reduces their impact, and makes it harder for users to know what to do next."
+   ],
+   "detour": {
+    "summary_ko": "한 페이지에 주 행동 버튼(default button)을 여러 개 두지 않는다. 주 행동이 여럿이면 다음에 할 일을 알기 어렵다.",
+    "applies_to": [
+     "choice_crowded"
+    ],
+    "element_roles": [
+     "button"
+    ],
+    "applies_when_ko": "목표 요소가 버튼이고 주변에 경쟁하는 버튼이 많다는 추정이 나왔다.",
+    "required_evidence": [
+     "nearby_controls",
+     "element_role",
+     "button_styles"
+    ],
+    "exceptions_ko": [
+     "GOV.UK 디자인 시스템 권고이며, 다른 나라·민간 사이트에는 참고 기준이다."
+    ],
+    "recommendation_ko": "한 화면의 주 행동 버튼을 하나로 줄이고, 나머지는 보조 버튼 모양으로 구분한다."
+   },
+   "index": [
+    {
+     "chunk_id": "S12-C-default-buttons-001",
+     "text": "Default buttons primary_action competing_actions visual_hierarchy primary_action competing_actions visual_hierarchy Default buttons\n\nUse a default button for the main call to action on a page.\n\nAvoid using multiple default buttons on a single page. Having more than one main call to action reduces their impact, and makes it harder for users to know what to do next. 주 버튼 기본 버튼 default button call to action competing actions"
+    }
+   ]
+  }
+ ]
+}

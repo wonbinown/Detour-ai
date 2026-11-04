@@ -408,3 +408,27 @@
 .compare-table tr.change-worse td:nth-child(4) b { color: var(--no); }
 .chip-change-better { background: var(--ok-bg); color: var(--ok); }
 .chip-change-worse { background: var(--no-bg); color: var(--no); }
+
+/* 발견 → 증거 단계 · 관련 공식 지침(D-043). 지침 카드는 원문 인용과 DETOUR 해석을 다른 모양으로 둔다 */
+.ev-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-steps a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 10px 4px 4px; border: 1px solid var(--rule);
+  border-radius: 6px; background: var(--sheet); color: var(--ink); text-decoration: none; font-size: var(--fs-s); }
+.ev-steps a:hover { border-color: var(--ink-2); }
+.ev-steps img { width: 96px; height: 60px; object-fit: cover; object-position: top; border-radius: 3px; background: var(--mute-bg); }
+.gl { border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); padding: 0 14px; margin: 0 0 10px; }
+.gl > summary { cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 0; font-weight: 600; }
+.gl[open] > summary { border-bottom: 1px solid var(--rule); margin-bottom: 10px; }
+.gl-status { font-size: var(--fs-xs); font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--amber-bg); color: var(--amber-ink); }
+.gl-supported .gl-status { background: var(--ok-bg); color: var(--ok); }
+.gl-repeat { font-weight: 400; color: var(--ink-2); font-size: var(--fs-s); }
+.gl-source { margin: 0 0 2px; font-size: var(--fs-s); font-weight: 600; }
+.gl-meta, .gl-attr { margin: 0 0 10px; color: var(--ink-2); font-size: var(--fs-xs); }
+.gl-quote { margin: 0 0 8px; padding: 6px 12px; border-left: 3px solid var(--ink-2); background: var(--paper); font-size: var(--fs-s); }
+.gl-sum, .gl-rec { margin: 0 0 8px; }
+.gl-k { display: inline-block; margin-right: 6px; font-size: var(--fs-xs); font-weight: 600; color: var(--amber-ink); }
+.gl-rows { margin: 0 0 8px; }
+.gl-ev { margin: 6px 0; padding-left: 1.3em; font-size: var(--fs-s); }
+.gl-ev-met li::marker { content: "✓  "; color: var(--ok); }
+.gl-ev-gap li::marker { content: "–  "; color: var(--no); }
+.gl-caution { margin: 6px 0 0; font-size: var(--fs-s); color: var(--ink-2); }
+.gl-none { margin: 0; color: var(--ink-2); }

@@ -29,8 +29,8 @@ Research Validated(사람 데이터로 검증) / Blocked. **Implemented·Locally
 | Outcome Judge | Locally Tested(Mock) | 사람 판정 대비 정확도 미측정 |
 | Failure Cause Classification | Locally Tested(규칙) | 사람 분류 대비 미검증 |
 | Friction Analyzer | Locally Tested(heuristic_v0.2) | validated_human_metric=false |
-| UX Finding / Recommendation | Not Started | P2 |
-| RAG 통합 | Not Started(BM25 독립 실험만 존재) | P2 |
+| UX Finding / Recommendation | 부분: 발견마다 증거 단계·관련 지침·적용 근거·부족한 증거·개선 제안 표시(D-043). LLM 권고 생성 없음 | P2 |
+| RAG 통합 | Locally Tested — 최소 통합(카드 10개, BM25, 적용 범위·증거 대조, 억지 연결 금지, D-043). 카드 사람 검토 전 | P2 |
 | Human Journey Logger / Human-Agent 비교 | Not Started(본체) | P2. 사람 데이터 없음 |
 | 실험 프레임워크(RQ3~5) | Not Started | P3 |
 | 결과 UI(Jinja) | **E2E Verified** — v3 디자인 통합, 결과→근거→경로→발견→개선 순서, 분석 기록(/runs) | UI E2E + `tools/qa_service.py`(실제 서버·실제 기록 23건) + 독립 검토 2회(D-012~D-015) |

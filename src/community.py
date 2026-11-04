@@ -21,7 +21,7 @@ from pathlib import Path
 from . import catalog, contributions, platform_db, task_sets
 
 MIN_SPACES = 5
-OUTCOME_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단", "no_navigation": "이동 없이 가능",
+OUTCOME_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단", "no_navigation": "이동 없이 가능",
                 "undetermined": "판정 불가"}
 GROUP_ROLES = {"coordinator": "조정자", "reviewer": "검수자", "member": "참여자"}
 REVIEW_CHOICES = {"agree": "판정이 맞음", "disagree": "판정이 틀림", "unsure": "판단 보류"}

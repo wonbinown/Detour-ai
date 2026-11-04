@@ -12,7 +12,8 @@ Judge 입력(정보 분리):
 - 코드가 인용문이 실제 최종 화면 텍스트(제목·URL·본문)에 있는지 확인한다. 없으면 그 기준은
   unclear로 강등한다(지어낸 근거로 SUCCESS가 나오지 않게 함).
 - 모든 기준 yes -> SUCCESS / 하나라도 no -> FAILURE / 그 외 -> INDETERMINATE.
-- 최종 화면이 로그인 벽이거나 정책 차단으로 끝났고 기준이 충족되지 않았으면 BLOCKED.
+- 기준이 충족되지 않았고, 안전 정책이 클릭을 실제로 막았거나 도착 화면 자체가 로그인 화면이면 BLOCKED
+  (비밀번호 입력란이 있다는 것만으로는 BLOCKED가 아니다, D-043).
 
 Failure Cause Classification: path_result의 사실 신호로 규칙 기반 분류. UX 문제로 단정하지 않고
 potential_ux_friction은 '후보'와 대안 설명을 함께 남긴다. 확정할 근거가 없으면 unknown_ambiguous.
@@ -27,10 +28,12 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
+from .browser_safety import ACCOUNT_HREF_RE, ACCOUNT_LABEL_RE
 from .llm_client import LLMClientError, call_llm_structured_json
 
-JUDGE_VERSION = "outcome_judge_v0.1"
+JUDGE_VERSION = "outcome_judge_v0.2"
 VERDICTS = ("SUCCESS", "FAILURE", "BLOCKED", "INDETERMINATE")
 FAILURE_CATEGORIES = (
     "observation_failure", "perception_error", "reasoning_error", "action_execution_error",
@@ -175,21 +178,67 @@ def judge_outcome(
             "reason": str(r.get("reason") or ""),
         })
 
-    mets = [r["met"] for r in results]
-    if mets and all(m == "yes" for m in mets):
-        verdict = "SUCCESS"
-    elif any(m == "no" for m in mets):
-        verdict = "FAILURE"
-    else:
-        verdict = "INDETERMINATE"
-
-    stopped_by_policy = path_result.get("status") == "blocked_by_policy" or _last_click_blocked(path_result)
-    if verdict != "SUCCESS" and (final_state.get("has_password_input") or stopped_by_policy):
+    verdict = _verdict_from_criteria(results)
+    blocked_reason = _blocked_reason(path_result) if verdict != "SUCCESS" else None
+    if blocked_reason:
         verdict = "BLOCKED"
-        notes.append("최종 화면이 로그인 화면이거나 안전 정책 차단으로 실행이 막혔습니다.")
+        notes.append(BLOCKED_NOTE[blocked_reason])
+    elif final_state.get("has_password_input"):
+        notes.append("도착 화면에 비밀번호 입력란이 있지만 로그인 화면은 아니어서 판정에 반영하지 않았습니다.")
 
     return {"verdict": verdict, "verification_level": "llm_with_code_quote_check",
-            "criteria_results": results, "notes": notes}
+            "criteria_results": results, "notes": notes, "blocked_reason": blocked_reason}
+
+
+# BLOCKED는 '이 서비스가 하지 않는 행동 때문에 멈춤'일 때만 쓴다. 비밀번호 입력란이 있다는 것만으로는 쓰지 않는다:
+# 머리말에 로그인 상자가 있는 블로그 글(실사용 tistory, 2026-10-31)이 '안전 정책으로 중단'으로 잘못 표시됐다(D-043).
+BLOCKED_NOTE = {
+    "policy_click": "이 서비스의 안전 정책이 로그인·결제·제출 같은 클릭을 막아 실행이 멈췄습니다.",
+    "login_wall": "도착 화면이 로그인 화면이라(비밀번호 입력란과 로그인 표시) 이 서비스가 더 진행하지 않았습니다.",
+}
+
+
+def _login_wall(final_state: dict) -> bool:
+    """도착 화면 자체가 로그인 화면인가: 비밀번호 입력란 + 주소 경로나 문서 제목에 계정 표시(클릭 차단과 같은 목록).
+    본문 제목은 보지 않는다: 머리말 로그인 상자의 '로그인' 제목이 첫 제목으로 잡히는 일반 페이지가 있다."""
+    if not final_state.get("has_password_input"):
+        return False
+    path = urlparse(final_state.get("url") or "")
+    return bool(ACCOUNT_HREF_RE.search(path.path + "?" + path.query) or ACCOUNT_LABEL_RE.search(final_state.get("title") or ""))
+
+
+def _blocked_reason(path_result: dict) -> str | None:
+    if path_result.get("status") == "blocked_by_policy" or _last_click_blocked(path_result):
+        return "policy_click"
+    if _login_wall(path_result.get("final_state") or {}):
+        return "login_wall"
+    return None
+
+
+def _verdict_from_criteria(criteria_results: list) -> str:
+    mets = [r.get("met") for r in criteria_results]
+    if mets and all(m == "yes" for m in mets):
+        return "SUCCESS"
+    if any(m == "no" for m in mets):
+        return "FAILURE"
+    return "INDETERMINATE"
+
+
+def reconcile(record: dict | None, path_result: dict) -> dict | None:
+    """저장된 판정을 현재 BLOCKED 규칙으로 다시 맞춘다(저장 파일은 바꾸지 않음, D-014와 같은 원칙).
+    예전 규칙으로 BLOCKED가 된 기록은 기준 결과로 판정을 되돌리고 실패 분류를 다시 한다. 바꾼 경우 reconciled를 남긴다."""
+    j = (record or {}).get("judgement") or {}
+    if j.get("verdict") != "BLOCKED":
+        return record
+    reason = _blocked_reason(path_result)
+    if reason:
+        return {**record, "judgement": {**j, "blocked_reason": reason}}
+    verdict = _verdict_from_criteria(j.get("criteria_results") or [])
+    judgement = {**j, "verdict": verdict, "blocked_reason": None,
+                 "notes": [n for n in j.get("notes") or [] if "로그인 화면이거나" not in n]  # 예전 BLOCKED 안내 문장
+                 + ["예전 규칙(비밀번호 입력란만으로 '중단')으로 매긴 판정을 기준 결과에 따라 다시 정했습니다."]}
+    return {**record, "judgement": judgement, "failure_classification": classify_failure(path_result, judgement),
+            "reconciled": {"from": "BLOCKED", "to": verdict, "rule": "blocked_requires_policy_or_login_wall"}}
 
 
 # ---------------------------------------------------------------------------
@@ -251,10 +300,16 @@ def classify_failure(path_result: dict, judgement: dict) -> dict:
     if status == "time_budget_exceeded":
         return out("unknown_ambiguous", "low", "시간 예산 초과 — 사이트 지연, LLM 지연, 탐색 비효율 중 무엇인지 구분할 근거가 없습니다.",
                    ["environment_failure", "reasoning_error", "potential_ux_friction"])
-    if verdict == "BLOCKED" or sig["last_click_blocked_by_policy"] or sig["final_has_password_input"] or status == "blocked_by_policy":
-        return out("access_restriction", "high" if sig["last_click_blocked_by_policy"] or status == "blocked_by_policy" else "medium",
-                   "로그인 화면이거나, 이 서비스의 안전 정책(로그인·결제·제출 차단) 때문에 더 진행할 수 없었습니다.",
+    blocked = _blocked_reason(path_result)
+    if blocked == "policy_click":
+        return out("access_restriction", "high",
+                   "이 서비스의 안전 정책(로그인·결제·제출 차단)이 클릭을 막아 더 진행할 수 없었습니다.",
                    ["과제가 로그인·결제 같은 제한 행동을 요구하도록 잘못 정의됨(task_specification_error)"])
+    if blocked == "login_wall":
+        return out("access_restriction", "medium",
+                   "도착 화면이 로그인 화면이었습니다. 이 서비스는 로그인하지 않으므로 그 너머는 시험하지 못했습니다.",
+                   ["과제가 로그인 없이 가능한데 에이전트가 로그인 화면으로 잘못 들어감(reasoning_error)",
+                    "과제가 로그인을 요구하도록 정의됨(task_specification_error)"])
     if sig["click_errors"]:
         return out("action_execution_error", "high", "클릭 실행 자체가 실패했습니다(요소 가려짐·타임아웃 등).",
                    ["오버레이/팝업이 대상을 가림(사이트 UX 가능성)", "자동화 도구의 한계"])

@@ -264,10 +264,28 @@ def check_final_url(page, policy: NetworkPolicy) -> UrlDecision:
 # ---------------------------------------------------------------------------
 
 # 외부 상태를 바꾸거나 계정·결제·개인정보로 이어질 가능성이 큰 행동. 대소문자 무시, 부분 일치.
+# 계정(로그인·가입·계정 찾기·본인 확인). 클릭 차단과 도착 화면의 로그인 화면 판별(outcome_judge)이 같은 목록을 쓴다.
+ACCOUNT_LABEL_PATTERNS = [
+    # 영어는 앞 글자 경계를 둔다: 'Designing'의 sign in, 'catalogin…'의 login을 계정 행동으로 보지 않는다
+    r"로그인", r"로그아웃", r"회원\s*가입", r"회원\s*탈퇴", r"탈퇴", r"(?<![a-z])sign\s*(in|up|out)",
+    r"(?<![a-z])log\s*(in|out)", r"(?<![a-z])register", r"create\s+(an\s+)?account",
+    r"비밀번호\s*(찾기|재설정|변경|초기화|분실)", r"비번\s*찾기", r"아이디\s*(찾기|분실)", r"id\s*/\s*(pw|비밀번호)\s*찾기",
+    r"계정\s*(찾기|복구|만들기|생성|잠금\s*해제)", r"본인\s*(인증|확인)", r"휴대\s*(폰|전화)\s*인증", r"아이핀\s*인증",
+    r"(공동|공인|금융)\s*인증서", r"간편\s*(로그인|인증)", r"인증\s*번호", r"2\s*(단계|차)\s*인증", r"회원\s*정보\s*(수정|변경)",
+    r"forgot\s+(your\s+)?(password|username|user\s*id|id)", r"reset\s+(your\s+)?password", r"change\s+password",
+    r"recover\s+(your\s+)?account", r"account\s+recovery", r"verify\s+(your\s+)?identity",
+    r"two[\s-]*(factor|step)", r"\b2fa\b", r"\botp\b", r"one[\s-]*time\s+(password|code)", r"\bsso\b", r"single\s+sign[\s-]*on",
+]
+ACCOUNT_HREF_PATTERNS = [
+    # 앞 글자 경계: designing·catalogindex 같은 단어 속 sign-in·login은 계정 경로가 아니다
+    r"(?<![a-z])log-?in", r"(?<![a-z])sign-?(in|up)", r"/o?auth2?/", r"/sso\b", r"/register", r"/join\b",
+    r"find[_-]?(id|pw|pass)", r"forgot", r"reset[_-]?pass", r"/password", r"/account/(recover|login)",
+]
+ACCOUNT_LABEL_RE = re.compile("|".join(ACCOUNT_LABEL_PATTERNS), re.IGNORECASE)
+ACCOUNT_HREF_RE = re.compile("|".join(ACCOUNT_HREF_PATTERNS), re.IGNORECASE)
+
 RISKY_LABEL_PATTERNS = [
-    # 계정
-    r"로그인", r"로그아웃", r"회원\s*가입", r"회원\s*탈퇴", r"탈퇴", r"sign\s*in", r"sign\s*up", r"sign\s*out",
-    r"log\s*in", r"log\s*out", r"logout", r"login", r"register", r"create\s+account",
+    *ACCOUNT_LABEL_PATTERNS,
     # 결제·주문
     r"결제", r"구매", r"주문", r"장바구니\s*담기", r"바로\s*구매", r"checkout", r"buy\s+now", r"purchase",
     r"place\s+order", r"add\s+to\s+(cart|bag|basket)", r"pay\b", r"payment",
@@ -278,6 +296,7 @@ RISKY_LABEL_PATTERNS = [
     r"post\s+comment", r"upload", r"업로드", r"book\s+now", r"reserve",
 ]
 RISKY_HREF_PATTERNS = [
+    *ACCOUNT_HREF_PATTERNS,
     r"logout", r"log-out", r"signout", r"sign-out", r"/delete", r"[?&](action|cmd)=(delete|remove|logout)",
     r"unsubscribe", r"/cart/add", r"add-to-cart", r"/checkout", r"/payment", r"/order",
 ]

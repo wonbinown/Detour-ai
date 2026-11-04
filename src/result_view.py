@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import guidelines, outcome_judge
 from .path_executor import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from .step_friction_analyzer import compute_navigation_effort, navigation_signal_steps
 
@@ -25,6 +26,11 @@ VERDICT_TEXT = {
     "FAILURE": ("도달하지 못함", "도착 화면에서 성공 기준을 확인하지 못했습니다."),
     "BLOCKED": ("안전 정책으로 중단", "로그인·결제·제출처럼 이 서비스가 하지 않는 행동이 필요해 멈췄습니다."),
     "INDETERMINATE": ("판정 불가", "화면 근거만으로는 성공 여부를 정할 수 없었습니다."),
+}
+# BLOCKED는 멈춘 이유를 나눠 쓴다(D-043): 정책이 클릭을 막음 / 도착 화면이 로그인 화면.
+BLOCKED_TEXT = {
+    "policy_click": VERDICT_TEXT["BLOCKED"],
+    "login_wall": ("로그인 화면에서 중단", "도착 화면이 로그인 화면이었습니다. 이 서비스는 로그인하지 않아 그 너머는 시험하지 못했습니다."),
 }
 NO_VERDICT = ("독립 판정 없음", "이 실행에는 독립 판정 기록이 없습니다. 이전 버전 실행이거나 판정 단계가 실패했습니다.")
 
@@ -103,8 +109,9 @@ def load_run(project_root: Path, path_run_id: str) -> dict | None:
         return None
     return {
         "path_result": path_result,
-        "judgement": _load_json(data / "judgements" / path_run_id / "judgement.json"),
+        "judgement": outcome_judge.reconcile(_load_json(data / "judgements" / path_run_id / "judgement.json"), path_result),
         "friction": _load_json(data / "friction_analysis" / path_run_id / "friction_result.json"),
+        "clicked_elements": load_clicked_elements(project_root, path_result),
     }
 
 
@@ -221,6 +228,8 @@ def build_verdict(judgement: dict | None, path_result: dict | None) -> dict:
     j = (judgement or {}).get("judgement") or {}
     code = j.get("verdict") or "NONE"
     title, explain = VERDICT_TEXT.get(code, NO_VERDICT)
+    if code == "BLOCKED":
+        title, explain = BLOCKED_TEXT.get(j.get("blocked_reason"), (title, explain))
     pr = path_result or {}
     clicks = measured_effort(pr)["click_count"] if pr.get("steps") is not None else None
     zero_click = clicks == 0 and (code == "SUCCESS" or (code == "NONE" and bool(pr.get("success"))))
@@ -383,18 +392,46 @@ LOW_LABEL_CLARITY = 50
 LOW_CHOICE_CLARITY = 40
 
 
-def _finding(title, evidence, why, suggestion, basis):
-    """basis: 'measured'(직접 센 값), 'estimated'(휴리스틱·LLM 추정), 'method'(평가 방법에 관한 안내)."""
+def _finding(title, evidence, why, suggestion, basis, code, steps=None, element=None):
+    """basis: 'measured'(직접 센 값), 'estimated'(휴리스틱·LLM 추정), 'method'(평가 방법에 관한 안내).
+    code: 발견 종류(지침 연결 키, src/guidelines.py). steps: 근거가 있는 단계 번호. element: 클릭한 요소(text·role)."""
     return {"title": title, "evidence": evidence, "why": why, "suggestion": suggestion, "basis": basis,
-            "basis_text": {"measured": "측정", "estimated": "추정", "method": "평가 방법"}[basis]}
+            "basis_text": {"measured": "측정", "estimated": "추정", "method": "평가 방법"}[basis],
+            "code": code, "steps": sorted(set(steps or [])), "element": element}
 
 
-def build_findings(path_result: dict, verdict: dict, cause: dict | None, friction: dict | None) -> list:
+def load_clicked_elements(project_root: Path, path_result: dict) -> dict:
+    """step_no -> 클릭한 요소의 이름·종류(그 단계 관찰 파일에서). 관찰 파일이 없으면 빠진다(종류를 추정하지 않는다)."""
+    pid = path_result.get("path_run_id") or ""
+    if not _SAFE_ID_RE.fullmatch(pid):
+        return {}
+    out = {}
+    for s in path_result.get("steps") or []:
+        no, eid = s.get("step_no"), s.get("element_id")
+        if s.get("action") != "click" or not isinstance(no, int) or not eid:
+            continue
+        obs = _load_json(project_root / "data" / "path_runs" / pid / "steps" / f"step_{no:03d}.json")
+        elements = obs.get("elements") if isinstance(obs, dict) else None
+        el = next((e for e in elements if isinstance(e, dict) and e.get("element_id") == eid), None) \
+            if isinstance(elements, list) else None
+        if el:
+            out[no] = {"text": el.get("text") or el.get("aria_label"), "role": guidelines.element_role(el)}
+    return out
+
+
+def build_findings(path_result: dict, verdict: dict, cause: dict | None, friction: dict | None,
+                   elements: dict | None = None) -> list:
     """결과 화면의 '발견한 점과 개선 방향'. 판정·측정값·분류를 규칙으로 문장화할 뿐 새 점수를 만들지 않는다.
     UX 문제라고 단정하지 않는다: 측정된 사실과 추정을 basis로 구분해 표시한다. 항상 1개 이상을 낸다."""
     findings = []
     steps = path_result.get("steps") or []
     ne = measured_effort(path_result)
+    signal = navigation_signal_steps(steps)
+    elements = elements or {}
+
+    def el(s):  # 단계 기록 + 관찰 파일의 요소 종류
+        no = s.get("step_no")
+        return {"text": s.get("element_text"), "role": (elements.get(no) or {}).get("role")}
 
     if not verdict["navigation_required"]:
         if verdict["zero_click_confirmed"]:
@@ -407,7 +444,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             title, evidence,
             "시작 화면에서 바로 목표를 이룰 수 있다는 뜻일 수 있지만, 길찾기를 시험한 결과는 아닙니다.",
             "사이트의 첫 화면 주소로 다시 분석하면, 사용자가 이 화면까지 찾아오는 길을 평가할 수 있습니다.",
-            "method"))
+            "method", "zero_click"))
         return findings
 
     if verdict["code"] == "NONE":
@@ -416,7 +453,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "성공 기준과 독립 판정 기록이 없습니다(이전 버전 실행이거나 판정 단계 실패).",
             "에이전트의 자기 판정만 있어 목표에 도달했는지 확정할 수 없습니다.",
             "같은 과제를 현재 버전으로 다시 실행하세요.",
-            "method"))
+            "method", "no_verdict"))
 
     dead = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "no_observable_change"]
     if dead:
@@ -427,7 +464,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "클릭할 수 있어 보이는데 반응이 없으면 사용자는 같은 곳을 다시 누르거나 다른 길을 찾느라 시간을 씁니다. "
             "다만 기다린 시간 뒤에 바뀌었거나, 이 서비스가 비교하지 않는 부분(본문 글·이미지·스타일·스크롤 위치)만 바뀌었을 수도 있습니다.",
             "이 요소가 실제로 무엇을 하는지 확인하고, 동작한다면 결과가 화면에 보이게, 아니라면 클릭할 수 있어 보이지 않게 바꾸세요.",
-            "measured"))
+            "measured", "no_change", [s.get("step_no") for s in dead], el(dead[0])))
     failed_clicks = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "error"]
     if failed_clicks:
         names = ", ".join(element_ref(s.get("element_text")) for s in failed_clicks[:3])
@@ -436,7 +473,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             f"{names} 클릭이 실패했습니다({len(failed_clicks)}회). 요소가 가려졌거나 응답이 없었을 수 있습니다.",
             "다른 요소에 가려져 누를 수 없다면 사람도 같은 곳에서 막힙니다. 자동화 도구의 한계일 수도 있습니다.",
             "그 요소 위에 팝업·배너·고정 메뉴가 겹치지 않는지 확인하세요.",
-            "measured"))
+            "measured", "click_failed", [s.get("step_no") for s in failed_clicks], el(failed_clicks[0])))
     popups = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "popup_blocked"]
     if popups:
         findings.append(_finding(
@@ -444,7 +481,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             f"{', '.join(element_ref(s.get('element_text')) for s in popups[:3])} 클릭이 새 탭·팝업을 열려고 했습니다.",
             "이 서비스는 같은 탭만 따라가므로 그 너머는 평가하지 못했습니다. 새 창은 사람에게도 흐름을 끊을 수 있습니다.",
             "중요한 경로라면 같은 탭에서 열리게 하거나, 새 창으로 열린다는 표시를 붙이세요.",
-            "method"))
+            "method", "new_window", [s.get("step_no") for s in popups], el(popups[0])))
     if ne["backtracking_count"]:
         findings.append(_finding(
             "이미 방문한 주소로 다시 돌아왔습니다",
@@ -452,48 +489,51 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "앞선 선택이 목적지로 이어지지 않았을 수 있습니다. 메뉴 이름이 내용과 어긋날 때 흔히 생기지만, "
             "여러 곳을 비교하려고 돌아온 것일 수도 있어 불필요한 우회였는지는 이 기록만으로 알 수 없습니다.",
             "되돌아오기 직전에 고른 메뉴의 이름이 그 페이지 내용을 정확히 설명하는지 확인하세요.",
-            "measured"))
+            "measured", "backtrack", signal["backtracking"]))
     if ne["repeated_count"]:
         findings.append(_finding(
             "같은 행동을 반복했습니다",
             f"같은 요소를 연속으로 고른 횟수 {ne['repeated_count']}회.",
             "다음에 무엇을 해야 할지 화면이 알려 주지 못했을 수 있습니다(에이전트의 판단 오류일 수도 있습니다).",
             "반복된 요소를 누른 뒤의 화면에 다음 단계가 분명히 보이는지 확인하세요.",
-            "measured"))
+            "measured", "repeat", signal["repeated"],
+            next((el(s) for s in steps if s.get("step_no") in signal["repeated"]), None)))
     if ne["blocked_by_policy_count"]:
         findings.append(_finding(
             "로그인·결제 같은 제한 행동이 필요했습니다",
             f"안전 정책이 클릭을 막은 횟수 {ne['blocked_by_policy_count']}회.",
             "이 서비스는 로그인·결제·제출을 하지 않으므로 그 너머는 평가하지 못했습니다.",
             "이 과제가 로그인 없이 가능해야 하는지 판단하세요. 로그인이 꼭 필요하다면 과제 범위를 그 앞까지로 줄여 다시 분석하세요.",
-            "method"))
+            "method", "policy_block", signal["blocked_by_policy"]))
 
     if cause and cause["code"] == "access_restriction" and not ne["blocked_by_policy_count"]:
         findings.append(_finding(
             "로그인이 필요한 화면에서 멈췄습니다",
-            "도착 화면이 로그인 화면이거나 로그인 입력란이 있었습니다.",
+            "도착 화면이 로그인 화면이었습니다(비밀번호 입력란과, 주소나 문서 제목의 로그인·계정 표시).",
             "이 서비스는 로그인하지 않으므로 그 너머는 평가하지 못했습니다.",
             "이 과제가 로그인 없이 가능해야 하는지 판단하세요. 로그인이 꼭 필요하다면 과제 범위를 그 앞까지로 줄여 다시 분석하세요.",
-            "method"))
+            "method", "login_wall"))
     if cause and cause["code"] in ("environment_failure", "action_execution_error"):
         findings.append(_finding(
             "사이트 문제가 아니라 실행 환경 문제일 수 있습니다",
             f"실패 원인 분류가 ‘{cause['title']}’입니다(확신도 {cause['confidence']}).",
             "이 경우 결과를 사이트의 사용성으로 해석하면 안 됩니다.",
             "같은 과제를 한 번 더 실행해 결과가 반복되는지 확인하세요.",
-            "method"))
+            "method", "env_issue"))
     elif verdict["code"] == "FAILURE" and cause and cause["is_ux_candidate"]:
         findings.append(_finding(
             "목적지로 가는 길을 찾지 못했습니다",
             "실행 오류나 정책 차단 없이, 에이전트가 성공 기준에 맞는 화면에 도달하지 못했습니다.",
             "사람도 같은 곳에서 막힐 수 있다는 후보입니다. 에이전트 판단 오류일 가능성도 함께 남아 있습니다.",
             "첫 화면에서 목적지로 이어지는 링크가 보이는지, 그 이름이 사용자가 쓰는 말인지 사람이 직접 확인하세요.",
-            "estimated"))
+            "estimated", "nav_failure", [s.get("step_no") for s in steps if s.get("action") == "click"]))
 
     clicked_targets = [st for st in (friction or {}).get("steps") or []
                        if st.get("metrics") and (st.get("target") or {}).get("target_type") != "goal_completion"]
     for st in clicked_targets:
         m, ref = st["metrics"], element_ref(st["target"].get("text"))
+        no = st.get("step_no")
+        target = {"text": st["target"].get("text"), "role": (elements.get(no) or {}).get("role")}
         label = m["label_clarity"].get("score")
         if label is not None and label < LOW_LABEL_CLARITY:
             findings.append(_finding(
@@ -501,7 +541,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 f"이름의 명확성 추정 {label}점(LLM 판단). {plain_terms(m['label_clarity'].get('reason'))}".strip(),
                 "이름만 보고 어디로 가는지 알기 어려우면 사용자는 망설이거나 다른 메뉴를 먼저 열어 봅니다.",
                 "사용자가 과제를 말할 때 쓰는 단어로 이름을 바꾸거나 짧은 설명을 붙여 보세요.",
-                "estimated"))
+                "estimated", "label_unclear", [no], target))
         competition = m["choice_competition"].get("score")
         if competition is not None and 100 - competition < LOW_CHOICE_CLARITY:
             findings.append(_finding(
@@ -509,7 +549,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 plain_terms(m["choice_competition"].get("reason")) or f"주변 선택지와의 구분 {100 - competition}점",
                 "비슷한 위치에 고를 것이 많으면 원하는 항목을 찾는 데 시간이 더 걸립니다.",
                 "이 과제에 중요한 항목을 묶거나 강조해 주변 선택지와 구분해 보세요.",
-                "estimated"))
+                "estimated", "choice_crowded", [no], target))
 
     if not findings:
         if verdict["code"] == "SUCCESS":
@@ -518,14 +558,14 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 f"클릭 {ne['click_count']}회로 목표에 도달했고, 변화 미관측·이전 주소 재방문·같은 선택 반복은 0회였습니다.",
                 "한 번의 에이전트 실행 결과이므로 사람에게도 쉽다고 단정할 수는 없습니다.",
                 "중요한 과제라면 실제 사용자 몇 명으로 같은 과제를 확인해 보세요.",
-                "measured"))
+                "measured", "clean_success"))
         elif verdict["code"] == "INDETERMINATE":
             findings.append(_finding(
                 "도달 여부를 판정할 근거가 부족했습니다",
                 "도착 화면의 기록만으로는 성공 기준을 확인하거나 부정할 수 없었습니다.",
                 "이 실행 결과로는 사이트의 쉬움·어려움을 말할 수 없습니다.",
                 "성공 기준이 화면에서 확인 가능한 문장인지 검토하고, 같은 과제를 다시 실행하세요.",
-                "method"))
+                "method", "indeterminate"))
         else:
             known = f"실패 원인 후보는 위 ‘{cause['title']}’ 분류뿐이고, " if cause else ""
             findings.append(_finding(
@@ -533,7 +573,7 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 f"{known}클릭 {ne['click_count']}회 동안 변화 미관측·이전 주소 재방문·같은 선택 반복·안전 정책 차단은 기록되지 않았습니다.",
                 "사이트의 문제인지 에이전트의 판단 문제인지 이 기록만으로는 구분할 수 없습니다.",
                 "에이전트가 지나간 화면을 보고, 목적지로 가는 링크가 첫 화면에서 보였는지 사람이 확인하세요.",
-                "method"))
+                "method", "no_more_signals"))
     return findings
 
 
@@ -569,7 +609,7 @@ def build_summary(view: dict) -> dict:
                                                     else "독립 판정 기록 없음"),
                  "href": "#verdict-title"})
     reached = {"SUCCESS": ("목표 도달", "ok"), "FAILURE": ("도달하지 못함", "no"),
-               "BLOCKED": ("안전 정책으로 시험하지 못함", "warn")}.get(v["code"], ("알 수 없음", "muted"))
+               "BLOCKED": (f"{v.get('title') or VERDICT_TEXT['BLOCKED'][0]} — 시험하지 못함", "warn")}.get(v["code"], ("알 수 없음", "muted"))
     if not v["navigation_required"]:
         reached = ("이동 없이 시작 화면에서 가능", "muted")
     rows.append({"key": "reached", "label": "목표 도달", "tone": reached[1], "value": reached[0], "href": "#verdict-title"})
@@ -608,6 +648,16 @@ def build_result_view(run: dict, screenshot_url) -> dict:
     ne = measured_effort(pr)
     signal_steps = navigation_signal_steps(pr.get("steps") or [])
     verdict, cause = build_verdict(judgement, pr), build_cause(judgement)
+    findings = build_findings(pr, verdict, cause, friction, run.get("clicked_elements"))
+    shots, first_seen = {j["no"]: j for j in journey}, {}
+    for i, f in enumerate(findings, 1):  # 발견 → 근거 단계(화면 링크) + 관련 공식 지침(D-043)
+        f["no"] = i
+        f["evidence_steps"] = [{"no": n, "screenshot": (shots.get(n) or {}).get("screenshot")}
+                               for n in f["steps"] if n in shots]
+        f["guidelines"] = guidelines.match(f, {"path_result": pr, "criteria_checked": bool(verdict["criteria"])})
+        for c in (f["guidelines"] or {}).get("cards") or []:  # 같은 카드는 처음 나온 발견에서만 펼친다
+            c["repeat_of"] = first_seen.get(c["card_id"])
+            first_seen.setdefault(c["card_id"], i)
     stop_reason = pr.get("stop_reason")
     if pr.get("status") == "error":
         stop_reason = "실행 중 오류로 중단됐습니다. 자세한 내용은 실행 기록 파일(path_result.json)에 있습니다."
@@ -622,7 +672,7 @@ def build_result_view(run: dict, screenshot_url) -> dict:
         "duration_s": round((pr.get("total_duration_ms") or 0) / 1000),
         "verdict": verdict,
         "cause": cause,
-        "findings": build_findings(pr, verdict, cause, friction),
+        "findings": findings,
         "executor": {
             "status": pr.get("status"),
             "status_text": EXECUTOR_STATUS_TEXT.get(pr.get("status"), pr.get("status")),
@@ -684,7 +734,7 @@ def list_runs(project_root: Path, limit: int | None = None) -> list:
 
 
 # /runs 결과 필터: 판정 코드와 실행 종료 상태를 사용자가 고르는 말로 묶는다. 실행 오류는 판정과 별개 축이다.
-RESULT_FILTERS = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "안전 정책으로 중단",
+RESULT_FILTERS = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단",
                   "undetermined": "판정 불가·판정 없음", "no_navigation": "이동 없이 가능", "error": "실행 오류"}
 RUNS_PER_PAGE = 20
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

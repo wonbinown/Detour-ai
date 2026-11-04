@@ -173,16 +173,52 @@
   {% endif %}
   <ol class="findings">
     {% for f in r.findings %}
-    <li class="finding basis-{{ f.basis }} reveal">
+    {% set g = f.guidelines %}
+    <li class="finding basis-{{ f.basis }} reveal" id="finding-{{ f.no }}" data-testid="finding" data-code="{{ f.code }}">
       <p class="finding-title"><span class="basis">{{ f.basis_text }}</span>{{ f.title }}</p>
       <dl>
-        <div><dt>근거</dt><dd>{{ f.evidence }}</dd></div>
+        <div><dt>관찰된 문제</dt><dd>{{ f.evidence }}</dd></div>
+        {% if f.evidence_steps %}
+        <div><dt>증거</dt><dd><ul class="ev-steps">
+          {% for s in f.evidence_steps %}<li><a href="#step-{{ s.no }}">{% if s.screenshot %}<img src="{{ s.screenshot }}" alt="" loading="lazy" width="96" height="60">{% endif %}<span>{{ s.no }}단계 화면과 행동 기록</span></a></li>{% endfor %}
+        </ul></dd></div>
+        {% endif %}
         <div><dt>왜 중요한가</dt><dd>{{ f.why }}</dd></div>
-        <div><dt>개선 방향</dt><dd>{{ f.suggestion }}</dd></div>
+        {% if g %}
+        <div><dt>관련 공식 지침</dt><dd data-testid="guidelines">
+          {% for c in g.cards %}
+          <details class="gl gl-{{ c.status }}" data-card="{{ c.card_id }}"{% if not c.repeat_of %} open{% endif %}>
+            <summary><span class="gl-status">{{ c.status_text }}</span> <span class="gl-title">{{ c.title }}</span>
+              {% if c.repeat_of %}<a class="gl-repeat" href="#finding-{{ c.repeat_of }}">· {{ c.repeat_of }}번 발견과 같은 지침</a>{% endif %}</summary>
+            <p class="gl-source"><a href="{{ c.url }}" rel="noopener noreferrer">{{ c.source_label }}</a></p>
+            <p class="gl-meta">{{ c.authority_text }} · {{ c.version }} · 원문 확인 {{ c.verified_on }}</p>
+            {% for e in c.excerpts %}<blockquote class="gl-quote" lang="{{ c.lang }}">{{ e }}</blockquote>{% endfor %}
+            <p class="gl-sum"><span class="gl-k">DETOUR 요약</span>{{ c.summary }}</p>
+            <dl class="gl-rows">
+              <div><dt>적용 이유</dt><dd>{{ c.applies_when }}
+                {% if c.evidence_met %}<ul class="gl-ev gl-ev-met" aria-label="이 실행에서 확인한 증거">{% for e in c.evidence_met %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}</dd></div>
+              <div><dt>증거가 부족한 부분</dt><dd>
+                {% if c.gaps %}<ul class="gl-ev gl-ev-gap" aria-label="모으지 못한 증거">{% for e in c.gaps %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<p>이 지침이 요구하는 증거는 이 실행 기록에 모두 있습니다.</p>{% endif %}
+                <p class="gl-k">확인할 예외</p><ul class="plain">{% for e in c.exceptions %}<li>{{ e }}</li>{% endfor %}</ul>
+                <p class="gl-caution">{{ c.caution }}</p></dd></div>
+            </dl>
+            <p class="gl-attr">{{ c.attribution }}</p>
+          </details>
+          {% else %}
+          <p class="gl-none" data-testid="no-guideline">관련 지침 없음. {{ g.none_reason }}</p>
+          {% endfor %}
+        </dd></div>
+        {% endif %}
+        <div><dt>개선 제안</dt><dd>{{ f.suggestion }}
+          {% for c in (g.cards if g else []) if not c.repeat_of %}<p class="gl-rec"><span class="gl-k">지침에 따른 권고</span>{{ c.recommendation }}</p>{% endfor %}</dd></div>
       </dl>
     </li>
     {% endfor %}
   </ol>
+  {% if r.findings | selectattr('guidelines') | list %}
+  <p class="small" data-testid="guideline-method">관련 공식 지침은 DETOUR UX 지식 자료 v0.1(WCAG 2.2·W3C COGA·GOV.UK·KRDS 원문)에서 BM25 검색으로 후보를 찾고,
+    지침의 적용 범위와 요소 종류가 맞는 것만 붙였습니다. ‘관련 지침 · 증거 부족’은 이 실행이 그 지침을 판단할 증거를 다 모으지 못했다는 뜻이며, 어떤 항목도 위반 판정이 아닙니다.</p>
+  {% endif %}
   <p class="basis-legend"><span><span class="basis">측정</span>실행 기록에서 직접 센 사실</span><span><span class="basis">추정</span>계산 규칙이나 LLM의 판단</span><span><span class="basis">평가 방법</span>결과를 해석할 때의 주의점</span></p>
   <p class="small">
     에이전트 한 번의 실행이므로 모든 항목은 사람 데이터로 확인되기 전까지 ‘후보’입니다.</p>
