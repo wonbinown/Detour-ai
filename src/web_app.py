@@ -889,9 +889,23 @@ def comment_new(diagnosis_id):
 
 def _comment_or_404(comment_id):
     c = community_hub.comment(PROJECT_ROOT, comment_id)
-    if not c or not community_hub.is_public(PROJECT_ROOT, c["diagnosis_id"]):
+    if not c:
         abort(404)
+    if c["diagnosis_id"].startswith(community_hub.POST_TARGET):
+        post = community_hub.get_post_by_id(PROJECT_ROOT, c["diagnosis_id"][len(community_hub.POST_TARGET):])
+        if not post or not post["is_public"]:
+            abort(404)
+        c["back"] = url_for("community_post", slug=post["slug"])
+    elif not community_hub.is_public(PROJECT_ROOT, c["diagnosis_id"]):
+        abort(404)
+    else:
+        c["back"] = url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"])
     return c
+
+
+def _local_path(url: str | None) -> str | None:
+    """같은 사이트 안 경로만(열린 리디렉트 방지)."""
+    return url if url and url.startswith("/") and not url.startswith("//") and "\\" not in url else None
 
 
 @app.route("/comments/<comment_id>/agree", methods=["POST"])
@@ -900,7 +914,7 @@ def comment_agree(comment_id):
         return r
     c = _comment_or_404(comment_id)
     community_hub.toggle_agree(PROJECT_ROOT, comment_id, g.user["id"])
-    return redirect(url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + f"#{comment_id}", code=303)
+    return redirect(c["back"] + f"#{comment_id}", code=303)
 
 
 @app.route("/comments/<comment_id>/flag", methods=["POST"])
@@ -913,7 +927,7 @@ def comment_flag(comment_id):
         flash("신고를 받았습니다. 관리자가 확인합니다.")
     except community_hub.HubError as e:
         flash(str(e))
-    return redirect(url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + f"#{comment_id}", code=303)
+    return redirect(c["back"] + f"#{comment_id}", code=303)
 
 
 @app.route("/comments/<comment_id>/delete", methods=["POST"])
@@ -925,7 +939,12 @@ def comment_delete(comment_id):
         community_hub.delete_comment(PROJECT_ROOT, comment_id, g.user["id"])
     except PermissionError:
         abort(403)
-    return redirect(request.form.get("back") or url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + "#discussion", code=303)
+    if c["diagnosis_id"].startswith(community_hub.POST_TARGET):
+        post = community_hub.get_post_by_id(PROJECT_ROOT, c["diagnosis_id"][len(community_hub.POST_TARGET):])
+        fallback = url_for("community_post", slug=post["slug"]) + "#comments" if post else url_for("community_page")
+    else:
+        fallback = url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + "#discussion"
+    return redirect(_local_path(request.form.get("back")) or fallback, code=303)
 
 
 @app.route("/d/<diagnosis_id>/issues", methods=["POST"])
@@ -1050,17 +1069,151 @@ def explore_site(host):
                            new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
 
 
+def _diag_comment_context(rows: list) -> list:
+    """공개 진단 의견에 맥락을 붙인다: 사이트·과제·연결된 문제·원래 진단 링크. 진단 파일이 공개 상태가 아니면 뺀다."""
+    store, _ = _diag_runtime()
+    out, cache = [], {}
+    for c in rows:
+        did = c["diagnosis_id"]
+        if did not in cache:
+            cache[did] = store.load(did)
+        diag = cache[did]
+        if not diag or not access.is_community(diag):
+            continue
+        task_id = (c.get("anchor") or "").split("#")[0]
+        goal = next((t["goal"] for t in diag["tasks"] if t["task_id"] == task_id), None)
+        out.append({**c, "task_id": task_id or None, "goal": goal, "url": url_for("diagnosis_page", diagnosis_id=did) + f"#{c['id']}"})
+    return out
+
+
+def _community_args() -> dict:
+    a = request.args
+    page = a.get("page", "1")
+    return {"q": (a.get("q") or "").strip()[:100], "kind": a.get("kind") if a.get("kind") in community_hub.POST_KINDS else "",
+            "tag": a.get("tag") if a.get("tag") in community_hub.POST_TAGS else "", "sort": "picked" if a.get("sort") == "picked" else "latest",
+            "scope": "team" if a.get("scope") == "team" else "", "page": int(page) if page.isdigit() else 1}
+
+
 @app.route("/community")
 def community_page():
-    tab = request.args.get("tab", "latest")
+    """UX 커뮤니티(D-051): 연구·가이드, 사례 분석, 설계 노트, 질문·토론. 공개·게시된 글만 보이고, 운영팀은 '팀 초안'을 따로 본다.
+    질문·토론 탭에는 공개 진단에 달린 의견을 그 진단의 맥락과 함께 보인다."""
+    args = _community_args()
+    is_team = catalog.is_admin(g.get("user"))
+    args["scope"] = args["scope"] if is_team else ""
+
+    def url(**over):
+        p = {k: v for k, v in {**{k: args[k] for k in ("q", "kind", "tag", "scope")}, "sort": "" if args["sort"] == "latest" else args["sort"],
+                                **over}.items() if v not in ("", None, 1)}
+        return url_for("community_page", **p)
+
     try:
-        data = {"latest": community_hub.latest_comments(PROJECT_ROOT) if tab == "latest" else [],
-                "popular": community_hub.popular_reports(PROJECT_ROOT) if tab == "popular" else [],
-                "unresolved": community_hub.unresolved(PROJECT_ROOT) if tab == "unresolved" else []}
+        data = community_hub.list_posts(PROJECT_ROOT, args["q"], args["kind"], args["tag"], args["sort"], args["scope"] or "public",
+                                        is_team, args["page"])
+        diag_comments = []
+        if args["kind"] in ("", "question") and not args["scope"] and not args["tag"]:
+            rows = community_hub.latest_comments(PROJECT_ROOT, 30)
+            if args["q"]:
+                rows = [c for c in rows if args["q"].lower() in (c["body"] + " " + (c.get("host") or "") + " " + (c.get("anchor_label") or "")).lower()]
+            diag_comments = _diag_comment_context(rows)[:8]
     except Exception:  # noqa: BLE001
         app.logger.exception("커뮤니티를 읽지 못함")
-        data = {"latest": [], "popular": [], "unresolved": []}
-    return render_template("community.html", tab=tab, data=data)
+        return render_template("community.html", error=True, args=args, data=None, diag_comments=[], is_team=is_team, url=url,
+                               kinds=community_hub.POST_KINDS, tags=community_hub.POST_TAGS), 503
+    return render_template("community.html", error=False, args=args, data=data, diag_comments=diag_comments, is_team=is_team, url=url,
+                           kinds=community_hub.POST_KINDS, tags=community_hub.POST_TAGS)
+
+
+def _post_or_404(slug: str) -> dict:
+    post = community_hub.get_post(PROJECT_ROOT, slug)
+    if not post or not community_hub.can_view_post(post, g.get("user"), catalog.is_admin(g.get("user"))):
+        abort(404)  # 초안·팀 내부 글은 주소를 알아도 없는 것처럼
+    return post
+
+
+@app.route("/community/p/<slug>")
+def community_post(slug):
+    post = _post_or_404(slug)
+    is_team = catalog.is_admin(g.get("user"))
+    sections = community_hub.parse_body(post["body"])
+    diags = []
+    for did in post["related"].get("diagnoses") or []:
+        rep = community_hub.get_report(PROJECT_ROOT, did.split("#")[0])
+        if rep and rep["visibility"] == "community":  # 공개 취소·비공개 진단은 링크도 남기지 않는다
+            diags.append(rep)
+    site = community_hub.explore_site(PROJECT_ROOT, post["related"]["site"]) if post["related"].get("site") else None
+    return render_template("community_post.html", post=post, sections=sections, is_team=is_team,
+                           can_edit=community_hub.can_edit_post(post, g.get("user"), is_team),
+                           related=community_hub.related_posts(PROJECT_ROOT, post), related_diags=diags, related_site=site,
+                           threads=community_hub.threads(PROJECT_ROOT, community_hub.post_target(post["id"]), (g.get("user") or {}).get("id"))
+                           if post["is_public"] else [], flag_reasons=community_hub.FLAG_REASONS)
+
+
+def _post_form_ctx(post=None, form=None, error=None):
+    is_team = catalog.is_admin(g.user)
+    team_fields = is_team and (post is None or bool(post["author_team"]))
+    if form is None and post:  # 고치기 처음 화면: 저장된 값
+        form = {**{k: post[k] or "" for k in ("kind", "title", "summary", "body", "visibility", "status", "internal_note")},
+                "featured": "yes" if post["featured"] else "", "sources": community_hub.sources_text(post["sources"]), "tags": post["tags"],
+                "related_diagnoses": "\n".join(post["related"].get("diagnoses") or []),
+                "related_posts": "\n".join(post["related"].get("posts") or []), "related_site": post["related"].get("site") or ""}
+    form = {"kind": "guide" if team_fields else "question", "visibility": "team", "status": "draft", "tags": [], **(form or {})}
+    return render_template("community_edit.html", post=post, form=form, error=error, team_fields=team_fields,
+                           kinds=community_hub.POST_KINDS, tags=community_hub.POST_TAGS, statuses=community_hub.POST_STATUS,
+                           visibilities=community_hub.POST_VISIBILITY, labels=community_hub.BLOCK_LABELS,
+                           sources_text=community_hub.sources_text), (400 if error else 200)
+
+
+def _post_form() -> dict:
+    f = request.form
+    return {k: f.get(k, "") for k in ("kind", "title", "summary", "body", "visibility", "status", "featured", "internal_note", "sources",
+                                      "related_diagnoses", "related_posts", "related_site")} | {"tags": f.getlist("tags")}
+
+
+@app.route("/community/new", methods=["GET", "POST"])
+def community_new():
+    if (r := _login_required()):
+        return r
+    if request.method == "GET":
+        return _post_form_ctx(form={"kind": request.args.get("kind", "question"), "related_diagnoses": request.args.get("diagnosis", "")})
+    try:
+        post = community_hub.create_post(PROJECT_ROOT, g.user, catalog.is_admin(g.user), _post_form())
+    except community_hub.HubError as e:
+        return _post_form_ctx(form=_post_form(), error=str(e))
+    flash("글을 저장했습니다." if not post["is_public"] else "글을 게시했습니다.")
+    return redirect(url_for("community_post", slug=post["slug"]), code=303)
+
+
+@app.route("/community/p/<slug>/edit", methods=["GET", "POST"])
+def community_edit(slug):
+    if (r := _login_required()):
+        return r
+    post = _post_or_404(slug)
+    if not community_hub.can_edit_post(post, g.user, catalog.is_admin(g.user)):
+        abort(403)
+    if request.method == "GET":
+        return _post_form_ctx(post=post)
+    try:
+        post = community_hub.update_post(PROJECT_ROOT, slug, g.user, catalog.is_admin(g.user), _post_form())
+    except community_hub.HubError as e:
+        return _post_form_ctx(post=post, form=_post_form(), error=str(e))
+    except PermissionError:
+        abort(403)
+    flash("고친 내용을 저장했습니다.")
+    return redirect(url_for("community_post", slug=post["slug"]), code=303)
+
+
+@app.route("/community/p/<slug>/comments", methods=["POST"])
+def community_comment(slug):
+    if (r := _login_required()):
+        return r
+    post = _post_or_404(slug)
+    try:
+        cid = community_hub.add_post_comment(PROJECT_ROOT, post, g.user, request.form.get("body", ""), request.form.get("parent_id", ""))
+        return redirect(url_for("community_post", slug=slug) + f"#{cid}", code=303)
+    except community_hub.HubError as e:
+        flash(str(e))
+    return redirect(url_for("community_post", slug=slug) + "#comments", code=303)
 
 
 @app.route("/me")

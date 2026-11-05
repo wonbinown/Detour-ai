@@ -23,7 +23,7 @@ LOCAL = platform_db.LOCAL_WORKSPACE
 # 진단·프로젝트·과제 기록(내 정보)과 공동 연구·데이터 제공(게시판)은 로그인 뒤에만.
 PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page",
                     "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
-                    "explore_page", "explore_site", "community_page"}
+                    "explore_page", "explore_site", "community_page", "community_post"}
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}
 # 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)
@@ -176,7 +176,7 @@ ACCOUNT_ENDPOINTS = {"workspace_new", "workspace_switch", "local_records", "memb
                      "groups_page", "group_new", "group_page", "group_close", "group_leave", "group_invite_new",
                      "group_invite_accept", "group_contribution", "group_contribution_decide", "group_contribution_review",
                      "admin_sites", "admin_site_review", "admin_contributions", "admin_contribution_review",
-                     "project_site_link", "site_import_tasks", "site_suggest", "profile_page", "profile_update", "profile_password",
+                     "project_site_link", "site_import_tasks", "site_suggest", "profile_page", "profile_update", "profile_password", "community_new", "community_edit", "community_comment",
                      "publish_diagnosis", "withdraw_diagnosis", "comment_new", "comment_agree", "comment_flag",
                      "comment_delete", "issue_status_new", "admin_flags", "admin_flag_resolve"}
 

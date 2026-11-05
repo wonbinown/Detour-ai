@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ '글 고치기' if post else '글 쓰기' }} — UX 커뮤니티 · DETOUR AI{% endblock %}
+{% block content %}
+{# 글 쓰기·고치기(D-051). 운영팀(플랫폼 관리자)만 유형·공개 범위·편집 상태·추천·내부 메모·출처를 정한다.
+   일반 사용자의 글은 질문·토론으로 바로 공개된다. 작성자 표시는 서버가 정한다(운영팀을 고를 수 없음). #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('community_page') }}">UX 커뮤니티</a>{% if post %}<span aria-hidden="true">›</span><a href="{{ url_for('community_post', slug=post.slug) }}">{{ post.title }}</a>{% endif %}</nav>
+<h1 class="page-title">{{ '글 고치기' if post else '글 쓰기' }}</h1>
+<p class="lede">{% if team_fields %}운영팀 글은 기본이 ‘팀 내부 · 초안’입니다. ‘검토 중’으로 바꿔도 공개되지 않고, 공개 범위를 ‘공개’로, 편집 상태를 ‘게시됨’으로 둘 때만 공개됩니다.{% else %}질문·토론 글은 저장하면 바로 공개됩니다. 개인정보나 로그인 화면은 올리지 마세요.{% endif %}</p>
+{% if error %}<p class="notice" role="alert" data-testid="post-error">{{ error }}</p>{% endif %}
+
+<form class="cm-form" method="post" action="{{ url_for('community_edit', slug=post.slug) if post else url_for('community_new') }}" data-testid="post-form">
+  {% if team_fields %}
+  <div class="cm-row3">
+    <div class="xp-field"><label for="pf-kind">콘텐츠 유형</label><select class="me-input" id="pf-kind" name="kind">{% for k, v in kinds.items() %}<option value="{{ k }}"{% if form.kind == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="xp-field"><label for="pf-vis">공개 범위</label><select class="me-input" id="pf-vis" name="visibility">{% for k, v in visibilities.items() %}<option value="{{ k }}"{% if form.visibility == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="xp-field"><label for="pf-status">편집 상태</label><select class="me-input" id="pf-status" name="status">{% for k, v in statuses.items() %}<option value="{{ k }}"{% if form.status == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+  </div>
+  {% endif %}
+  <div class="xp-field"><label for="pf-title">제목</label><input class="me-input" id="pf-title" name="title" maxlength="200" required value="{{ form.title }}"></div>
+  <div class="xp-field"><label for="pf-sum">핵심 요약 <span class="sub">목록에 1~2줄로 보입니다</span></label><textarea class="me-input cm-ta" id="pf-sum" name="summary" rows="2" maxlength="400">{{ form.summary }}</textarea></div>
+  <fieldset class="cm-fieldset"><legend class="me-label">UX 주제</legend>
+    {% for k, v in tags.items() %}<label class="cm-check"><input type="checkbox" name="tags" value="{{ k }}"{% if k in form.tags %} checked{% endif %}> {{ v }}</label>{% endfor %}</fieldset>
+  <div class="xp-field"><label for="pf-body">본문</label>
+    <p class="me-help" id="pf-body-help">‘## 제목’은 절, ‘- ’는 목록, ‘&gt; ’는 짧은 원문 인용. 문단 앞에 {% for l in labels %}[{{ l }}]{{ ', ' if not loop.last }}{% endfor %}를 붙이면 근거 종류가 표시됩니다. HTML은 글자로 보입니다.</p>
+    <textarea class="me-input cm-ta cm-ta-body" id="pf-body" name="body" rows="18" required aria-describedby="pf-body-help">{{ form.body }}</textarea></div>
+  <div class="cm-row3">
+    <div class="xp-field"><label for="pf-rd">관련 공개 진단 ID <span class="sub">줄마다 하나</span></label><textarea class="me-input cm-ta" id="pf-rd" name="related_diagnoses" rows="2">{{ form.related_diagnoses }}</textarea></div>
+    <div class="xp-field"><label for="pf-rp">관련 글 주소 이름 <span class="sub">줄마다 하나</span></label><textarea class="me-input cm-ta" id="pf-rp" name="related_posts" rows="2">{{ form.related_posts }}</textarea></div>
+    <div class="xp-field"><label for="pf-rs">관련 사이트 도메인</label><input class="me-input" id="pf-rs" name="related_site" value="{{ form.related_site }}"></div>
+  </div>
+  {% if team_fields %}
+  <div class="xp-field"><label for="pf-src">출처 <span class="sub">한 줄에 하나: 제목 | 저자·기관 | 연도·버전 | URL 또는 DOI | 절·쪽·기준 번호 | 확인일</span></label>
+    <textarea class="me-input cm-ta" id="pf-src" name="sources" rows="4">{{ form.sources }}</textarea></div>
+  <div class="xp-field"><label for="pf-note">팀 내부 메모 <span class="sub">구현 이슈·대안·담당자·검증 기록. 공개 글에도 운영팀에게만 보입니다</span></label>
+    <textarea class="me-input cm-ta" id="pf-note" name="internal_note" rows="4">{{ form.internal_note }}</textarea></div>
+  <label class="cm-check"><input type="checkbox" name="featured" value="yes"{% if form.featured == 'yes' %} checked{% endif %}> 커뮤니티 첫 화면에 추천(공개·게시된 글만 보입니다)</label>
+  {% endif %}
+  <div class="me-form-foot"><button class="me-btn primary" type="submit">저장</button>
+    <a class="me-btn" href="{{ url_for('community_post', slug=post.slug) if post else url_for('community_page') }}">취소</a></div>
+</form>
+{% endblock %}

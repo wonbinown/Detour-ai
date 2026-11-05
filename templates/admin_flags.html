@@ -8,7 +8,7 @@
     <p><b>{{ f.reason_text }}</b> · {{ f.author_name }} · {{ f.created_at[:16].replace('T', ' ') }}{% if f.hidden_at %} · 이미 숨김{% endif %}</p>
     <p class="hub-body">{{ f.body }}</p>
     <div class="inline-actions">
-      <a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=f.diagnosis_id) }}#{{ f.comment_id }}">의견 보기</a>
+      <a class="text-link" href="{{ url_for('community_post', slug=f.post_slug) if f.post_slug else url_for('diagnosis_page', diagnosis_id=f.diagnosis_id) }}#{{ f.comment_id }}">의견 보기</a>
       <form method="post" action="{{ url_for('admin_flag_resolve', comment_id=f.comment_id) }}"><input type="hidden" name="action" value="hide"><button class="btn solid sm" type="submit">숨기기</button></form>
       <form method="post" action="{{ url_for('admin_flag_resolve', comment_id=f.comment_id) }}"><input type="hidden" name="action" value="keep"><button class="btn line sm" type="submit">그대로 두기</button></form>
     </div></li>{% endfor %}</ul>

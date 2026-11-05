@@ -67,7 +67,14 @@ SCHEMA = """
     CREATE TABLE IF NOT EXISTS hub_sites (
         site_key TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL,
         tasks TEXT NOT NULL, source TEXT NOT NULL, seed_version INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-        updated_by TEXT)
+        updated_by TEXT);
+    CREATE TABLE IF NOT EXISTS hub_posts (
+        id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL,
+        body TEXT NOT NULL, tags TEXT NOT NULL, visibility TEXT NOT NULL, status TEXT NOT NULL,
+        author_id TEXT NOT NULL, author_name TEXT NOT NULL, author_team INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0,
+        internal_note TEXT, sources TEXT NOT NULL, related TEXT NOT NULL, seed_key TEXT UNIQUE,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT);
+    CREATE INDEX IF NOT EXISTS hub_posts_list ON hub_posts(visibility, status, published_at)
 """
 _ready: set = set()
 
@@ -437,8 +444,10 @@ def flag(root: Path, comment_id: str, user_id: str, reason: str) -> None:
 
 def open_flags(root: Path) -> list:
     with _db(root) as conn:
-        rows = conn.execute("SELECT f.*, c.body, c.author_name, c.diagnosis_id, c.hidden_at FROM hub_flags f "
-                            "JOIN hub_comments c ON c.id = f.comment_id WHERE f.resolved_at IS NULL ORDER BY f.created_at").fetchall()
+        rows = conn.execute("SELECT f.*, c.body, c.author_name, c.diagnosis_id, c.hidden_at, p.slug AS post_slug FROM hub_flags f "
+                            "JOIN hub_comments c ON c.id = f.comment_id "
+                            "LEFT JOIN hub_posts p ON p.id = substr(c.diagnosis_id, 6) AND substr(c.diagnosis_id, 1, 5) = 'post:' "
+                            "WHERE f.resolved_at IS NULL ORDER BY f.created_at").fetchall()
     return [{**dict(r), "reason_text": FLAG_REASONS.get(r["reason"], r["reason"])} for r in rows]
 
 
@@ -516,7 +525,9 @@ def unresolved(root: Path, limit: int = 20) -> list:
 # ── 내 정보 ──
 def my_comments(root: Path, user_id: str) -> list:
     with _db(root) as conn:
-        rows = conn.execute("SELECT c.*, r.host FROM hub_comments c LEFT JOIN hub_reports r ON r.diagnosis_id = c.diagnosis_id "
+        rows = conn.execute("SELECT c.*, r.host, p.title AS post_title, p.slug AS post_slug FROM hub_comments c "
+                            "LEFT JOIN hub_reports r ON r.diagnosis_id = c.diagnosis_id "
+                            "LEFT JOIN hub_posts p ON p.id = substr(c.diagnosis_id, 6) AND substr(c.diagnosis_id, 1, 5) = 'post:' "
                             "WHERE c.author_id = ? AND c.deleted_at IS NULL ORDER BY c.created_at DESC", (user_id,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -525,3 +536,286 @@ def my_reports(root: Path, user_id: str) -> list:
     with _db(root) as conn:
         rows = conn.execute("SELECT * FROM hub_reports WHERE owner_user = ? ORDER BY published_at DESC", (user_id,)).fetchall()
     return [_report(r) for r in rows]
+
+
+# ── UX 커뮤니티 글(D-051): 연구·가이드 / 사례 분석 / 설계 노트 / 질문·토론 ──
+# 콘텐츠 유형(POST_KINDS)과 UX 주제(POST_TAGS)는 따로 둔다. 사이트 분야(CATEGORIES)와도 다르다.
+# 공개 = visibility 'public' 이고 status 'published' 일 때만. '검토 중'으로 바꿔도 공개되지 않는다.
+# 운영팀 = 플랫폼 관리자(catalog.is_admin) — 화면에서 고를 수 없고 서버가 정한다. 글 댓글은 hub_comments에 'post:<글 ID>'로 둔다
+# (공감·신고·관리자 숨김을 그대로 쓴다). 본문은 HTML이 아니라 아래 규칙의 글자로 저장하고 화면에서 이스케이프해 그린다.
+POST_KINDS = {"guide": "연구·가이드", "case": "사례 분석", "design": "설계 노트", "question": "질문·토론"}
+POST_TAGS = {"navigation": "탐색·메뉴", "wording": "버튼·문구", "input_recovery": "입력·오류 복구", "status": "진행·상태 안내",
+             "accessibility": "접근성", "ai_trust": "AI 판정·신뢰"}
+POST_STATUS = {"draft": "초안", "review": "검토 중", "published": "게시됨"}
+POST_VISIBILITY = {"team": "팀 내부", "public": "공개"}
+# 본문 문단 머리의 [라벨]: 원문 근거와 자체 제안, 관찰과 추정, 구현 완료와 예정을 글자와 모양으로 나눈다
+BLOCK_LABELS = {"연구 결과": "research", "공식 기준": "official", "원문 인용": "quote", "개발팀 제안": "proposal", "검증 필요": "verify",
+                "확인된 사실": "fact", "관찰": "observed", "추정": "inferred", "구현 완료": "done", "구현 예정": "planned"}
+POST_SEED_FILE = Path(__file__).resolve().parent / "knowledge" / "community_posts_v1.json"
+POST_TARGET = "post:"
+MAX_POST = 30000
+POST_PAGE = 15
+
+
+def post_target(post_id: str) -> str:
+    return POST_TARGET + post_id
+
+
+def parse_body(text: str) -> list:
+    """글자 본문 → 절 목록. '## 제목'은 절, '- '는 목록, '> '는 짧은 원문 인용, 문단 앞 '[라벨] '은 근거 종류.
+    결과는 글자 조각뿐이라(HTML 없음) 화면이 이스케이프해 그린다."""
+    sections, cur, para, items = [], {"id": "intro", "heading": None, "blocks": []}, [], []
+
+    def flush():
+        nonlocal para, items
+        if items:
+            cur["blocks"].append({"type": "list", "items": items})
+        if para:
+            text_ = " ".join(para).strip()
+            kind, label = "p", None
+            if text_.startswith("[") and "]" in text_:
+                head = text_[1:text_.index("]")]
+                if head in BLOCK_LABELS:
+                    kind, label, text_ = "label", head, text_[text_.index("]") + 1:].strip()
+            cur["blocks"].append({"type": kind, "label": label, "key": BLOCK_LABELS.get(label or ""), "text": text_})
+        para, items = [], []
+
+    for raw in (text or "").splitlines():
+        line = raw.rstrip()
+        if line.startswith("## "):
+            flush()
+            if cur["blocks"] or cur["heading"]:
+                sections.append(cur)
+            cur = {"id": f"s{len(sections) + 1}", "heading": line[3:].strip(), "blocks": []}
+        elif line.startswith("- "):
+            if para:
+                flush()
+            items.append(line[2:].strip())
+        elif line.startswith("> "):
+            flush()
+            cur["blocks"].append({"type": "label", "label": "원문 인용", "key": "quote", "text": line[2:].strip()})
+        elif not line.strip():
+            flush()
+        else:
+            stripped = line.strip()
+            if items or (stripped.startswith("[") and "]" in stripped and stripped[1:stripped.index("]")] in BLOCK_LABELS):
+                flush()  # 라벨로 시작하는 줄은 새 문단
+            para.append(stripped)
+    flush()
+    if cur["blocks"] or cur["heading"]:
+        sections.append(cur)
+    return sections
+
+
+def _clean_url(url: str) -> str:
+    url = (url or "").strip()
+    return url if url.startswith(("https://", "http://")) and " " not in url else ""
+
+
+def parse_sources(text: str) -> list:
+    """한 줄에 하나: 제목 | 저자·기관 | 연도·버전 | URL 또는 DOI | 절·쪽·기준 번호 | 확인일."""
+    out = []
+    for line in (text or "").splitlines():
+        parts = [x.strip() for x in line.split("|")]
+        if not parts[0]:
+            continue
+        parts += [""] * (6 - len(parts))
+        url = parts[3]
+        if url.startswith("10.") and "/" in url:
+            url = "https://doi.org/" + url
+        out.append({"title": parts[0][:300], "author": parts[1][:300], "edition": parts[2][:100], "url": _clean_url(url),
+                    "locator": parts[4][:200], "checked": parts[5][:20]})
+    return out[:30]
+
+
+def sources_text(sources: list) -> str:
+    return "\n".join(" | ".join([x.get("title", ""), x.get("author", ""), x.get("edition", ""), x.get("url", ""), x.get("locator", ""),
+                                 x.get("checked", "")]) for x in sources or [])
+
+
+def _post(row) -> dict:
+    r = dict(row)
+    r["tags"] = [t for t in (r.get("tags") or "").split(",") if t in POST_TAGS]
+    r["tag_texts"] = [POST_TAGS[t] for t in r["tags"]]
+    r["kind_text"] = POST_KINDS.get(r["kind"], r["kind"])
+    r["status_text"], r["visibility_text"] = POST_STATUS.get(r["status"], r["status"]), POST_VISIBILITY.get(r["visibility"], r["visibility"])
+    r["sources"] = json.loads(r.get("sources") or "[]")
+    r["related"] = json.loads(r.get("related") or "{}")
+    r["is_public"] = r["visibility"] == "public" and r["status"] == "published"
+    return r
+
+
+def can_view_post(post: dict, user: dict | None, is_team: bool) -> bool:
+    return post["is_public"] or is_team or bool(user and post["author_id"] == user["id"])
+
+
+def can_edit_post(post: dict, user: dict | None, is_team: bool) -> bool:
+    """글쓴이 본인, 또는 운영팀 글을 운영팀이. 일반 사용자는 다른 사람의 글을 고치지 못한다."""
+    if not user:
+        return False
+    return post["author_id"] == user["id"] or (is_team and bool(post["author_team"]))
+
+
+def _post_fields(form: dict, is_team: bool) -> dict:
+    """화면 입력 → 저장 값. 운영팀이 아니면 유형은 질문·토론, 공개·게시됨, 추천·내부 메모·출처 없음으로 고정한다."""
+    title, summary, body = (form.get("title") or "").strip()[:200], (form.get("summary") or "").strip()[:400], (form.get("body") or "").strip()
+    if not title:
+        raise HubError("제목을 입력해 주세요.")
+    if not body:
+        raise HubError("본문을 입력해 주세요.")
+    if len(body) > MAX_POST:
+        raise HubError(f"본문은 {MAX_POST}자까지 쓸 수 있습니다.")
+    tags = [t for t in form.get("tags") or [] if t in POST_TAGS]
+    related = {"diagnoses": [x.strip() for x in (form.get("related_diagnoses") or "").replace(",", "\n").splitlines() if x.strip()][:5],
+               "posts": [x.strip() for x in (form.get("related_posts") or "").replace(",", "\n").splitlines() if x.strip()][:5],
+               "site": (form.get("related_site") or "").strip()[:200]}
+    if is_team:
+        kind = form.get("kind") if form.get("kind") in POST_KINDS else "question"
+        visibility = form.get("visibility") if form.get("visibility") in POST_VISIBILITY else "team"
+        status = form.get("status") if form.get("status") in POST_STATUS else "draft"
+        return {"kind": kind, "title": title, "summary": summary, "body": body, "tags": ",".join(tags), "visibility": visibility,
+                "status": status, "featured": 1 if form.get("featured") == "yes" else 0,
+                "internal_note": (form.get("internal_note") or "").strip()[:5000],
+                "sources": json.dumps(parse_sources(form.get("sources") or ""), ensure_ascii=False),
+                "related": json.dumps(related, ensure_ascii=False)}
+    return {"kind": "question", "title": title, "summary": summary, "body": body, "tags": ",".join(tags), "visibility": "public",
+            "status": "published", "featured": 0, "internal_note": None, "sources": "[]", "related": json.dumps(related, ensure_ascii=False)}
+
+
+def create_post(root: Path, user: dict, is_team: bool, form: dict) -> dict:
+    f = _post_fields(form, is_team)
+    pid, now = _id("p"), _now()
+    with _db(root) as conn:
+        conn.execute("INSERT INTO hub_posts (id, slug, kind, title, summary, body, tags, visibility, status, author_id, author_name, "
+                     "author_team, featured, internal_note, sources, related, seed_key, created_at, updated_at, published_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)",
+                     (pid, pid[2:], f["kind"], f["title"], f["summary"], f["body"], f["tags"], f["visibility"], f["status"], user["id"],
+                      "DETOUR AI 운영팀" if is_team else (user.get("display_name") or "이름 없음"), 1 if is_team else 0, f["featured"],
+                      f["internal_note"], f["sources"], f["related"], now, now, now if f["status"] == "published" else None))
+        conn.commit()
+    return get_post(root, pid[2:])
+
+
+def update_post(root: Path, slug: str, user: dict, is_team: bool, form: dict) -> dict:
+    post = get_post(root, slug)
+    if not post or not can_edit_post(post, user, is_team):
+        raise PermissionError
+    team_post = bool(post["author_team"])
+    f = _post_fields(form, is_team and team_post)
+    published_at = post["published_at"] or (_now() if f["status"] == "published" else None)
+    with _db(root) as conn:
+        conn.execute("UPDATE hub_posts SET kind = ?, title = ?, summary = ?, body = ?, tags = ?, visibility = ?, status = ?, featured = ?, "
+                     "internal_note = ?, sources = ?, related = ?, updated_at = ?, published_at = ? WHERE id = ?",
+                     (f["kind"], f["title"], f["summary"], f["body"], f["tags"], f["visibility"], f["status"], f["featured"],
+                      f["internal_note"], f["sources"], f["related"], _now(), published_at, post["id"]))
+        conn.commit()
+    return get_post(root, slug)
+
+
+def get_post(root: Path, slug: str) -> dict | None:
+    _ensure_posts_seeded(root)
+    with _db(root) as conn:
+        row = conn.execute("SELECT * FROM hub_posts WHERE slug = ?", ((slug or "")[:80],)).fetchone()
+    return _post(row) if row else None
+
+
+def get_post_by_id(root: Path, post_id: str) -> dict | None:
+    with _db(root) as conn:
+        row = conn.execute("SELECT * FROM hub_posts WHERE id = ?", (post_id,)).fetchone()
+    return _post(row) if row else None
+
+
+def _post_text(post: dict) -> str:
+    return " ".join([post["title"], post["summary"], post["body"], " ".join(post["tag_texts"]), post["kind_text"]]).lower()
+
+
+def list_posts(root: Path, q: str = "", kind: str = "", tag: str = "", sort: str = "latest", scope: str = "public",
+               is_team: bool = False, page: int = 1) -> dict:
+    """공개 글(공개·게시됨)만. 운영팀이 scope='team'을 고르면 팀 내부·초안·검토 중까지(공개 화면과 검색에는 섞지 않는다)."""
+    _ensure_posts_seeded(root)
+    with _db(root) as conn:
+        rows = [_post(r) for r in conn.execute("SELECT * FROM hub_posts").fetchall()]
+    team_view = scope == "team" and is_team
+    pool = [p for p in rows if p["is_public"] != team_view]
+    ql = q.lower().strip()
+    filtered = [p for p in pool if (not ql or ql in _post_text(p)) and (not tag or tag in p["tags"])]
+    kind_counts = {k: sum(1 for p in filtered if p["kind"] == k) for k in POST_KINDS}
+    out = [p for p in filtered if not kind or p["kind"] == kind]
+    key = (lambda p: p["published_at"] or p["updated_at"] or "")
+    out.sort(key=key, reverse=True)
+    if sort == "picked":
+        out.sort(key=lambda p: -p["featured"])
+    counts = comment_counts(root, [post_target(p["id"]) for p in out])
+    for p in out:
+        p["comments"] = counts.get(post_target(p["id"]), 0)
+    pages = max(1, -(-len(out) // POST_PAGE))
+    page = min(max(1, page), pages)
+    featured = next((p for p in sorted(pool, key=key, reverse=True) if p["featured"] and p["is_public"]), None) if not team_view else None
+    return {"posts": out[(page - 1) * POST_PAGE: page * POST_PAGE], "matched": len(out), "page": page, "pages": pages,
+            "public_total": sum(1 for p in rows if p["is_public"]), "kind_counts": kind_counts, "featured": featured,
+            "team_total": sum(1 for p in rows if not p["is_public"]) if is_team else 0}
+
+
+def related_posts(root: Path, post: dict, limit: int = 3) -> list:
+    """직접 고른 관련 글(공개된 것만) + 같은 주제 태그를 가진 공개 글."""
+    with _db(root) as conn:
+        rows = [_post(r) for r in conn.execute("SELECT * FROM hub_posts").fetchall()]
+    public = [p for p in rows if p["is_public"] and p["id"] != post["id"]]
+    picked = [p for slug in post["related"].get("posts") or [] for p in public if p["slug"] == slug]
+    same = [p for p in public if p not in picked and set(p["tags"]) & set(post["tags"])]
+    return (picked + same)[:limit]
+
+
+def seed_posts(root: Path, path: Path = POST_SEED_FILE) -> int:
+    """초기 글(운영팀 초안). 이미 있는 seed_key는 건드리지 않는다 — 운영 중 고친 글·공개 상태를 덮어쓰지 않는다."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    added = 0
+    with _db(root) as conn:
+        for x in data["posts"]:
+            assert x["kind"] in POST_KINDS and all(t in POST_TAGS for t in x["tags"])
+            if conn.execute("SELECT 1 FROM hub_posts WHERE seed_key = ? OR slug = ?", (x["seed_key"], x["slug"])).fetchone():
+                continue
+            now = _now()
+            conn.execute("INSERT INTO hub_posts (id, slug, kind, title, summary, body, tags, visibility, status, author_id, author_name, "
+                         "author_team, featured, internal_note, sources, related, seed_key, created_at, updated_at, published_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, 'team', 'review', 'team_seed', 'DETOUR AI 운영팀', 1, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                         (_id("p"), x["slug"], x["kind"], x["title"], x["summary"], x["body"], ",".join(x["tags"]), 1 if x.get("featured") else 0,
+                          x.get("internal_note") or "", json.dumps(x.get("sources") or [], ensure_ascii=False),
+                          json.dumps(x.get("related") or {}, ensure_ascii=False), x["seed_key"], now, now))
+            added += 1
+        conn.commit()
+    return added
+
+
+_posts_seeded: set = set()
+
+
+def _ensure_posts_seeded(root: Path) -> None:
+    key = platform_db.database_url() or str(platform_db.db_path(root))
+    if key not in _posts_seeded:
+        seed_posts(root)
+        _posts_seeded.add(key)
+
+
+def add_post_comment(root: Path, post: dict, user: dict, body: str, parent_id: str = "") -> str:
+    """글 댓글. 공개 글에만. 진단 댓글과 같은 표(hub_comments)에 'post:<글 ID>'로 둬 공감·신고·숨김을 함께 쓴다."""
+    body = (body or "").strip()
+    if not post["is_public"]:
+        raise HubError("공개된 글에만 댓글을 남길 수 있습니다.")
+    if not body:
+        raise HubError("댓글을 입력해 주세요.")
+    if len(body) > MAX_BODY:
+        raise HubError(f"댓글은 {MAX_BODY}자까지 쓸 수 있습니다.")
+    target = post_target(post["id"])
+    if parent_id:
+        with _db(root) as conn:
+            parent = conn.execute("SELECT diagnosis_id FROM hub_comments WHERE id = ?", (parent_id,)).fetchone()
+        if not parent or parent["diagnosis_id"] != target:
+            raise HubError("답글을 달 댓글을 찾을 수 없습니다.")
+    cid = _id("c")
+    with _db(root) as conn:
+        conn.execute("INSERT INTO hub_comments (id, diagnosis_id, parent_id, anchor, anchor_label, author_id, author_name, as_operator, body, "
+                     "created_at) VALUES (?, ?, ?, NULL, NULL, ?, ?, 0, ?, ?)",
+                     (cid, target, parent_id or None, user["id"], user.get("display_name") or "이름 없음", body, _now()))
+        conn.commit()
+    return cid
