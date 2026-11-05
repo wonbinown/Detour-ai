@@ -61,40 +61,67 @@
 </section>
 
 {% else %}
-<section class="me-sec me-set" id="profile" aria-labelledby="set-profile">
-  <h2 class="me-h" id="set-profile">프로필</h2>
-  <form method="post" action="{{ url_for('profile_update') }}" class="me-form" data-testid="profile-form">
-    <label class="field-label" for="p-display">이름</label>
-    <p class="small" id="p-display-help">의견 옆에 보이는 이름입니다. 이미 쓴 의견의 이름은 바뀌지 않습니다.</p>
-    <div class="inline-actions"><input id="p-display" name="name" value="{{ current_user.display_name }}" maxlength="40" required aria-describedby="p-display-help">
-      <button class="btn line sm" type="submit">저장</button></div>
-  </form>
-  <p class="small">이메일 {{ current_user.email }} · 이메일은 바꿀 수 없고 다른 사람에게 보이지 않습니다.</p>
+<div class="me-settings" data-testid="settings">
+<section class="me-set" id="profile" aria-labelledby="set-profile">
+  <div class="me-set-intro"><h2 class="me-h" id="set-profile">프로필</h2>
+    <p>의견 옆에 보이는 이름입니다. 이미 쓴 의견의 이름은 바뀌지 않습니다.</p></div>
+  <div class="me-set-body">
+    <form method="post" action="{{ url_for('profile_update') }}" class="me-form" data-testid="profile-form">
+      <label class="me-label" for="p-display">이름</label>
+      <div class="me-input-row">
+        <input class="me-input" id="p-display" name="name" value="{{ current_user.display_name }}" maxlength="40" required placeholder="표시할 이름" data-initial="{{ current_user.display_name }}">
+        <button class="me-btn primary" type="submit" data-save-name>저장</button>
+      </div>
+    </form>
+    <div class="me-field-static"><span class="me-label">이메일</span><span>{{ current_user.email }}</span>
+      <p class="me-help">바꿀 수 없고 다른 사람에게 보이지 않습니다.</p></div>
+  </div>
 </section>
-<section class="me-sec me-set" id="privacy" aria-labelledby="set-privacy">
-  <h2 class="me-h" id="set-privacy">공개 범위</h2>
-  <ul class="me-facts">
-    <li>새 진단은 <b>비공개</b>입니다. 나와 내 작업 공간 사람만 봅니다.</li>
-    <li>공개는 진단마다 따로 정합니다. 리포트 아래 ‘커뮤니티’에서 공개하거나 취소합니다.</li>
-    <li>지금 커뮤니티에 공개한 진단: <a class="text-link" href="{{ url_for('profile_page', tab='community') }}">{{ stats.public }}건</a></li>
-  </ul>
+<section class="me-set" id="privacy" aria-labelledby="set-privacy">
+  <div class="me-set-intro"><h2 class="me-h" id="set-privacy">공개 범위</h2>
+    <p>진단을 누가 볼 수 있는지 정합니다.</p></div>
+  <div class="me-set-body">
+    <ul class="me-facts">
+      <li>새 진단은 <b>비공개</b>입니다. 나와 내 작업 공간 사람만 봅니다.</li>
+      <li>공개는 진단마다 따로 정합니다. 리포트 아래 ‘커뮤니티’에서 공개하거나 취소합니다.</li>
+    </ul>
+    <a class="me-btn" href="{{ url_for('profile_page', tab='community') }}">공개한 진단 {{ stats.public }}건 관리</a>
+  </div>
 </section>
-<section class="me-sec me-set" id="security" aria-labelledby="set-security">
-  <h2 class="me-h" id="set-security">비밀번호와 보안</h2>
-  <form method="post" action="{{ url_for('profile_password') }}" class="me-form" data-testid="password-form">
-    <label class="field-label" for="pw-current">지금 비밀번호</label>
-    <input id="pw-current" name="current" type="password" autocomplete="current-password" required>
-    <label class="field-label" for="pw-new">새 비밀번호</label>
-    <input id="pw-new" name="new" type="password" autocomplete="new-password" minlength="{{ min_password }}" required aria-describedby="pw-new-help">
-    <p class="small" id="pw-new-help">{{ min_password }}자 이상</p>
-    <div><button class="btn line sm" type="submit">비밀번호 바꾸기</button></div>
-  </form>
-  <p class="small">로그인을 15분 안에 5번 틀리면 15분 동안 막힙니다. 비밀번호를 잊었다면 아직은 메일로 찾을 수 없으니 <a class="text-link" href="{{ url_for('contact_page') }}">문의</a>해 주세요.</p>
-  <form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm" type="submit">로그아웃</button></form>
+<section class="me-set" id="security" aria-labelledby="set-security">
+  <div class="me-set-intro"><h2 class="me-h" id="set-security">비밀번호와 보안</h2>
+    <p>로그인을 15분 안에 5번 틀리면 15분 동안 막힙니다. 비밀번호를 잊었다면 아직은 메일로 찾을 수 없으니 <a class="text-link" href="{{ url_for('contact_page') }}">문의</a>해 주세요.</p></div>
+  <div class="me-set-body">
+    <form method="post" action="{{ url_for('profile_password') }}" class="me-form" data-testid="password-form" data-min="{{ min_password }}">
+      <label class="me-label" for="pw-current">지금 비밀번호</label>
+      <input class="me-input" id="pw-current" name="current" type="password" autocomplete="current-password" required>
+      <label class="me-label" for="pw-new">새 비밀번호</label>
+      <input class="me-input" id="pw-new" name="new" type="password" autocomplete="new-password" minlength="{{ min_password }}" required aria-describedby="pw-new-help">
+      <p class="me-help" id="pw-new-help">{{ min_password }}자 이상</p>
+      <div class="me-form-foot"><button class="me-btn primary" type="submit" data-save-pw>비밀번호 바꾸기</button></div>
+    </form>
+    <form method="post" action="{{ url_for('auth_logout') }}" class="me-form-foot me-logout"><span class="me-help">이 브라우저에서 로그아웃합니다.</span><button class="me-btn" type="submit">로그아웃</button></form>
+  </div>
 </section>
-<section class="me-sec me-set" id="notify" aria-labelledby="set-notify">
-  <h2 class="me-h" id="set-notify">알림</h2>
-  <p class="small">DETOUR AI는 아직 메일이나 푸시 알림을 보내지 않습니다. 내가 의견을 쓴 진단은 <a class="text-link" href="{{ url_for('profile_page', tab='community') }}">커뮤니티 활동</a>에서 바로 열어 새 답글을 볼 수 있습니다.</p>
+<section class="me-set" id="notify" aria-labelledby="set-notify">
+  <div class="me-set-intro"><h2 class="me-h" id="set-notify">알림</h2>
+    <p>DETOUR AI는 아직 메일이나 푸시 알림을 보내지 않습니다.</p></div>
+  <div class="me-set-body">
+    <p class="me-help">내가 의견을 쓴 진단은 <a class="text-link" href="{{ url_for('profile_page', tab='community') }}">커뮤니티 활동</a>에서 바로 열어 새 답글을 볼 수 있습니다.</p>
+  </div>
 </section>
+</div>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if tab == 'settings' %}
+<script>
+/* 바뀐 것이 없거나 덜 채우면 저장 버튼을 끈다(보조일 뿐, 검사는 서버가 한다) */
+(function () {
+  var name = document.getElementById("p-display"), save = document.querySelector("[data-save-name]");
+  function n() { save.disabled = !name.value.trim() || name.value.trim() === name.dataset.initial; }
+  name.addEventListener("input", n); n();
+  var f = document.querySelector('[data-testid="password-form"]'), cur = f.elements.current, nw = f.elements["new"], pw = f.querySelector("[data-save-pw]");
+  function p() { pw.disabled = !cur.value || nw.value.length < +f.dataset.min; }
+  cur.addEventListener("input", p); nw.addEventListener("input", p); p();
+})();
+</script>{% endif %}{% endblock %}
