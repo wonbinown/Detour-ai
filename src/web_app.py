@@ -945,24 +945,109 @@ def issue_status_new(diagnosis_id):
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#issues", code=303)
 
 
+def _public_tasks(report: dict) -> dict | None:
+    """공개 진단 하나의 실제 수행 과제(판정·증거). 진단 파일도 공개 상태여야 한다 — 색인과 파일이 어긋나면 보이지 않는다."""
+    store, _ = _diag_runtime()
+    diag = store.load(report["diagnosis_id"])
+    if not diag or not access.is_community(diag):
+        return None
+    first_finding = {}
+    for f in report.get("findings") or []:
+        first_finding.setdefault(f["task_id"], f["title"])
+    tasks, models = [], set()
+    for t in diag["tasks"]:
+        if t["status"] != "done" or not t.get("path_run_id"):
+            continue
+        out = diagnosis.task_outcome(PROJECT_ROOT, t)
+        run_dir = PROJECT_ROOT / "data" / "path_runs" / t["path_run_id"]
+        if out["kind"] == "missing" or not any(run_dir.glob("step_*.png")):
+            continue  # 실행 기록과 화면 증거가 있는 과제만
+        try:
+            models.add(json.loads((run_dir / "path_result.json").read_text(encoding="utf-8")).get("model") or "")
+        except (OSError, ValueError):
+            pass
+        tasks.append({"task_id": t["task_id"], "goal": t["goal"], "kind": out["kind"], "kind_text": diagnosis.KIND_TEXT[out["kind"]],
+                      "observation": first_finding.get(t["task_id"]),
+                      "url": url_for("diagnosis_task", diagnosis_id=diag["diagnosis_id"], task_id=t["task_id"])})
+    return {"diag": diag, "tasks": tasks, "mock": bool(models) and all(m in result_view.FAKE_MODELS for m in models),
+            "models": sorted(m for m in models if m)}
+
+
+def _explore_args() -> dict:
+    a = request.args
+    category = a.get("category") or a.get("industry") or ""  # industry: D-047 주소 호환
+    page = a.get("page", "1")
+    return {"q": (a.get("q") or "").strip()[:100], "category": category if category in community_hub.CATEGORIES else "",
+            "state": a.get("state") if a.get("state") in ("public", "none") else "",
+            "sort": "name" if a.get("sort") == "name" else "recent",
+            "type": a.get("type") if a.get("type") in community_hub.PROBLEM_TYPES else "",
+            "page": int(page) if page.isdigit() else 1}
+
+
+def _explore_url(args: dict):
+    """지금 검색·필터를 유지한 주소(바꿀 값만 넘긴다). 빈 값과 기본 정렬은 주소에서 뺀다."""
+    def build(**over):
+        p = {"q": args["q"], "category": args["category"], "state": args["state"],
+             "sort": "" if args["sort"] == "recent" else args["sort"], "type": args["type"], **over}
+        return url_for("explore_page", **{k: v for k, v in p.items() if v not in ("", None, 1)})
+    return build
+
+
 @app.route("/explore")
 def explore_page():
-    q, industry, ptype = (request.args.get("q") or "").strip()[:100], request.args.get("industry", ""), request.args.get("type", "")
+    """사이트 탐색(D-049): 분야별 사이트 → 공개 진단의 실제 과제·증거 → 사이트별 기록·토론."""
+    args = _explore_args()
     try:
-        sites = community_hub.list_sites(PROJECT_ROOT, q, industry, ptype)
+        data = community_hub.explore_index(PROJECT_ROOT, args["q"], args["category"], args["state"], args["sort"], args["type"],
+                                           args["page"])
     except Exception:  # noqa: BLE001
-        app.logger.exception("공개 사이트 목록을 읽지 못함")
-        sites = []
-    return render_template("explore.html", sites=sites, q=q, industry=industry, ptype=ptype,
-                           industries=community_hub.INDUSTRIES, types=community_hub.PROBLEM_TYPES)
+        app.logger.exception("사이트 탐색 목록을 읽지 못함")
+        return render_template("explore.html", error=True, args=args, data=None, featured=[], card_tasks={}, qs=_explore_url(args),
+                               categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES), 503
+    card_tasks, featured = {}, []
+    for x in data["sites"]:  # 공개 진단이 있으면 그 진단의 실제 과제, 없으면 '진단해 볼 과제'
+        for rep in x["reports"]:
+            got = _public_tasks(rep)
+            if got and got["tasks"]:
+                card_tasks[x["key"]] = got["tasks"][:2]
+                break
+    if not any(args[k] for k in ("q", "category", "state", "type")) and args["page"] == 1:
+        sites = community_hub._site_entries(PROJECT_ROOT)
+        for x in sorted(sites.values(), key=lambda x: x["latest_published"], reverse=True):
+            for rep in x["reports"]:
+                got = _public_tasks(rep)
+                judged = sorted((t for t in (got or {}).get("tasks", []) if t["kind"] in diagnosis.JUDGED_KINDS),
+                                key=lambda t: t["kind"] not in ("reached", "not_reached", "blocked"))  # 판정이 분명한 과제 먼저
+                if judged and len(featured) < 3:
+                    t = judged[0]
+                    featured.append({"site": x, "report": rep, "task": t, "mock": got["mock"],
+                                     "observation": t["observation"] or rep.get("headline"),
+                                     "run_date": (rep.get("diagnosed_at") or "")[:10]})
+            if len(featured) >= 3:
+                break
+    return render_template("explore.html", error=False, args=args, data=data, featured=featured, card_tasks=card_tasks, qs=_explore_url(args),
+                           categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES)
 
 
 @app.route("/explore/<host>")
 def explore_site(host):
-    reports = community_hub.site_reports(PROJECT_ROOT, host.lower()[:200])
-    if not reports:
+    try:
+        site = community_hub.explore_site(PROJECT_ROOT, host[:200])
+    except Exception:  # noqa: BLE001
+        app.logger.exception("사이트 기록을 읽지 못함")
+        return render_template("explore_site.html", error=True, site=None, reports=[]), 503
+    if not site:
         abort(404)
-    return render_template("explore_site.html", host=host, reports=reports)
+    counts = community_hub.comment_counts(PROJECT_ROOT, [r["diagnosis_id"] for r in site["reports"]])
+    reports = []
+    for rep in site["reports"]:
+        got = _public_tasks(rep)
+        if got is None:
+            continue
+        reports.append({**rep, "tasks": got["tasks"], "mock": got["mock"], "models": got["models"], "comments": counts.get(rep["diagnosis_id"], 0),
+                        "start_url": got["diag"].get("url"), "run_date": (rep.get("diagnosed_at") or "")[:10]})
+    return render_template("explore_site.html", error=False, site=site, reports=reports,
+                           new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
 
 
 @app.route("/community")

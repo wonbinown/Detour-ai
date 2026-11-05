@@ -24,7 +24,7 @@ class CommunityFlowTest(PgLoginBase):
         self.more = patch.dict(os.environ, {"DETOUR_LLM_PROVIDER": "fake", "DETOUR_PLATFORM_ADMINS": "admin@example.com"})
         self.more.start()
         with community_hub._db(self.root) as conn:  # 같은 내장 Postgres를 쓰므로 테스트마다 커뮤니티 표를 비운다
-            conn.execute("TRUNCATE hub_reports, hub_comments, hub_agrees, hub_flags, hub_issue_status")
+            conn.execute("TRUNCATE hub_reports, hub_comments, hub_agrees, hub_flags, hub_issue_status, hub_sites")
             conn.commit()
         for sub in ("path_runs", "judgements", "friction_analysis"):
             if (SRC / sub / RUN).exists():
@@ -169,7 +169,7 @@ class CommunityFlowTest(PgLoginBase):
         self.assertEqual(community_hub.rule_industry("www.mois.go.kr"), "public")
         self.assertEqual(community_hub.rule_industry("www.dongyang.ac.kr"), "education")
         self.assertEqual(community_hub.suggest_industry("x.com", llm_call=lambda *a: {"industry": "nope"}), ("other", "rule"))
-        self.assertEqual(community_hub.suggest_industry("x.com", llm_call=lambda *a: {"industry": "it", "reason": "r"}), ("it", "ai"))
+        self.assertEqual(community_hub.suggest_industry("x.com", llm_call=lambda *a: {"industry": "devtools", "reason": "r"}), ("devtools", "ai"))
         rep = {"counts": {"error": 1}, "total": 2}
         self.assertEqual(community_hub.analysis_status({"status": "completed"}, rep), "partial")
         self.assertEqual(community_hub.analysis_status({"status": "failed"}, {"total": 0}), "failed")

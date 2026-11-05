@@ -1,15 +1,56 @@
 {% extends "base.html" %}
-{% block title %}{{ host }} — 사이트 탐색 · DETOUR AI{% endblock %}
+{% block title %}{{ site.name if site else '사이트' }} — 사이트 탐색 · DETOUR AI{% endblock %}
 {% block content %}
-<nav class="crumbs" aria-label="위치"><a href="{{ url_for('explore_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span>{{ host }}</span></nav>
-<h1 class="page-title">{{ host }}</h1>
-<p class="lede">이 사이트에 대해 공개된 진단 {{ reports|length }}건입니다. 각 진단은 AI 에이전트의 실행 기록이며, 공개한 사람이 언제든 공개를 취소할 수 있습니다.</p>
-<ul class="run-list" data-testid="site-reports">
-  {% for r in reports %}
-  <li><a class="run-row" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}">
-    <span class="run-verdict">{{ r.status_text }}</span>
-    <span class="run-goal">{{ r.headline or '진단 결과' }} <span class="sub">{{ r.industry_text }} · 공개 {{ r.owner_name or '이름 없음' }}</span></span>
-    <span class="run-meta">{% for t in r.type_texts %}<span>{{ t }}</span>{% endfor %}<span>의견 {{ r.comments }}</span><span>{{ (r.published_at or '')[:10] }}</span></span></a></li>
-  {% endfor %}
-</ul>
+{# 사이트별 기록(D-049): 사이트 정보 → 공개 진단(진단마다 공개한 사람·실행 조건·과제·판정·증거) → 리포트·토론·새 진단.
+   과제 하나의 결과를 사이트 전체 품질로 넓히지 않는다 — 점수·순위를 만들지 않는다. #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('explore_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span>{{ site.name if site else '사이트' }}</span></nav>
+{% if error %}
+<div class="xp-empty" role="alert"><p><b>사이트 기록을 불러오지 못했습니다.</b> 잠시 뒤 다시 시도해 주세요.</p>
+  <a class="me-btn" href="{{ request.full_path }}">다시 불러오기</a> <a class="me-btn" href="{{ url_for('explore_page') }}">사이트 탐색으로</a></div>
+{% else %}
+<header class="xp-head" data-testid="site-head">
+  <div>
+    <p class="xp-card-top"><span class="xp-cat">{{ site.category_text }}</span>{% if site.source == 'operator' %}<span class="xp-src">운영팀 등록 정보</span>{% else %}<span class="xp-src">공개 진단에서 생긴 사이트</span>{% endif %}</p>
+    <h1 class="page-title">{{ site.name }}</h1>
+    <p class="xp-domain"><a class="text-link" href="{{ site.url }}" rel="noopener nofollow" target="_blank">{{ site.domain }}</a></p>
+    {% if site.description %}<p class="lede">{{ site.description }}</p>{% endif %}
+  </div>
+  <a class="me-btn primary" href="{{ new_url }}" data-testid="site-new-diagnosis">이 사이트 새 진단</a>
+</header>
+
+<section class="me-sec" aria-labelledby="xp-reports-h">
+  <div class="me-sec-head"><h2 class="me-h" id="xp-reports-h">공개 진단 {{ reports|length }}건</h2></div>
+  {% if reports %}
+  <p class="me-help">진단마다 공개한 사람과 실행 조건이 다릅니다. 판정은 그 과제를 수행한 결과이며, 사이트 전체에 대한 평가가 아닙니다.</p>
+  <ul class="xp-reports" data-testid="site-reports">
+    {% for r in reports %}
+    <li class="xp-report">
+      <div class="xp-report-head">
+        <p class="xp-meta">공개 {{ r.owner_name or '이름 없음' }} · 공개일 {{ (r.published_at or '')[:10] }} · 실행일 {{ r.run_date }}</p>
+        <p class="xp-meta">시작 주소 {{ r.start_url }}{% if r.mock %} · 화면 확인용 가짜 AI(판정이 실제 분석이 아님){% elif r.models %} · 모델 {{ r.models|join(', ') }}{% endif %} · 분석 상태 {{ r.status_text }}</p>
+      </div>
+      {% if r.tasks %}<ul class="xp-report-tasks">{% for t in r.tasks %}<li>
+        <a class="xp-task" href="{{ t.url }}"><span class="xp-task-goal">{{ t.goal }}</span><span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></a>
+        {% if t.observation %}<p class="xp-feat-obs">{{ t.observation }}</p>{% endif %}</li>{% endfor %}</ul>
+      {% else %}<p class="me-help">화면 증거가 남은 과제 기록이 없습니다.</p>{% endif %}
+      <div class="xp-report-acts">
+        <a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}">진단 리포트</a>
+        <a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}#community">토론 {{ r.comments }}</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="xp-empty"><p><b>아직 이 사이트에 공개된 진단이 없습니다.</b> 진단을 실행하고 리포트 아래 ‘커뮤니티’에서 공개하면 여기에 모입니다.</p></div>
+  {% endif %}
+</section>
+
+{% if site.candidate_tasks %}
+<section class="me-sec" aria-labelledby="xp-cand-h">
+  <h2 class="me-h" id="xp-cand-h">진단해 볼 과제</h2>
+  <p class="me-help">운영팀이 제안한 과제 후보입니다. 아직 실행한 결과가 아닙니다. 새 진단에서 AI가 첫 화면을 보고 과제를 다시 찾으며, 과제는 수행 전에 직접 고를 수 있습니다.</p>
+  <ul class="me-facts">{% for t in site.candidate_tasks %}<li>{{ t }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endif %}
 {% endblock %}
