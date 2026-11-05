@@ -2,11 +2,12 @@
 {% block title %}{{ r.verdict.title }} — {{ r.site }}{% endblock %}
 {% block content %}
 {% set v = r.verdict %}
-{% block result_top %}{% if parent %}
+{% block result_top %}{% set back = request.args.get('back', '') %}{% if parent or back.startswith('/runs') %}
 <nav class="crumbs" aria-label="위치">
-  <a href="{{ url_for('diagnosis_page', diagnosis_id=parent.diagnosis_id) }}">{{ parent.site }} 진단 리포트</a>
+  {% if back.startswith('/runs') and '//' not in back %}<a href="{{ back }}" data-testid="crumb-back-runs">과제 기록(검색 조건 유지)</a>{% if parent %}<span aria-hidden="true">·</span>{% endif %}{% endif %}
+  {% if parent %}  <a href="{{ url_for('diagnosis_page', diagnosis_id=parent.diagnosis_id) }}">{{ parent.site }} 진단 리포트</a>
   {% if parent.task_done %}<span aria-hidden="true">›</span>
-  <a href="{{ url_for('diagnosis_task', diagnosis_id=parent.diagnosis_id, task_id=parent.task_id) }}">진단 안에서 보기(판정 검수)</a>{% endif %}
+  <a href="{{ url_for('diagnosis_task', diagnosis_id=parent.diagnosis_id, task_id=parent.task_id) }}">진단 안에서 보기(판정 검수)</a>{% endif %}{% endif %}
 </nav>
 {% endif %}{% endblock %}
 <header class="result-head" data-enter>
@@ -271,6 +272,6 @@
   </details>
 </section>
 
-{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('diagnoses_page') }}#new">새 진단</a> <a class="btn line" href="{{ url_for('runs') }}">과제 기록</a></p>{% endblock %}
+{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('diagnoses_page') }}#new">새 진단</a> {% set back = request.args.get('back', '') %}<a class="btn line" href="{{ back if back.startswith('/runs') and '//' not in back else url_for('runs') }}" data-testid="back-to-runs">과제 기록{{ '으로 돌아가기' if back.startswith('/runs') else '' }}</a></p>{% endblock %}
 {% endblock %}
 {% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='explorer.js') }}"></script>{% endblock %}

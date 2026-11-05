@@ -320,6 +320,11 @@ def explore_index(root: Path, q: str = "", category: str = "", state: str = "", 
     return {**base, "groups": None, "sites": rows[(page - 1) * SITE_PAGE: page * SITE_PAGE], "page": page, "pages": pages}
 
 
+def site_names(root: Path) -> dict:
+    """운영팀이 등록한 사이트 이름(사이트 열쇠 → 이름). 과제 기록 같은 목록에서 도메인 대신 이름을 보일 때 쓴다."""
+    return {r["site_key"]: r["name"] for r in _registered(root)}
+
+
 def explore_site(root: Path, host: str) -> dict | None:
     return _site_entries(root).get(site_key(host))
 

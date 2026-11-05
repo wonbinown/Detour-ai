@@ -139,7 +139,7 @@ class ProjectPagesTest(unittest.TestCase):
         diag_page = self.client.get(f"/d/{d['diagnosis_id']}").data.decode("utf-8")
         self.assertIn(f'href="/projects/{pid}"', diag_page)
         runs = self.client.get("/runs?site=s.example").data.decode("utf-8")
-        self.assertIn("기록 1개 중 1개가 조건에 맞습니다", runs)
+        self.assertIn("조건에 맞는 기록 <b>1</b>건 · 전체 1건", runs)
 
 
 class ProjectBrowserTest(unittest.TestCase):  # F1-12

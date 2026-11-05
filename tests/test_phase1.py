@@ -94,8 +94,10 @@ class PagesTest(unittest.TestCase):
         from tests.test_diagnosis_flow import write_run
         for i in range(23):
             write_run(self.root, f"2026101{i % 10}T00000{i:02d}Z_r{i}", verdict="SUCCESS" if i % 2 else "FAILURE")
-        body = self.client.get("/runs?result=reached").data.decode("utf-8")
-        self.assertIn("기록 23개 중 11개가 조건에 맞습니다", body)
+        body = self.client.get("/runs?result=reached").data.decode("utf-8")  # 예전 주소도 같은 뜻으로
+        self.assertIn("조건에 맞는 기록 <b>11</b>건 · 전체 23건", body)
+        body = self.client.get("/runs?verdict=reached").data.decode("utf-8")
+        self.assertIn("조건에 맞는 기록 <b>11</b>건 · 전체 23건", body)
         self.assertIn('value="reached" selected', body)
         body = self.client.get("/runs?sort=old").data.decode("utf-8")
         self.assertIn("1/2쪽", body)

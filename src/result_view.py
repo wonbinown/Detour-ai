@@ -739,8 +739,83 @@ def list_runs(project_root: Path, limit: int | None = None) -> list:
             "mock": is_mock(pr),
             "started_at": (pr.get("started_at") or "")[:16].replace("T", " "),
             "result": run_result_kind(verdict, pr),
+            **run_states(run, verdict),
         })
     return rows
+
+
+# ── 과제 기록 목록의 세 축(D-050): 과제 판정 / 실행 상태 / 사람 검토 ──
+# 저장된 판정·실행 기록에서만 정한다. 저장 파일과 판정은 바꾸지 않는다. 화면을 채우려고 원인을 만들지 않는다.
+VERDICT_KIND_TEXT = {"reached": "도달함", "not_reached": "도달하지 못함", "uncertain": "판정 불확실",
+                     "unjudgeable": "판정 불가", "blocked": "로그인·정책으로 중단", "unknown": "판정 확인 필요"}
+EXEC_KIND_TEXT = {"running": "실행 중", "completed": "실행 완료", "access_blocked": "접속 차단", "error": "실행 오류",
+                  "unknown": "실행 상태 확인 필요"}
+_FINISHED = {"success", "finished_failure", "repeated_action_detected", "max_steps_exceeded", "time_budget_exceeded",
+             "blocked_by_policy"}
+
+
+def _first(criteria: list, met: str) -> str | None:
+    return next((c["text"] for c in criteria if c.get("met") == met and c.get("text")), None)
+
+
+def run_states(run: dict, verdict: dict | None = None) -> dict:
+    """실행 하나의 판정·실행 상태와 한 문장 요약(저장된 판정 근거·종료 상태·실행 기록에서만).
+    - 접속 차단: 마지막 화면이 브라우저 오류 화면이거나, 1단계 안에 네트워크 실패가 5번 이상(outcome_judge의 환경 실패 신호와 같은 기준).
+      단계 수가 적다는 것만으로는 정하지 않는다.
+    - 접속 차단·실행 오류로 평가하지 못한 기록은 판정을 '판정 불가'로 보인다(저장된 판정은 상세 화면에 그대로)."""
+    pr = run["path_result"]
+    verdict = verdict or build_verdict(run.get("judgement"), pr)
+    sig = outcome_judge._signals(pr)
+    status, n = pr.get("status"), sig["step_count"]
+    access = sig["final_is_error_page"] or (sig["network_fetch_failures"] >= 5 and n <= 1)
+    if status == "error" and sig["llm_call_failures"]:
+        exec_kind = "error"
+    elif access:
+        exec_kind = "access_blocked"
+    elif status == "error":
+        exec_kind = "error"
+    elif status in _FINISHED:
+        exec_kind = "completed"
+    else:
+        exec_kind = "unknown"
+    code, criteria = verdict["code"], verdict["criteria"]
+    if exec_kind in ("access_blocked", "error"):
+        kind = "unjudgeable"
+    else:
+        kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "INDETERMINATE": "uncertain", "BLOCKED": "blocked"}.get(code, "unknown")
+    stop = EXECUTOR_STATUS_TEXT.get(status, "")
+    anchor = "#verdict-title"
+    if exec_kind == "access_blocked":
+        summary, anchor = f"사이트 화면이 열리지 않아(브라우저 오류 화면·네트워크 실패) {n}단계에서 멈췄고, 과제는 평가하지 못했습니다.", "#step-arrival"
+    elif exec_kind == "error":
+        anchor = f"#step-{n}" if n else "#verdict-title"
+        if sig["llm_call_failures"]:
+            summary = f"DETOUR의 AI 호출이 실패해 {n}단계에서 멈췄습니다. 사이트 문제가 아닙니다."
+        elif sig["invalid_decisions"]:
+            summary = f"에이전트가 다음 행동을 정하지 못해 {n}단계에서 멈췄습니다."
+        else:
+            summary = f"실행 오류로 {n}단계에서 멈췄습니다. 중단 원인 확인 필요."
+    elif kind == "reached":
+        met = _first(criteria, "yes")
+        if not verdict["navigation_required"]:
+            summary = "시작 화면에서 이미 목표 상태였습니다(클릭 0회)."
+        else:
+            summary = f"성공 기준 ‘{met}’을 도착 화면에서 확인했습니다." if met else "독립 판정에서 도달을 확인했습니다. 판정 근거 확인 필요."
+    elif kind == "not_reached":
+        miss = _first(criteria, "no")
+        head = f"{n}단계 · 에이전트 {stop}" if stop else f"{n}단계에서 멈춤"
+        summary = f"{head} · 성공 기준 ‘{miss}’은 확인하지 못했습니다." if miss else f"{head} · 판정 근거 확인 필요."
+    elif kind == "uncertain":
+        unclear = _first(criteria, "unclear")
+        summary = (f"‘{unclear}’을 화면 근거로 확인할 수 없어 판정을 내리지 못했습니다." if unclear
+                   else "화면 근거만으로 성공 여부를 정할 수 없었습니다. 판정 근거 확인 필요.")
+    elif kind == "blocked":
+        summary = f"{verdict['explain']} ({n}단계)"
+    else:
+        summary = f"독립 판정 기록이 없습니다(에이전트: {stop or '종료 상태 없음'}, {n}단계). 판정 근거 확인 필요."
+    return {"verdict_kind": kind, "verdict_kind_text": VERDICT_KIND_TEXT[kind], "exec_kind": exec_kind,
+            "exec_kind_text": EXEC_KIND_TEXT[exec_kind], "summary": summary, "anchor": anchor,
+            "domain": urlparse(pr.get("start_url") or "").netloc}
 
 
 # /runs 결과 필터: 판정 코드와 실행 종료 상태를 사용자가 고르는 말로 묶는다. 실행 오류는 판정과 별개 축이다.
@@ -758,12 +833,20 @@ def run_result_kind(verdict: dict, pr: dict) -> str:
     return {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(verdict["code"], "undetermined")
 
 
+REVIEW_FILTERS = {"needed": "검토 필요", "none": "검토 전", "done": "검토 완료"}
+
+
 def filter_runs(rows: list, args) -> dict:
-    """GET 인자(q, site, result, from, to, sort, page)로 거르고 정렬·페이지를 나눈다. 잘못된 값은 조건이 없는 것으로 본다.
-    정규화한 조건을 돌려줘 화면의 입력값·페이지 링크가 같은 조건을 유지하게 한다(URL에 저장 → 새로고침·뒤로 가기 보존)."""
+    """GET 인자(q, verdict, review, exec, site, from, to, sort, page)로 거르고 정렬·페이지를 나눈다. 잘못된 값은 조건이 없는 것으로 본다.
+    정규화한 조건을 돌려줘 화면의 입력값·페이지 링크가 같은 조건을 유지하게 한다(URL에 저장 → 새로고침·뒤로 가기 보존).
+    review 조건은 행의 review_kind·needs_review(화면에서 검수 기록으로 채움)를 쓴다."""
     q = (args.get("q") or "").strip()[:100]
     site = (args.get("site") or "").strip()
-    result = args.get("result") if args.get("result") in RESULT_FILTERS else ""
+    verdict = args.get("verdict") if args.get("verdict") in VERDICT_KIND_TEXT else ""
+    exec_kind = args.get("exec") if args.get("exec") in EXEC_KIND_TEXT else ""
+    review = args.get("review") if args.get("review") in REVIEW_FILTERS else ""
+    # 예전 ?result= 주소(D-033)는 예전 뜻 그대로 거른다(저장된 링크·북마크 호환). 화면의 새 조건은 verdict·exec·review
+    legacy = args.get("result") if args.get("result") in RESULT_FILTERS and not (verdict or exec_kind) else ""
     date_from = args.get("from") if _DATE_RE.match(args.get("from") or "") else ""
     date_to = args.get("to") if _DATE_RE.match(args.get("to") or "") else ""
     sort = "old" if args.get("sort") == "old" else "new"
@@ -773,11 +856,19 @@ def filter_runs(rows: list, args) -> dict:
     out = rows
     if q:
         needle = q.lower()
-        out = [r for r in out if needle in (r["goal"] or "").lower() or needle in (r["site"] or "").lower()]
+        out = [r for r in out if any(needle in (r.get(k) or "").lower() for k in ("goal", "site", "site_name", "domain"))]
     if site:
         out = [r for r in out if r["site"] == site]
-    if result:
-        out = [r for r in out if r["result"] == result]
+    if legacy:
+        out = [r for r in out if r["result"] == legacy]
+    if verdict:
+        out = [r for r in out if r.get("verdict_kind") == verdict]
+    if exec_kind:
+        out = [r for r in out if r.get("exec_kind") == exec_kind]
+    if review == "needed":
+        out = [r for r in out if r.get("needs_review")]
+    elif review:
+        out = [r for r in out if r.get("review_kind") == review]
     if date_from:
         out = [r for r in out if r["started_at"][:10] >= date_from]
     if date_to:
@@ -789,8 +880,11 @@ def filter_runs(rows: list, args) -> dict:
         page = min(max(1, int(args.get("page") or 1)), pages)
     except ValueError:
         page = 1
-    params = {k: v for k, v in (("q", q), ("site", site), ("result", result), ("from", date_from),
-                                ("to", date_to), ("sort", "old" if sort == "old" else "")) if v}
+    params = {k: v for k, v in (("q", q), ("result", legacy), ("verdict", verdict), ("review", review), ("exec", exec_kind), ("site", site),
+                                ("from", date_from), ("to", date_to), ("sort", "old" if sort == "old" else "")) if v}
     return {"rows": out[(page - 1) * RUNS_PER_PAGE: page * RUNS_PER_PAGE], "total": len(rows), "matched": len(out),
             "page": page, "pages": pages, "params": params, "sites": sites, "active": bool(params.keys() - {"sort"}),
-            "q": q, "site": site, "result": result, "from": date_from, "to": date_to, "sort": sort}
+            "q": q, "site": site, "verdict": verdict, "review": review, "exec": exec_kind, "result": legacy,
+            "from": date_from, "to": date_to, "sort": sort}
+
+

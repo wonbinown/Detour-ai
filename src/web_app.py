@@ -1412,19 +1412,55 @@ def _render_result(run: dict):
                            **_review_ctx(path_run_id, url_for("run_detail", path_run_id=path_run_id)), **_contrib_ctx(path_run_id))
 
 
+def _running_rows() -> list:
+    """수행 중인 과제(아직 실행 기록 파일이 없다): 내 공간의 진단에서 가져와 '실행 중'으로만 보인다. 판정·요약은 없다."""
+    store, _ = _diag_runtime()
+    out = []
+    for d in store.list(limit=200):
+        if d.get("status") not in ("queued", "running") or not access.owns_diag(d):
+            continue
+        for t in d["tasks"]:
+            if t["status"] == "running":
+                out.append({"path_run_id": None, "site": d.get("site") or result_view.site_label(d.get("url")),
+                            "domain": result_view.site_label(d.get("url")), "goal": t["goal"], "steps": None, "mock": False,
+                            "started_at": (d.get("started_at") or d.get("created_at") or "")[:16].replace("T", " "),
+                            "result": "", "verdict_kind": "", "verdict_kind_text": "판정 전", "exec_kind": "running",
+                            "exec_kind_text": result_view.EXEC_KIND_TEXT["running"], "summary": "지금 수행 중입니다. 끝나면 판정과 요약이 나옵니다.",
+                            "href": url_for("diagnosis_task", diagnosis_id=d["diagnosis_id"], task_id=t["task_id"]),
+                            "review_kind": "", "needs_review": False})
+    return out
+
+
 @app.route("/runs")
 def runs():
-    all_runs = [r for r in result_view.list_runs(PROJECT_ROOT) if access.owns_run(PROJECT_ROOT, r["path_run_id"])]
-    view = result_view.filter_runs(all_runs, request.args)
-    # 검토가 필요한 기록(D-033 AC U6): 조건 없이 볼 때만. 도달하지 못함·판정 불가인데 사람 검수가 없는 최근 3개
-    attention = []
-    if not view["active"] and view["page"] == 1:
-        for run in sorted(all_runs, key=lambda r: r.get("started_at") or "", reverse=True):
-            if run.get("result") in ("not_reached", "undetermined") and not run.get("mock")                     and reviews.summary(PROJECT_ROOT, run["path_run_id"])["status"] == "none":
-                attention.append(run)
-            if len(attention) == 3:
-                break
-    return render_template("runs.html", v=view, result_filters=result_view.RESULT_FILTERS, attention=attention)
+    """과제 기록(D-050): 판정·실행 상태·사람 검토를 나눠 보인다. 검토 필요는 위 안내의 건수와 아래 목록 필터 하나로만(같은 기록을 두 번 나열하지 않음)."""
+    try:
+        all_runs = [r for r in result_view.list_runs(PROJECT_ROOT) if access.owns_run(PROJECT_ROOT, r["path_run_id"])]
+        try:
+            names = community_hub.site_names(PROJECT_ROOT)
+        except Exception:  # noqa: BLE001 — 이름이 없으면 도메인
+            app.logger.exception("사이트 이름을 읽지 못함")
+            names = {}
+        for r in all_runs:
+            status = reviews.summary(PROJECT_ROOT, r["path_run_id"])["status"]
+            r["review_kind"] = "none" if status == "none" else "done"
+            # 검토 필요(D-033 AC U6와 같은 기준): 도달하지 못함·판정 불가인데 사람 검수가 없는 실제(가짜 AI 아닌) 실행
+            r["needs_review"] = r["result"] in ("not_reached", "undetermined") and not r["mock"] and status == "none"
+            r["href"] = url_for("run_detail", path_run_id=r["path_run_id"])
+        rows = _running_rows() + all_runs
+        for r in rows:
+            r["site_name"] = names.get(community_hub.site_key(r["domain"])) or r["domain"] or r["site"]
+    except Exception:  # noqa: BLE001
+        app.logger.exception("과제 기록을 읽지 못함")
+        return render_template("runs.html", error=True, v=None, review_total=0, review_matched=0), 503
+    view = result_view.filter_runs(rows, request.args)
+    view["back"] = request.full_path if request.query_string else url_for("runs")
+    review_matched = None
+    if view["active"] and view["review"] != "needed":
+        review_matched =result_view.filter_runs(rows, {**view["params"], "review": "needed"})["matched"]
+    return render_template("runs.html", error=False, v=view, verdict_filters=result_view.VERDICT_KIND_TEXT,
+                           exec_filters=result_view.EXEC_KIND_TEXT, review_filters=result_view.REVIEW_FILTERS,
+                           review_total=sum(1 for r in rows if r.get("needs_review")), review_matched=review_matched)
 
 
 @app.route("/runs/<path_run_id>")
