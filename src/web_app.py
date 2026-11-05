@@ -980,11 +980,22 @@ def community_page():
 
 @app.route("/me")
 def profile_page():
+    """마이페이지: 프로필 머리말 + 활동 요약, 탭(개요·커뮤니티·설정). 숫자는 모두 실제 기록에서 센다."""
     if (r := _login_required()):
         return r
-    return render_template("profile.html", comments=community_hub.my_comments(PROJECT_ROOT, g.user["id"]),
-                           reports=community_hub.my_reports(PROJECT_ROOT, g.user["id"]),
-                           visibility_text=community_hub.VISIBILITY_TEXT)
+    tab = request.args.get("tab") if request.args.get("tab") in ("overview", "community", "settings") else "overview"
+    store, _ = _diag_runtime()
+    diags = [d for d in store.list(limit=500) if access.owns_diag(d)]
+    sites = platform_db.list_projects(PROJECT_ROOT, g.workspace_id)
+    reports = community_hub.my_reports(PROJECT_ROOT, g.user["id"])
+    comments = community_hub.my_comments(PROJECT_ROOT, g.user["id"])
+    stats = {"diagnoses": len(diags), "finished": sum(1 for d in diags if d["status"] in ("completed", "interrupted")),
+             "sites": len(sites), "public": sum(1 for x in reports if x["visibility"] == "community"), "comments": len(comments)}
+    return render_template("profile.html", tab=tab, stats=stats, joined=(g.user.get("created_at") or "")[:10],
+                           recent=diagnosis_view.home_cards(PROJECT_ROOT, diags[:5], DIAG_URLS), sites=sites[:5],
+                           reports=reports, comments=comments, visibility_text=community_hub.VISIBILITY_TEXT,
+                           relative_time=diagnosis_view.relative_time, min_password=platform_db.MIN_PASSWORD,
+                           status_text=diagnosis_view.STATUS_TEXT, status_tone=diagnosis_view.STATUS_TONE)
 
 
 @app.route("/me", methods=["POST"])
@@ -996,7 +1007,19 @@ def profile_update():
         flash("이름을 바꿨습니다. 새로 쓰는 의견부터 이 이름으로 보입니다.")
     except platform_db.AuthError as e:
         flash(str(e))
-    return redirect(url_for("profile_page"), code=303)
+    return redirect(url_for("profile_page", tab="settings"), code=303)
+
+
+@app.route("/me/password", methods=["POST"])
+def profile_password():
+    if (r := _login_required()):
+        return r
+    try:
+        platform_db.change_password(PROJECT_ROOT, g.user["id"], request.form.get("current", ""), request.form.get("new", ""))
+        flash("비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호를 쓰세요.")
+    except platform_db.AuthError as e:
+        flash(str(e))
+    return redirect(url_for("profile_page", tab="settings") + "#security", code=303)
 
 
 @app.route("/admin/flags")

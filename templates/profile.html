@@ -1,30 +1,100 @@
 {% extends "base.html" %}
 {% block title %}내 정보 — DETOUR AI{% endblock %}
 {% block content %}
-<h1 class="page-title">내 정보</h1>
-<section class="panel" aria-labelledby="p-name">
-  <h2 class="section-title" id="p-name">프로필</h2>
-  <p class="small">{{ current_user.email }}</p>
-  <form method="post" action="{{ url_for('profile_update') }}" class="inline-actions" data-testid="profile-form">
-    <label class="field-label" for="p-display">이름(의견에 보이는 이름)</label>
-    <input id="p-display" name="name" value="{{ current_user.display_name }}" maxlength="40" required>
-    <button class="btn line sm" type="submit">저장</button>
+{# 마이페이지: 머리말(누구인지) → 활동 요약(숫자는 해당 목록으로 가는 링크) → 탭(개요·커뮤니티·설정). 탭은 주소(?tab=)라 새로고침·공유해도 유지된다. #}
+<header class="me-head" data-testid="profile-head">
+  <span class="me-avatar" aria-hidden="true">{{ (current_user.display_name or '?')[:1]|upper }}</span>
+  <div class="me-who">
+    <h1 class="page-title me-name">{{ current_user.display_name }}</h1>
+    <p class="me-sub">{{ current_user.email }}{% if joined %} · {{ joined }} 가입{% endif %}</p>
+  </div>
+  <div class="me-acts">
+    <a class="btn line sm" href="{{ url_for('profile_page', tab='settings') }}#profile">프로필 수정</a>
+    <a class="btn solid sm" href="{{ url_for('diagnoses_page') }}">새 진단</a>
+  </div>
+</header>
+
+<dl class="me-stats" data-testid="profile-stats">
+  <div><dt>진단</dt><dd><a href="{{ url_for('diagnoses_page') }}">{{ stats.diagnoses }}</a></dd><dd class="me-stat-sub">수행 끝남 {{ stats.finished }}</dd></div>
+  <div><dt>진단한 사이트</dt><dd><a href="{{ url_for('projects') }}">{{ stats.sites }}</a></dd><dd class="me-stat-sub">사이트별 프로젝트</dd></div>
+  <div><dt>쓴 의견</dt><dd><a href="{{ url_for('profile_page', tab='community') }}#my-comments">{{ stats.comments }}</a></dd><dd class="me-stat-sub">공개한 진단 {{ stats.public }}</dd></div>
+</dl>
+
+<nav class="me-tabs" aria-label="내 정보 보기">
+  <a href="{{ url_for('profile_page') }}"{% if tab == 'overview' %} aria-current="page"{% endif %}>개요</a>
+  <a href="{{ url_for('profile_page', tab='community') }}"{% if tab == 'community' %} aria-current="page"{% endif %}>커뮤니티 활동</a>
+  <a href="{{ url_for('profile_page', tab='settings') }}"{% if tab == 'settings' %} aria-current="page"{% endif %}>계정 설정</a>
+</nav>
+
+{% if tab == 'overview' %}
+<section class="me-sec" aria-labelledby="me-recent">
+  <div class="me-sec-head"><h2 class="me-h" id="me-recent">최근 진단</h2>{% if stats.diagnoses > recent|length %}<a class="text-link" href="{{ url_for('diagnoses_page') }}">전체 {{ stats.diagnoses }}건 보기</a>{% endif %}</div>
+  {% if recent %}<ul class="me-list" data-testid="profile-recent">{% for c in recent %}<li><a class="me-row" href="{{ c.url }}">
+    <span class="me-row-main"><span class="me-row-title">{{ c.d.site }}</span>{% if c.headline %}<span class="me-row-sub">{{ c.headline }}</span>{% endif %}</span>
+    <span class="me-row-side"><span class="chip chip-{{ c.tone }}">{{ c.status_text }}{% if c.progress %} {{ c.progress }}{% endif %}</span><span class="me-date">{{ c.created }}</span></span></a></li>{% endfor %}</ul>
+  {% else %}<p class="empty">아직 진단이 없습니다. <a class="text-link" href="{{ url_for('diagnoses_page') }}">사이트 주소로 첫 진단을 시작하세요.</a></p>{% endif %}
+</section>
+<section class="me-sec" aria-labelledby="me-sites">
+  <div class="me-sec-head"><h2 class="me-h" id="me-sites">최근 프로젝트</h2>{% if stats.sites > sites|length %}<a class="text-link" href="{{ url_for('projects') }}">전체 {{ stats.sites }}개 보기</a>{% endif %}</div>
+  {% if sites %}<ul class="me-list">{% for p in sites %}<li><a class="me-row" href="{{ url_for('project_detail', project_id=p.id) }}">
+    <span class="me-row-main"><span class="me-row-title">{{ p.name }}</span><span class="me-row-sub">진단 {{ p.diagnoses }}건 · 과제 기록 {{ p.runs }}건</span></span>
+    <span class="me-row-side">{% if p.last_diagnosis %}<span class="chip chip-{{ status_tone.get(p.last_diagnosis.status, 'idle') }}">{{ status_text.get(p.last_diagnosis.status, p.last_diagnosis.status) }}</span>{% endif %}<span class="me-date">{{ relative_time(p.last_activity) if p.last_activity else '' }}</span></span></a></li>{% endfor %}</ul>
+  {% else %}<p class="empty">진단하면 사이트별 프로젝트가 자동으로 생깁니다.</p>{% endif %}
+</section>
+
+{% elif tab == 'community' %}
+<section class="me-sec" aria-labelledby="me-reports">
+  <div class="me-sec-head"><h2 class="me-h" id="me-reports">내가 공개한 진단</h2><a class="text-link" href="{{ url_for('explore_page') }}">사이트 탐색</a></div>
+  {% if reports %}<ul class="me-list" data-testid="my-reports">{% for r in reports %}<li><a class="me-row" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}#community">
+    <span class="me-row-main"><span class="me-row-title">{{ r.host }}</span><span class="me-row-sub">{{ r.headline or r.industry_text }}</span></span>
+    <span class="me-row-side"><span class="chip {{ 'chip-done' if r.visibility == 'community' else '' }}">{{ visibility_text[r.visibility] }}</span><span class="me-date">{{ (r.withdrawn_at if r.visibility != 'community' and r.withdrawn_at else r.published_at or '')[:10] }}</span></span></a></li>{% endfor %}</ul>
+  {% else %}<p class="empty">공개한 진단이 없습니다. 진단 리포트 아래 ‘커뮤니티’에서 공개할 수 있고, 언제든 취소할 수 있습니다.</p>{% endif %}
+</section>
+<section class="me-sec" aria-labelledby="my-comments">
+  <div class="me-sec-head"><h2 class="me-h" id="my-comments">내가 쓴 의견</h2><a class="text-link" href="{{ url_for('community_page') }}">UX 커뮤니티</a></div>
+  {% if comments %}<ul class="me-list" data-testid="my-comments">{% for c in comments %}<li class="me-row-wrap">
+    <a class="me-row" href="{{ url_for('diagnosis_page', diagnosis_id=c.diagnosis_id) }}#{{ c.id }}">
+      <span class="me-row-main"><span class="me-row-title">{{ c.host or '비공개된 진단' }}</span><span class="me-row-sub">{{ c.body[:120] }}</span></span>
+      <span class="me-row-side">{% if c.hidden_at %}<span class="chip chip-error">관리자가 숨김</span>{% elif not c.host %}<span class="chip">비공개됨</span>{% endif %}<span class="me-date">{{ c.created_at[:10] }}</span></span></a>
+    <form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}"><input type="hidden" name="back" value="{{ url_for('profile_page', tab='community') }}"><button class="btn line sm" type="submit" aria-label="이 의견 지우기">지우기</button></form></li>{% endfor %}</ul>
+  {% else %}<p class="empty">쓴 의견이 없습니다. 공개된 진단의 문제마다 의견을 남길 수 있습니다.</p>{% endif %}
+</section>
+
+{% else %}
+<section class="me-sec me-set" id="profile" aria-labelledby="set-profile">
+  <h2 class="me-h" id="set-profile">프로필</h2>
+  <form method="post" action="{{ url_for('profile_update') }}" class="me-form" data-testid="profile-form">
+    <label class="field-label" for="p-display">이름</label>
+    <p class="small" id="p-display-help">의견 옆에 보이는 이름입니다. 이미 쓴 의견의 이름은 바뀌지 않습니다.</p>
+    <div class="inline-actions"><input id="p-display" name="name" value="{{ current_user.display_name }}" maxlength="40" required aria-describedby="p-display-help">
+      <button class="btn line sm" type="submit">저장</button></div>
   </form>
-  <p class="small"><a class="text-link" href="{{ url_for('diagnoses_page') }}">내 진단</a> · <a class="text-link" href="{{ url_for('projects') }}">내 프로젝트</a></p>
+  <p class="small">이메일 {{ current_user.email }} · 이메일은 바꿀 수 없고 다른 사람에게 보이지 않습니다.</p>
 </section>
-<section class="panel" aria-labelledby="p-reports">
-  <h2 class="section-title" id="p-reports">내가 공개한 진단</h2>
-  {% if reports %}<ul class="run-list">{% for r in reports %}<li><a class="run-row" href="{{ url_for('diagnosis_page', diagnosis_id=r.diagnosis_id) }}#community">
-    <span class="run-verdict">{{ visibility_text[r.visibility] }}</span><span class="run-goal">{{ r.host }} <span class="sub">{{ r.headline }}</span></span>
-    <span class="run-meta"><span>{{ (r.published_at or '')[:10] }}</span></span></a></li>{% endfor %}</ul>
-  {% else %}<p class="small">공개한 진단이 없습니다. 진단 리포트 아래 ‘커뮤니티’에서 공개할 수 있습니다.</p>{% endif %}
+<section class="me-sec me-set" id="privacy" aria-labelledby="set-privacy">
+  <h2 class="me-h" id="set-privacy">공개 범위</h2>
+  <ul class="me-facts">
+    <li>새 진단은 <b>비공개</b>입니다. 나와 내 작업 공간 사람만 봅니다.</li>
+    <li>공개는 진단마다 따로 정합니다. 리포트 아래 ‘커뮤니티’에서 공개하거나 취소합니다.</li>
+    <li>지금 커뮤니티에 공개한 진단: <a class="text-link" href="{{ url_for('profile_page', tab='community') }}">{{ stats.public }}건</a></li>
+  </ul>
 </section>
-<section class="panel" aria-labelledby="p-comments">
-  <h2 class="section-title" id="p-comments">내가 쓴 의견</h2>
-  {% if comments %}<ul class="run-list" data-testid="my-comments">{% for c in comments %}<li class="hub-mine">
-    <a class="run-row" href="{{ url_for('diagnosis_page', diagnosis_id=c.diagnosis_id) }}#{{ c.id }}"><span class="run-verdict">{{ c.host or '비공개된 진단' }}</span>
-      <span class="run-goal">{{ c.body[:120] }}{% if c.hidden_at %} <span class="sub">관리자가 숨김</span>{% endif %}</span><span class="run-meta"><span>{{ c.created_at[:10] }}</span></span></a>
-    <form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}"><input type="hidden" name="back" value="{{ url_for('profile_page') }}"><button class="btn line sm" type="submit">지우기</button></form></li>{% endfor %}</ul>
-  {% else %}<p class="small">쓴 의견이 없습니다.</p>{% endif %}
+<section class="me-sec me-set" id="security" aria-labelledby="set-security">
+  <h2 class="me-h" id="set-security">비밀번호와 보안</h2>
+  <form method="post" action="{{ url_for('profile_password') }}" class="me-form" data-testid="password-form">
+    <label class="field-label" for="pw-current">지금 비밀번호</label>
+    <input id="pw-current" name="current" type="password" autocomplete="current-password" required>
+    <label class="field-label" for="pw-new">새 비밀번호</label>
+    <input id="pw-new" name="new" type="password" autocomplete="new-password" minlength="{{ min_password }}" required aria-describedby="pw-new-help">
+    <p class="small" id="pw-new-help">{{ min_password }}자 이상</p>
+    <div><button class="btn line sm" type="submit">비밀번호 바꾸기</button></div>
+  </form>
+  <p class="small">로그인을 15분 안에 5번 틀리면 15분 동안 막힙니다. 비밀번호를 잊었다면 아직은 메일로 찾을 수 없으니 <a class="text-link" href="{{ url_for('contact_page') }}">문의</a>해 주세요.</p>
+  <form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm" type="submit">로그아웃</button></form>
 </section>
+<section class="me-sec me-set" id="notify" aria-labelledby="set-notify">
+  <h2 class="me-h" id="set-notify">알림</h2>
+  <p class="small">DETOUR AI는 아직 메일이나 푸시 알림을 보내지 않습니다. 내가 의견을 쓴 진단은 <a class="text-link" href="{{ url_for('profile_page', tab='community') }}">커뮤니티 활동</a>에서 바로 열어 새 답글을 볼 수 있습니다.</p>
+</section>
+{% endif %}
 {% endblock %}

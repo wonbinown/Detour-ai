@@ -1,6 +1,7 @@
 """D-047 UX 커뮤니티: 공개(동의·개인정보 확인) → 사이트 탐색 → 문제별 토론·공감·신고·관리자 처리 → 문제 상태 → 공개 취소.
 실제 Postgres(pgserver)와 실제 진단 기록(동양미래대 실행)을 복제해 쓴다. LLM은 가짜(OpenAI 호출 없음)."""
 import os
+import re
 import shutil
 import unittest
 from pathlib import Path
@@ -8,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src import access, community_hub, diagnosis, web_app
+from src import access, community_hub, diagnosis, platform_db, web_app
 from tests.test_accounts_pg import PgLoginBase, setUpModule, tearDownModule  # noqa: F401 — 같은 내장 Postgres
 
 pytestmark = pytest.mark.unit
@@ -22,6 +23,9 @@ class CommunityFlowTest(PgLoginBase):
         super().setUp()
         self.more = patch.dict(os.environ, {"DETOUR_LLM_PROVIDER": "fake", "DETOUR_PLATFORM_ADMINS": "admin@example.com"})
         self.more.start()
+        with community_hub._db(self.root) as conn:  # 같은 내장 Postgres를 쓰므로 테스트마다 커뮤니티 표를 비운다
+            conn.execute("TRUNCATE hub_reports, hub_comments, hub_agrees, hub_flags, hub_issue_status")
+            conn.commit()
         for sub in ("path_runs", "judgements", "friction_analysis"):
             if (SRC / sub / RUN).exists():
                 shutil.copytree(SRC / sub / RUN, self.root / "data" / sub / RUN)
@@ -111,9 +115,9 @@ class CommunityFlowTest(PgLoginBase):
         self.assertNotIn(anchor, [f["anchor"] for f in community_hub.unresolved(self.root) if f["diagnosis_id"] == did])
 
         self.assertEqual(viewer.get("/community?tab=latest").status_code, 200)
-        self.assertIn("관리자가 숨김", viewer.get("/me").get_data(as_text=True))
+        self.assertIn("관리자가 숨김", viewer.get("/me?tab=community").get_data(as_text=True))
         viewer.post("/me", data={"name": "새 이름"})
-        self.assertIn('value="새 이름"', viewer.get("/me").get_data(as_text=True))
+        self.assertIn('value="새 이름"', viewer.get("/me?tab=settings").get_data(as_text=True))
 
         # 공개 취소: 다시 소유자만
         owner.post(f"/d/{did}/withdraw")
@@ -121,6 +125,35 @@ class CommunityFlowTest(PgLoginBase):
         self.assertEqual(viewer.get(f"/screenshots/{RUN}/step_001.png").status_code, 404)
         self.assertNotIn("www.dongyang.ac.kr", viewer.get("/explore").get_data(as_text=True))
         self.assertEqual(owner.get(f"/d/{did}").status_code, 200)
+
+    def test_my_page_counts_and_tabs(self):
+        owner = self.visitor()
+        self.signup(owner, "me@example.com", "나")
+        did = self.owned_diagnosis(owner)
+        owner.post(f"/d/{did}/publish", data={"industry": "education", "pii_confirmed": "yes"})
+        owner.post(f"/d/{did}/comments", data={"body": "내 의견", "anchor": community_hub.get_report(self.root, did)["findings"][0]["anchor"]})
+        page = owner.get("/me").get_data(as_text=True)
+        stats = page[page.index('data-testid="profile-stats"'):page.index("</dl>")]
+        self.assertEqual([int(n) for n in re.findall(r'">(\d+)</a>', stats)], [1, 1, 1])  # 진단·사이트·의견
+        self.assertIn("공개한 진단 1", stats)
+        self.assertIn(f"/d/{did}", page)  # 최근 진단 → 상세
+        self.assertIn("www.dongyang.ac.kr", page)  # 최근 프로젝트
+        community = owner.get("/me?tab=community").get_data(as_text=True)
+        self.assertIn("커뮤니티 공개", community)
+        self.assertIn("내 의견", community)
+        self.assertIn('data-testid="password-form"', owner.get("/me?tab=settings").get_data(as_text=True))
+        self.assertEqual(owner.get("/projects").status_code, 200)  # Postgres 계정 공간도 프로젝트 색인에 들어간다
+        self.assertIn("/auth/login", self.visitor().get("/me").headers["Location"])
+
+    def test_change_password(self):
+        c = self.visitor()
+        self.signup(c, "pw@example.com", "비번")
+        c.post("/me/password", data={"current": "wrong-password", "new": "newpassword123"})
+        self.assertIn("지금 비밀번호가 맞지 않습니다", c.get("/me?tab=settings").get_data(as_text=True))
+        c.post("/me/password", data={"current": "password123", "new": "short"})
+        c.post("/me/password", data={"current": "password123", "new": "newpassword123"})
+        self.assertIsNone(platform_db.authenticate(self.root, "pw@example.com", "password123"))
+        self.assertTrue(platform_db.authenticate(self.root, "pw@example.com", "newpassword123"))
 
     def test_only_owner_can_publish(self):
         owner, other = self.visitor(), self.visitor()

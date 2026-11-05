@@ -306,9 +306,11 @@ def project_id_for(origin: str, workspace_id: str | None = None) -> str:
 
 def _ensure_project(conn: sqlite3.Connection, origin: str, workspace_id: str = LOCAL_WORKSPACE) -> str:
     pid = project_id_for(origin, workspace_id)
-    if workspace_id.startswith("ws_guest_"):  # 비로그인 방문자의 익명 공간(access.guest_workspace): 색인용 행을 둔다
+    # 이 SQLite에 없는 공간에도 색인용 행을 둔다: 비로그인 방문자의 익명 공간(access.guest_workspace), 그리고
+    # 계정이 Postgres에 있을 때의 계정 공간(D-046 — 진짜 공간 행은 Postgres에, 여기는 다시 세는 색인뿐이다)
+    if workspace_id.startswith("ws_guest_") or (workspace_id != LOCAL_WORKSPACE and database_url()):
         conn.execute("INSERT INTO workspaces (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
-                     (workspace_id, "익명 방문자", _now()))
+                     (workspace_id, "익명 방문자" if workspace_id.startswith("ws_guest_") else "계정 공간(색인)", _now()))
     conn.execute("INSERT INTO projects (id, workspace_id, origin, name, created_at) VALUES (?, ?, ?, ?, ?) "
                  "ON CONFLICT(id) DO NOTHING", (pid, workspace_id, origin, urlparse(origin).netloc, _now()))
     return pid
@@ -552,7 +554,7 @@ def get_user(project_root: Path, user_id: str | None) -> dict | None:
     if not user_id:
         return None
     with contextlib.closing(account_db(project_root)) as conn:
-        row = conn.execute("SELECT id, display_name, email FROM users WHERE id = ?", (user_id,)).fetchone()
+        row = conn.execute("SELECT id, display_name, email, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
     return dict(row) if row else None
 
 
@@ -562,6 +564,25 @@ def update_display_name(project_root: Path, user_id: str, name: str) -> None:
         raise AuthError("이름을 입력해 주세요.")
     with contextlib.closing(account_db(project_root)) as conn:
         conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (name, user_id))
+        conn.commit()
+
+
+def change_password(project_root: Path, user_id: str, current: str, new: str) -> None:
+    """지금 비밀번호를 확인하고 바꾼다. 틀린 시도도 감사 기록에 남긴다(값은 남기지 않음)."""
+    from werkzeug.security import check_password_hash, generate_password_hash
+    if len(new or "") < MIN_PASSWORD:
+        raise AuthError(f"새 비밀번호는 {MIN_PASSWORD}자 이상으로 정해 주세요.")
+    with contextlib.closing(account_db(project_root)) as conn:
+        row = conn.execute("SELECT password_hash FROM auth_identities WHERE provider = 'local' AND user_id = ?", (user_id,)).fetchone()
+        if not (row and row["password_hash"] and check_password_hash(row["password_hash"], current or "")):
+            audit(conn, "change_password", "failed", user_id)
+            conn.commit()
+            raise AuthError("지금 비밀번호가 맞지 않습니다.")
+        if check_password_hash(row["password_hash"], new):
+            raise AuthError("지금과 다른 비밀번호를 정해 주세요.")
+        conn.execute("UPDATE auth_identities SET password_hash = ? WHERE provider = 'local' AND user_id = ?",
+                     (generate_password_hash(new), user_id))
+        audit(conn, "change_password", "ok", user_id)
         conn.commit()
 
 

@@ -322,3 +322,57 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
   .run-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .new-diag-panel { padding: 18px 16px 14px; }
 }
+
+/* ── 마이페이지(/me): 머리말 → 요약 한 줄 → 탭. 카드는 요약 띠 하나뿐, 목록은 줄로. 호박색은 지금 탭 밑줄에만 ── */
+.me-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 18px; margin-bottom: 24px; }
+.me-avatar { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 26px; font-weight: 700; }
+.me-name { margin: 0; font-size: var(--fs-xl); }
+.me-sub { margin: 4px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.me-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.me-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 28px; border-radius: var(--r-card); background: var(--sheet); }
+.me-stats > div { padding: 16px 20px; }
+.me-stats > div + div { border-left: 1px solid var(--rule); }
+.me-stats dt { font-size: var(--fs-s); color: var(--ink-2); }
+.me-stats dd { margin: 0; }
+.me-stats dd a { display: inline-block; font-size: 30px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); text-decoration: none; font-variant-numeric: tabular-nums; }
+.me-stats dd a:hover { text-decoration: underline; }
+.me-stat-sub { font-size: var(--fs-s); color: var(--ink-2); }
+.me-tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.me-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ink-2); text-decoration: none; font-weight: 600; white-space: nowrap; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.me-tabs a:hover { color: var(--ink); }
+.me-tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--amber); }
+.me-sec { padding: 20px 0 8px; }
+.me-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 8px; }
+.me-h { margin: 0; font-size: 19px; font-weight: 680; letter-spacing: -.02em; }
+.me-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.me-list > li { border-bottom: 1px solid var(--rule); }
+.me-row { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 8px; color: var(--ink); text-decoration: none; }
+.me-row:hover { background: var(--sheet); }
+.me-row-main { display: grid; gap: 2px; min-width: 0; }
+.me-row-title { font-weight: 650; overflow-wrap: anywhere; }
+.me-row-sub { font-size: var(--fs-s); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-row-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.me-date { font-size: var(--fs-s); color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 5.5em; text-align: right; }
+.me-row-wrap { display: flex; align-items: center; gap: 8px; }
+.me-row-wrap .me-row { flex: 1; min-width: 0; }
+.me-set { max-width: 640px; border-bottom: 1px solid var(--rule); padding-bottom: 20px; }
+.me-set:last-child { border-bottom: 0; }
+.me-sec, .me-set { scroll-margin-top: 72px; }
+.me-form { display: grid; gap: 6px; margin: 10px 0 8px; max-width: 420px; }
+.me-form .small { margin: 0; }
+.me-form input { font: inherit; width: 100%; max-width: 100%; box-sizing: border-box; }
+.me-form .inline-actions { flex-wrap: nowrap; }
+.me-form .inline-actions input { flex: 1; min-width: 0; }
+.me-facts { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+@media (max-width: 720px) {
+  .me-head { grid-template-columns: auto minmax(0, 1fr); }
+  .me-acts { grid-column: 1 / -1; }
+  .me-avatar { width: 52px; height: 52px; font-size: 22px; }
+  .me-stats > div { padding: 12px; }
+  .me-stats dt, .me-stat-sub { font-size: 12px; }
+  .me-stats dd a { font-size: 24px; }
+  .me-row { flex-direction: column; align-items: flex-start; }
+  .me-row-side { width: 100%; justify-content: space-between; }
+  .me-row-sub { white-space: normal; }
+  .me-date { text-align: left; min-width: 0; }
+}
