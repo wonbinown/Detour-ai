@@ -409,7 +409,7 @@ select.me-input { padding-right: 34px; background: var(--paper) url("data:image/
 .xp-field { display: grid; gap: 6px; min-width: 0; }
 .xp-field label { font-size: var(--fs-s); font-weight: 650; color: var(--ink); }
 .xp-actions { display: flex; gap: 8px; }
-.xp-cats { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--rule); margin-bottom: 12px; scrollbar-width: thin; }
+.xp-cats { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--rule); margin-bottom: 12px; scrollbar-width: thin; }
 .xp-cats a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--ink-2); text-decoration: none; font-weight: 600; white-space: nowrap; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .xp-cats a:hover { color: var(--ink); }
 .xp-cats a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--amber); }
@@ -450,6 +450,8 @@ select.me-input { padding-right: 34px; background: var(--paper) url("data:image/
 .xp-tasks .xp-verdict { margin-left: 4px; vertical-align: 1px; }
 .xp-go { margin-top: auto; align-self: flex-start; }
 .xp-card .xp-tasks + .xp-go, .xp-card .xp-stat + .xp-go { margin-top: 12px; }
+.xp-group { margin: 0 0 32px; }
+.xp-group .me-h .xp-n { font-size: 14px; margin-left: 4px; }
 .xp-pages { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 22px 0 0; font-size: var(--fs-s); color: var(--ink-2); }
 .xp-empty { display: grid; gap: 12px; justify-items: start; padding: 24px; border-radius: 14px; background: var(--sheet); }
 .xp-empty p { margin: 0; color: var(--ink-2); }

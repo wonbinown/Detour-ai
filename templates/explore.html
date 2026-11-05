@@ -1,6 +1,21 @@
 {% extends "base.html" %}
 {% block title %}사이트 탐색 — DETOUR AI{% endblock %}
 {% block content %}
+{% macro site_card(s, hl) %}
+  <li class="xp-card">
+    <div class="xp-card-top">{% if hl == 2 %}<span class="xp-cat">{{ s.category_text }}</span>{% endif %}{% if s.source == 'operator' %}<span class="xp-src">운영팀 등록</span>{% endif %}</div>
+    <h{{ hl }} class="xp-name"><a href="{{ url_for('explore_site', host=s.key) }}">{{ s.name }}</a></h{{ hl }}>
+    <p class="xp-domain">{{ s.domain }}</p>
+    {% if s.description %}<p class="xp-desc">{{ s.description }}</p>{% endif %}
+    <p class="xp-stat">{% if s.public_count %}공개 진단 {{ s.public_count }}건 · 최근 진단 {{ s.latest_run }}{% else %}아직 공개 진단 없음{% endif %}</p>
+    {% if card_tasks.get(s.key) %}
+    <div class="xp-tasks"><p class="xp-tasks-h">공개 진단의 과제</p><ul>{% for t in card_tasks[s.key] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>
+    {% elif s.candidate_tasks %}
+    <div class="xp-tasks"><p class="xp-tasks-h">진단해 볼 과제 <span class="sub">(아직 실행하지 않음)</span></p><ul>{% for t in s.candidate_tasks[:2] %}<li>{{ t }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <a class="me-btn xp-go" href="{{ url_for('explore_site', host=s.key) }}">사이트 기록 보기</a>
+  </li>
+{% endmacro %}
 {# 사이트 탐색(D-049). 사이트 정보는 운영팀 등록 또는 공개 진단에서 생긴 것, 판정·과제 결과는 소유자가 커뮤니티에 공개한 진단에서만 온다.
    비공개 진단은 목록·집계·검색에 들어오지 않는다. 실행하지 않은 과제는 '진단해 볼 과제'로만 쓴다. #}
 <h1 class="page-title">사이트 탐색</h1>
@@ -48,23 +63,21 @@
 <p class="xp-note" data-testid="explore-no-public">아직 커뮤니티에 공개된 진단이 없습니다. 지금 보이는 것은 운영팀이 등록한 사이트 정보와 진단해 볼 과제뿐이며, 판정이나 문제는 없습니다.</p>
 {% endif %}
 {% if data.sites %}
-<ul class="xp-grid" data-testid="explore-list">
-  {% for s in data.sites %}
-  <li class="xp-card">
-    <div class="xp-card-top"><span class="xp-cat">{{ s.category_text }}</span>{% if s.source == 'operator' %}<span class="xp-src">운영팀 등록</span>{% endif %}</div>
-    <h2 class="xp-name"><a href="{{ url_for('explore_site', host=s.key) }}">{{ s.name }}</a></h2>
-    <p class="xp-domain">{{ s.domain }}</p>
-    {% if s.description %}<p class="xp-desc">{{ s.description }}</p>{% endif %}
-    <p class="xp-stat">{% if s.public_count %}공개 진단 {{ s.public_count }}건 · 최근 진단 {{ s.latest_run }}{% else %}아직 공개 진단 없음{% endif %}</p>
-    {% if card_tasks.get(s.key) %}
-    <div class="xp-tasks"><p class="xp-tasks-h">공개 진단의 과제</p><ul>{% for t in card_tasks[s.key] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>
-    {% elif s.candidate_tasks %}
-    <div class="xp-tasks"><p class="xp-tasks-h">진단해 볼 과제 <span class="sub">(아직 실행하지 않음)</span></p><ul>{% for t in s.candidate_tasks[:2] %}<li>{{ t }}</li>{% endfor %}</ul></div>
-    {% endif %}
-    <a class="me-btn xp-go" href="{{ url_for('explore_site', host=s.key) }}">사이트 기록 보기</a>
-  </li>
-  {% endfor %}
-</ul>
+{% if data.groups %}
+<div data-testid="explore-list">
+{% for gr in data.groups %}
+<section class="xp-group" aria-labelledby="xp-g-{{ gr.key }}" data-testid="explore-group-{{ gr.key }}">
+  <div class="me-sec-head"><h2 class="me-h" id="xp-g-{{ gr.key }}">{{ gr.label }} <span class="xp-n">{{ gr.total }}</span></h2>
+    {% if gr.key in categories %}<a class="text-link" href="{{ qs(category=gr.key, page='') }}">{{ gr.label }}{% if gr.total > gr.sites|length %} {{ gr.total }}개 모두{% else %}만{% endif %} 보기</a>{% endif %}</div>
+  <ul class="xp-grid">{% for s in gr.sites %}
+{{ site_card(s, 3) }}{% endfor %}</ul>
+</section>
+{% endfor %}
+</div>
+{% else %}
+<ul class="xp-grid" data-testid="explore-list">{% for s in data.sites %}
+{{ site_card(s, 2) }}{% endfor %}</ul>
+{% endif %}
 {% if data.pages > 1 %}
 <nav class="xp-pages" aria-label="페이지">
   {% if data.page > 1 %}<a class="me-btn" href="{{ qs(page=data.page - 1) }}">이전</a>{% endif %}

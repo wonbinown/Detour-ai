@@ -24,7 +24,7 @@ def counts(page: str) -> tuple:
 
 
 def names(page: str) -> list:
-    return re.findall(r'<h2 class="xp-name"><a href="[^"]+">([^<]+)</a>', page)
+    return re.findall(r'<h[23] class="xp-name"><a href="[^"]+">([^<]+)</a>', page)
 
 
 @unittest.skipUnless((SRC / "path_runs" / RUN).exists(), "실제 실행 기록이 필요합니다")
@@ -80,8 +80,14 @@ class ExploreTest(PgLoginBase):
         self.assertIn("진단해 볼 과제", page)
         for label in ("분야", "진단 상태", "정렬"):
             self.assertIn(f">{label}</label>", page)
-        self.assertEqual(len(names(page)), 12)  # 한 쪽 12개
-        self.assertEqual(len(names(c.get("/explore?page=2").get_data(as_text=True))), 6)
+        self.assertEqual(len(names(page)), 18)  # 전체: 분야별로 나눠 모두
+        groups = re.findall(r'data-testid="explore-group-(\w+)"', page)
+        self.assertEqual(groups, list(community_hub.CATEGORIES))  # 분야 순서대로
+        edu_sec = page[page.index('data-testid="explore-group-education"'):page.index('data-testid="explore-group-shopping"')]
+        self.assertEqual(sorted(names(edu_sec)), sorted(["인프런", "패스트캠퍼스", "K-MOOC"]))
+        with patch.object(community_hub, "SITE_PAGE", 2):  # 분야 하나를 고르면 페이지 나누기
+            self.assertEqual(len(names(c.get("/explore?category=education").get_data(as_text=True))), 2)
+            self.assertEqual(len(names(c.get("/explore?category=education&page=2").get_data(as_text=True))), 1)
 
         edu = c.get("/explore?category=education").get_data(as_text=True)
         self.assertEqual(sorted(names(edu)), sorted(["인프런", "패스트캠퍼스", "K-MOOC"]))
@@ -95,7 +101,7 @@ class ExploreTest(PgLoginBase):
         self.assertIn("‘없는사이트’에 맞는 사이트가 없습니다", c.get("/explore?q=없는사이트").get_data(as_text=True))
         self.assertIn("아직 공개된 진단이 없습니다", c.get("/explore?state=public").get_data(as_text=True))
         self.assertEqual(len(names(c.get("/explore?state=none&category=devtools").get_data(as_text=True))), 3)
-        by_name = names(c.get("/explore?sort=name").get_data(as_text=True))
+        by_name = names(c.get("/explore?sort=name&category=public").get_data(as_text=True))
         self.assertEqual(by_name, sorted(by_name, key=str.lower))
         self.assertIn("category=public", c.get("/explore?q=gov&sort=name").get_data(as_text=True))  # 분야 링크가 검색·정렬을 유지
         self.assertIn("sort=name", c.get("/explore?q=gov&sort=name").get_data(as_text=True))

@@ -30,6 +30,7 @@ CATEGORY_TASKS = {"education": "입문 강좌의 가격과 수강 조건 확인�
                   "devtools": "시작 가이드를 찾아 첫 설정 절차 확인하기", "community": "관심 주제의 글과 이용 규칙 찾기"}
 SEED_FILE = Path(__file__).resolve().parent / "knowledge" / "explore_sites_v1.json"
 SITE_PAGE = 12
+GROUP_LIMIT = 6
 PROBLEM_TYPES = {"navigation": "탐색", "link_label": "링크명", "structure": "정보 구조", "input_error": "입력 오류",
                  "feedback": "피드백", "accessibility": "접근성", "visual": "시각적 UI", "other": "기타"}
 # 발견 종류(result_view.build_findings의 code) → UX 문제 유형
@@ -307,11 +308,16 @@ def explore_index(root: Path, q: str = "", category: str = "", state: str = "", 
     else:  # 최근 공개 진단순, 공개 진단이 없는 사이트는 그 뒤에 이름순
         rows.sort(key=lambda x: x["name"].lower())
         rows.sort(key=lambda x: x["latest_published"], reverse=True)
+    base = {"matched": len(rows), "total": len(every), "with_public": sum(1 for x in every if x["public_count"]),
+            "category_counts": category_counts}
+    if not category:  # 전체: 분야별로 나눠 분야마다 GROUP_LIMIT개까지(더 있으면 그 분야 보기로), 페이지 나누기 없음
+        groups = [{"key": k, "label": v, "total": sum(1 for x in rows if x["category"] == k),
+                   "sites": [x for x in rows if x["category"] == k][:GROUP_LIMIT]} for k, v in INDUSTRIES.items()]
+        groups = [gr for gr in groups if gr["total"]]
+        return {**base, "groups": groups, "sites": [x for gr in groups for x in gr["sites"]], "page": 1, "pages": 1}
     pages = max(1, -(-len(rows) // SITE_PAGE))
     page = min(max(1, page), pages)
-    return {"sites": rows[(page - 1) * SITE_PAGE: page * SITE_PAGE], "matched": len(rows), "page": page, "pages": pages,
-            "total": len(every), "with_public": sum(1 for x in every if x["public_count"]),
-            "category_counts": category_counts}
+    return {**base, "groups": None, "sites": rows[(page - 1) * SITE_PAGE: page * SITE_PAGE], "page": page, "pages": pages}
 
 
 def explore_site(root: Path, host: str) -> dict | None:
