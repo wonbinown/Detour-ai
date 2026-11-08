@@ -17,7 +17,8 @@ pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[1] / "data"
 RUN = "20261031T070643674800Z_227eaf5d"
 SLUGS = ["error-suggestion", "ai-judgement-review", "explore-empty-next-step", "empty-community-first-screen",
-         "execution-vs-task-failure", "review-notice-without-duplicates"]
+         "execution-vs-task-failure", "review-notice-without-duplicates", "tasks-without-answers",
+         "tree-testing-menu-only", "pick-ux-issues-for-release"]
 
 
 def titles(page: str) -> list:
@@ -77,7 +78,7 @@ class CommunityPostsTest(PgLoginBase):
             conn.commit()
         self.assertEqual(community_hub.seed_posts(self.root), 0)
         with community_hub._db(self.root) as conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hub_posts").fetchone()[0], 6)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hub_posts").fetchone()[0], len(SLUGS))
             self.assertEqual(conn.execute("SELECT title FROM hub_posts WHERE slug = 'error-suggestion'").fetchone()[0], "운영 중 고친 제목")
 
     def test_team_publishes_and_internal_note_stays_internal(self):
@@ -87,7 +88,7 @@ class CommunityPostsTest(PgLoginBase):
         self.assertEqual(user.get("/community/p/error-suggestion").status_code, 404)
         self.assertEqual(user.get("/community?scope=team").status_code, 200)
         self.assertEqual(titles(user.get("/community?scope=team").get_data(as_text=True)), [])  # 일반 사용자는 팀 보기 없음
-        self.assertEqual(len(titles(team.get("/community?scope=team").get_data(as_text=True))), 6)
+        self.assertEqual(len(titles(team.get("/community?scope=team").get_data(as_text=True))), len(SLUGS))
         draft = team.get("/community/p/error-suggestion").get_data(as_text=True)
         self.assertIn('data-testid="internal-note"', draft)
         self.assertIn("공개되지 않음", draft)
