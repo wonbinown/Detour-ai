@@ -685,7 +685,15 @@ def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) 
             raise ObserverError(_browser_launch_error_message(e)) from e
 
         try:
-            page_data = _observe_page(browser, url, headless, policy, guard_log)
+            # 첫 화면이 열린 직후 스스로 다른 주소로 한 번 더 넘어가는 사이트(예: 정부24)는 읽는 도중
+            # 문서가 바뀌어 실패할 수 있다. 그 경우만 한 번 다시 연다(다른 오류는 그대로 실패)
+            for attempt in (1, 2):
+                try:
+                    page_data = _observe_page(browser, url, headless, policy, guard_log)
+                    break
+                except Exception as e:  # noqa: BLE001
+                    if attempt == 2 or "Execution context was destroyed" not in str(e):
+                        raise
         finally:
             # 관찰 도중 오류가 나도 브라우저는 항상 정리한다.
             browser.close()

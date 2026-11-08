@@ -451,7 +451,7 @@ def validation_text(code):
 
 
 # 첫 화면 '예시로 해보기' 주소: 사이트 탐색의 운영팀 등록 사이트 가운데 로그인 없이 과제를 해 볼 수 있는 곳(D-049·D-052)
-HOME_EXAMPLES = [("정부24", "https://www.gov.kr/"), ("인프런", "https://www.inflearn.com/"), ("GitHub Docs", "https://docs.github.com/")]
+HOME_EXAMPLES = [("정부24", "https://www.gov.kr/"), ("K-MOOC", "https://www.kmooc.kr/"), ("GitHub Docs", "https://docs.github.com/")]
 
 
 def _home(form_error=None, prefill_url=None, status=200):
