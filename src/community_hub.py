@@ -767,24 +767,33 @@ def related_posts(root: Path, post: dict, limit: int = 3) -> list:
 
 
 def seed_posts(root: Path, path: Path = POST_SEED_FILE) -> int:
-    """초기 글(운영팀 초안). 이미 있는 seed_key는 건드리지 않는다 — 운영 중 고친 글·공개 상태를 덮어쓰지 않는다."""
+    """초기 운영팀 글(공개·게시됨, 2026-11-08 운영팀 결정). 이미 있는 글 중 사람이 한 번도 고치지 않은 것(updated_at = created_at,
+    작성자 team_seed)만 파일 내용으로 맞추고 공개한다. 사람이 고친 글·공개 취소한 글은 건드리지 않는다. 몇 번 돌려도 같다."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    added = 0
+    changed = 0
     with _db(root) as conn:
         for x in data["posts"]:
             assert x["kind"] in POST_KINDS and all(t in POST_TAGS for t in x["tags"])
-            if conn.execute("SELECT 1 FROM hub_posts WHERE seed_key = ? OR slug = ?", (x["seed_key"], x["slug"])).fetchone():
-                continue
+            fields = (x["kind"], x["title"], x["summary"], x["body"], ",".join(x["tags"]), 1 if x.get("featured") else 0,
+                      x.get("internal_note") or "", json.dumps(x.get("sources") or [], ensure_ascii=False),
+                      json.dumps(x.get("related") or {}, ensure_ascii=False))
+            row = conn.execute("SELECT * FROM hub_posts WHERE seed_key = ? OR slug = ?", (x["seed_key"], x["slug"])).fetchone()
             now = _now()
-            conn.execute("INSERT INTO hub_posts (id, slug, kind, title, summary, body, tags, visibility, status, author_id, author_name, "
-                         "author_team, featured, internal_note, sources, related, seed_key, created_at, updated_at, published_at) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, 'team', 'review', 'team_seed', 'DETOUR AI 운영팀', 1, ?, ?, ?, ?, ?, ?, ?, NULL)",
-                         (_id("p"), x["slug"], x["kind"], x["title"], x["summary"], x["body"], ",".join(x["tags"]), 1 if x.get("featured") else 0,
-                          x.get("internal_note") or "", json.dumps(x.get("sources") or [], ensure_ascii=False),
-                          json.dumps(x.get("related") or {}, ensure_ascii=False), x["seed_key"], now, now))
-            added += 1
+            if row is None:
+                conn.execute("INSERT INTO hub_posts (id, slug, kind, title, summary, body, tags, visibility, status, author_id, author_name, "
+                             "author_team, featured, internal_note, sources, related, seed_key, created_at, updated_at, published_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, 'public', 'published', 'team_seed', 'DETOUR AI 운영팀', 1, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (_id("p"), x["slug"], *fields[:5], *fields[5:], x["seed_key"], now, now, now))
+                changed += 1
+            elif row["author_id"] == "team_seed" and row["updated_at"] == row["created_at"] and (
+                    (row["kind"], row["title"], row["summary"], row["body"], row["tags"], row["featured"], row["internal_note"] or "",
+                     row["sources"], row["related"]) != fields or not (row["visibility"] == "public" and row["status"] == "published")):
+                conn.execute("UPDATE hub_posts SET kind = ?, title = ?, summary = ?, body = ?, tags = ?, featured = ?, internal_note = ?, "
+                             "sources = ?, related = ?, visibility = 'public', status = 'published', published_at = ? WHERE id = ?",
+                             (*fields, row["published_at"] or now, row["id"]))
+                changed += 1
         conn.commit()
-    return added
+    return changed
 
 
 _posts_seeded: set = set()

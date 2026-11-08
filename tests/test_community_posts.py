@@ -16,6 +16,7 @@ from tests.test_accounts_pg import PgLoginBase, setUpModule, tearDownModule  # n
 pytestmark = pytest.mark.unit
 SRC = Path(__file__).resolve().parents[1] / "data"
 RUN = "20261031T070643674800Z_227eaf5d"
+SEED = __import__("json").loads(community_hub.POST_SEED_FILE.read_text(encoding="utf-8"))["posts"]
 SLUGS = ["error-suggestion", "ai-judgement-review", "explore-empty-next-step", "empty-community-first-screen",
          "execution-vs-task-failure", "review-notice-without-duplicates", "tasks-without-answers",
          "tree-testing-menu-only", "pick-ux-issues-for-release"]
@@ -61,55 +62,71 @@ class CommunityPostsTest(PgLoginBase):
                 "related_posts": "\n".join(post["related"].get("posts") or []), **extra}
         return team.post(f"/community/p/{slug}/edit", data=data)
 
-    def test_seed_is_team_draft_idempotent_and_not_public(self):
+    def test_seed_publishes_untouched_posts_and_keeps_edited_ones(self):
+        """초기 운영팀 글은 공개된다(2026-11-08 운영팀 결정). 예전에 '팀 내부 · 검토 중'으로 들어간 글도, 아무도 고치지 않았으면
+        새 내용으로 맞춰 공개한다. 사람이 고친 글은 건드리지 않는다. 다시 돌려도 바뀌는 것이 없다."""
         visitor = self.visitor()
         page = visitor.get("/community").get_data(as_text=True)
-        self.assertIn("아직 공개된 글이 없습니다", page)  # 초안으로 빈자리를 채우지 않는다
-        self.assertNotIn('data-testid="community-featured"', page)
-        self.assertEqual(titles(page), [])
-        self.assertEqual(titles(visitor.get("/community?q=오류").get_data(as_text=True)), [])
-        for slug in SLUGS:
-            self.assertEqual(visitor.get(f"/community/p/{slug}").status_code, 404)  # 주소를 알아도 없음
+        self.assertEqual(sorted(titles(page)), sorted(SLUGS))
+        self.assertIn('data-testid="community-featured"', page)
+        self.assertEqual(visitor.get("/community/p/tree-testing-menu-only").status_code, 200)
         with community_hub._db(self.root) as conn:
-            rows = conn.execute("SELECT slug, visibility, status, author_team FROM hub_posts ORDER BY slug").fetchall()
-            self.assertEqual(sorted(r["slug"] for r in rows), sorted(SLUGS))
-            self.assertTrue(all((r["visibility"], r["status"], r["author_team"]) == ("team", "review", 1) for r in rows))
-            conn.execute("UPDATE hub_posts SET title = '운영 중 고친 제목' WHERE slug = 'error-suggestion'")
+            rows = conn.execute("SELECT visibility, status, author_team FROM hub_posts").fetchall()
+            self.assertTrue(all((r["visibility"], r["status"], r["author_team"]) == ("public", "published", 1) for r in rows))
+            # 예전 배포 상태 흉내: 고치지 않은 초안 하나, 사람이 고쳐 초안으로 둔 글 하나
+            conn.execute("UPDATE hub_posts SET visibility = 'team', status = 'review', body = '예전 본문', published_at = NULL "
+                         "WHERE slug = 'tasks-without-answers'")
+            conn.execute("UPDATE hub_posts SET visibility = 'team', status = 'draft', title = '운영 중 고친 제목', updated_at = '2099-01-01' "
+                         "WHERE slug = 'error-suggestion'")
             conn.commit()
+        self.assertEqual(community_hub.seed_posts(self.root), 1)
         self.assertEqual(community_hub.seed_posts(self.root), 0)
+        refreshed = community_hub.get_post(self.root, "tasks-without-answers")
+        self.assertTrue(refreshed["is_public"])
+        self.assertNotEqual(refreshed["body"], "예전 본문")
+        kept = community_hub.get_post(self.root, "error-suggestion")
+        self.assertEqual((kept["title"], kept["status"], kept["visibility"]), ("운영 중 고친 제목", "draft", "team"))
+        self.assertEqual(visitor.get("/community/p/error-suggestion").status_code, 404)  # 공개 안 된 글은 주소를 알아도 없음
         with community_hub._db(self.root) as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM hub_posts").fetchone()[0], len(SLUGS))
-            self.assertEqual(conn.execute("SELECT title FROM hub_posts WHERE slug = 'error-suggestion'").fetchone()[0], "운영 중 고친 제목")
+        for slug in SLUGS:  # 공개 글 본문에 '운영 반영 전' 같은 지난 문장이 남지 않았다
+            body = community_hub.get_post(self.root, slug)["body"]
+            self.assertNotIn("아직 배포하지 않았습니다", body)
+            self.assertNotIn("로컬", body)
 
-    def test_team_publishes_and_internal_note_stays_internal(self):
+    def test_team_draft_review_is_not_public_and_internal_note_stays_internal(self):
         team, user, visitor = self.visitor(), self.visitor(), self.visitor()
         self.signup(team, "team@example.com", "운영자")
         self.signup(user, "user@example.com", "사용자")
-        self.assertEqual(user.get("/community/p/error-suggestion").status_code, 404)
-        self.assertEqual(user.get("/community?scope=team").status_code, 200)
-        self.assertEqual(titles(user.get("/community?scope=team").get_data(as_text=True)), [])  # 일반 사용자는 팀 보기 없음
-        self.assertEqual(len(titles(team.get("/community?scope=team").get_data(as_text=True))), len(SLUGS))
-        draft = team.get("/community/p/error-suggestion").get_data(as_text=True)
-        self.assertIn('data-testid="internal-note"', draft)
-        self.assertIn("공개되지 않음", draft)
-
-        # '검토 중'은 공개가 아니다
-        self.publish(team, "error-suggestion", visibility="public", status="review")
-        self.assertEqual(visitor.get("/community/p/error-suggestion").status_code, 404)
-        self.publish(team, "error-suggestion", featured="yes")
+        as_user = user.get("/community?scope=team").get_data(as_text=True)  # 일반 사용자는 팀 보기 없음: 공개 목록 그대로
+        self.assertNotIn('data-testid="community-team"', as_user)
+        self.assertNotIn("팀 내부·초안 글", as_user)
         page = visitor.get("/community/p/error-suggestion").get_data(as_text=True)
         self.assertNotIn("팀 내부 메모", page)
         self.assertNotIn("스크린 리더 확인 담당", page)
         self.assertIn("운영팀(DETOUR AI 운영팀)", page)
         self.assertIn('data-testid="post-toc"', page)
         self.assertIn('href="https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html"', page)
-        self.assertIn('class="cm-block k-official"', page)
-        self.assertIn('class="cm-block k-proposal"', page)
-        self.assertIn('class="cm-block k-verify"', page)
-        listing = visitor.get("/community").get_data(as_text=True)
-        self.assertIn('data-testid="community-featured"', listing)
-        self.assertEqual(titles(listing), ["error-suggestion"])
-        self.assertIn("출처 2개", listing)
+        for key in ("official", "proposal", "verify"):
+            self.assertIn(f'class="cm-block k-{key}"', page)
+        self.assertIn('data-testid="internal-note"', team.get("/community/p/error-suggestion").get_data(as_text=True))
+
+        # 운영팀 새 글: 기본은 팀 내부 · 초안, '검토 중'으로 바꿔도 공개되지 않는다
+        r = team.post("/community/new", data={"kind": "design", "title": "팀 초안 글", "summary": "s", "body": "본문", "tags": ["status"],
+                                              "visibility": "team", "status": "draft", "internal_note": "담당: 운영자"})
+        slug = r.headers["Location"].rsplit("/", 1)[1]
+        self.assertEqual(visitor.get(f"/community/p/{slug}").status_code, 404)
+        self.assertEqual(user.get(f"/community/p/{slug}").status_code, 404)
+        self.assertNotIn(slug, titles(user.get("/community?scope=team").get_data(as_text=True)))
+        self.assertIn(slug, titles(team.get("/community?scope=team").get_data(as_text=True)))
+        self.assertNotIn(slug, titles(visitor.get("/community?q=팀 초안").get_data(as_text=True)))
+        team.post(f"/community/p/{slug}/edit", data={"kind": "design", "title": "팀 초안 글", "body": "본문", "visibility": "public", "status": "review"})
+        self.assertEqual(visitor.get(f"/community/p/{slug}").status_code, 404)
+        team.post(f"/community/p/{slug}/edit", data={"kind": "design", "title": "팀 초안 글", "body": "본문", "visibility": "public",
+                                                     "status": "published", "internal_note": "담당: 운영자"})
+        page = visitor.get(f"/community/p/{slug}").get_data(as_text=True)
+        self.assertIn("팀 초안 글", page)
+        self.assertNotIn("담당: 운영자", page)
 
     def test_user_question_permissions_filters_comments_and_escaping(self):
         team, user, other, visitor = self.visitor(), self.visitor(), self.visitor(), self.visitor()
@@ -139,13 +156,16 @@ class CommunityPostsTest(PgLoginBase):
 
         # 유형·주제·검색·정렬
         self.assertEqual(titles(visitor.get("/community?kind=question").get_data(as_text=True)), [slug])
-        self.assertEqual(titles(visitor.get("/community?kind=guide").get_data(as_text=True)), ["ai-judgement-review"])
-        self.assertEqual(sorted(titles(visitor.get("/community?tag=ai_trust").get_data(as_text=True))), sorted([slug, "ai-judgement-review"]))
+        guides = [x["slug"] for x in SEED if x["kind"] == "guide"]
+        self.assertEqual(sorted(titles(visitor.get("/community?kind=guide").get_data(as_text=True))), sorted(guides))
+        ai_trust = [x["slug"] for x in SEED if "ai_trust" in x["tags"]]
+        self.assertEqual(sorted(titles(visitor.get("/community?tag=ai_trust").get_data(as_text=True))), sorted([slug] + ai_trust))
         self.assertEqual(titles(visitor.get("/community?q=Amershi").get_data(as_text=True)), ["ai-judgement-review"])  # 본문 검색
         self.assertEqual(titles(visitor.get("/community?q=AI 판정·신뢰&kind=question").get_data(as_text=True)), [slug])  # 태그 검색 + 유형
         self.assertIn("검색·필터 초기화", visitor.get("/community?q=없는낱말").get_data(as_text=True))
-        self.assertIn("질문·토론에 아직 글이 없습니다", visitor.get("/community?kind=case").get_data(as_text=True).replace("사례 분석", "질문·토론"))
-        self.assertEqual(titles(visitor.get("/community?sort=picked").get_data(as_text=True))[0], "ai-judgement-review")  # 추천 글 먼저
+        self.assertIn("사례 분석 · 접근성에 아직 글이 없습니다", visitor.get("/community?kind=case&tag=accessibility").get_data(as_text=True))
+        picked = [x["slug"] for x in SEED if x.get("featured")] + ["ai-judgement-review"]
+        self.assertIn(titles(visitor.get("/community?sort=picked").get_data(as_text=True))[0], picked)  # 추천 글 먼저
 
         # 글 댓글: 실제 수, 공감·신고는 글로 돌아옴, 초안에는 댓글 불가
         r = other.post("/community/p/ai-judgement-review/comments", data={"body": "판정 근거 문장이 도움이 됐습니다"})
@@ -155,6 +175,9 @@ class CommunityPostsTest(PgLoginBase):
         self.assertIn("/community/p/ai-judgement-review#", user.post(f"/comments/{cid}/flag", data={"reason": "wrong"}).headers["Location"])
         self.assertIn("/community/p/ai-judgement-review", team.get("/admin/flags").get_data(as_text=True))
         self.assertIn("글: AI의 판단을", other.get("/me?tab=community").get_data(as_text=True))
+        with community_hub._db(self.root) as conn:  # 공개되지 않은 글에는 댓글 불가
+            conn.execute("UPDATE hub_posts SET status = 'draft', updated_at = '2099-01-01' WHERE slug = 'error-suggestion'")
+            conn.commit()
         self.assertEqual(other.post("/community/p/error-suggestion/comments", data={"body": "초안"}).status_code, 404)
         self.assertEqual(other.post(f"/comments/{cid}/delete", data={"back": "https://evil.example/"}).headers["Location"],
                          "/community/p/ai-judgement-review#comments")  # 바깥 주소로 보내지 않음
