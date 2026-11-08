@@ -450,6 +450,10 @@ def validation_text(code):
     return diagnosis_view.VALIDATION_TEXT.get(code, code)
 
 
+# 첫 화면 '예시로 해보기' 주소: 사이트 탐색의 운영팀 등록 사이트 가운데 로그인 없이 과제를 해 볼 수 있는 곳(D-049·D-052)
+HOME_EXAMPLES = [("정부24", "https://www.gov.kr/"), ("인프런", "https://www.inflearn.com/"), ("GitHub Docs", "https://docs.github.com/")]
+
+
 def _home(form_error=None, prefill_url=None, status=200):
     store, _ = _diag_runtime()
     diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
@@ -457,8 +461,13 @@ def _home(form_error=None, prefill_url=None, status=200):
     # 판정 검수 집계는 공간 구분 없이 세므로 로그인 모드에서는 보이지 않는다(다른 공간 수치 누출 금지)
     quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.scoped() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
     hero = diagnosis_view.hero_replay(PROJECT_ROOT, diags, DIAG_URLS)
+    try:  # 첫 화면의 실제 사례(공개 진단만). 없거나 못 읽으면 그 구간을 생략한다
+        cases = _featured_cases()
+    except Exception:  # noqa: BLE001
+        app.logger.exception("첫 화면 사례를 읽지 못함")
+        cases = []
     return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
-                           prefill_url=prefill_url, hero=hero), status
+                           prefill_url=prefill_url, hero=hero, cases=cases, examples=HOME_EXAMPLES), status
 
 
 @app.route("/")
@@ -992,6 +1001,24 @@ def _public_tasks(report: dict) -> dict | None:
             "models": sorted(m for m in models if m)}
 
 
+def _featured_cases(limit: int = 3) -> list:
+    """공개 진단 사례(사이트 탐색·첫 화면): 실행 기록과 화면 증거가 있는 과제, 판정이 분명한 과제 먼저. 없으면 빈 목록."""
+    out = []
+    sites = community_hub._site_entries(PROJECT_ROOT)
+    for x in sorted(sites.values(), key=lambda x: x["latest_published"], reverse=True):
+        for rep in x["reports"]:
+            got = _public_tasks(rep)
+            judged = sorted((t for t in (got or {}).get("tasks", []) if t["kind"] in diagnosis.JUDGED_KINDS),
+                            key=lambda t: t["kind"] not in ("reached", "not_reached", "blocked"))
+            if judged and len(out) < limit:
+                t = judged[0]
+                out.append({"site": x, "report": rep, "task": t, "mock": got["mock"], "observation": t["observation"] or rep.get("headline"),
+                            "run_date": (rep.get("diagnosed_at") or "")[:10]})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def _explore_args() -> dict:
     a = request.args
     category = a.get("category") or a.get("industry") or ""  # industry: D-047 주소 호환
@@ -1031,19 +1058,7 @@ def explore_page():
                 card_tasks[x["key"]] = got["tasks"][:2]
                 break
     if not any(args[k] for k in ("q", "category", "state", "type")) and args["page"] == 1:
-        sites = community_hub._site_entries(PROJECT_ROOT)
-        for x in sorted(sites.values(), key=lambda x: x["latest_published"], reverse=True):
-            for rep in x["reports"]:
-                got = _public_tasks(rep)
-                judged = sorted((t for t in (got or {}).get("tasks", []) if t["kind"] in diagnosis.JUDGED_KINDS),
-                                key=lambda t: t["kind"] not in ("reached", "not_reached", "blocked"))  # 판정이 분명한 과제 먼저
-                if judged and len(featured) < 3:
-                    t = judged[0]
-                    featured.append({"site": x, "report": rep, "task": t, "mock": got["mock"],
-                                     "observation": t["observation"] or rep.get("headline"),
-                                     "run_date": (rep.get("diagnosed_at") or "")[:10]})
-            if len(featured) >= 3:
-                break
+        featured = _featured_cases()
     return render_template("explore.html", error=False, args=args, data=data, featured=featured, card_tasks=card_tasks, qs=_explore_url(args),
                            categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES)
 

@@ -611,3 +611,28 @@ a.cm-tag:hover { background: var(--mute-bg); }
   .cm-side { position: static; }
   .cm-row3 { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── 첫 화면 보강(D-052): 분류 이름 한 줄, 예시 주소, 진행 방식·사례·질문·시작 유도. 구간마다 같은 간격, 장식 없음 ── */
+.ac-eyebrow { margin: 0 0 -4px; font-size: 14px; font-weight: 700; letter-spacing: .02em; color: var(--amber-ink); }
+.ask-examples { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+.ask-examples a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid #D6D8D4; border-radius: 999px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.ask-examples a:hover { border-color: var(--ink-2); background: var(--sheet); }
+.is-home .home-sec { margin: 72px 0 0; }
+.home-sec > .section-title, .home-sec .section-head { margin-bottom: 18px; }
+.home-sec .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.home-sec .section-head .section-title { margin: 0; }
+.home-sec .me-help { margin: -8px 0 14px; }
+.home-faq { max-width: 760px; }
+.home-faq details { border-top: 1px solid var(--rule); }
+.home-faq details:last-of-type { border-bottom: 1px solid var(--rule); }
+.home-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; cursor: pointer; font-weight: 650; list-style: none; }
+.home-faq summary::-webkit-details-marker { display: none; }
+.home-faq summary::after { content: "+"; font-size: 20px; font-weight: 400; color: var(--ink-2); }
+.home-faq details[open] summary::after { content: "−"; }
+.home-faq details p { margin: 0 0 18px; color: var(--ink-2); line-height: 1.7; max-width: 44em; }
+.home-cta { padding: 32px; border-radius: 22px; background: var(--sheet); text-align: center; }
+.home-cta p { color: var(--ink-2); margin: 0 auto 16px; max-width: 40em; }
+.home-cta .guest-acts { justify-content: center; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
+@media (max-width: 560px) { .is-home .home-sec { margin-top: 56px; } .home-cta { padding: 24px 18px; } }
+/* 좁은 화면의 위쪽 메뉴: 링크·버튼이 한 줄에 다 들어가지 않으면 줄을 바꾼다(가로 넘침 방지) */
+@media (max-width: 720px) { .topnav { flex-wrap: wrap; justify-content: flex-start; row-gap: 8px; column-gap: 14px; } }

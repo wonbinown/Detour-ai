@@ -115,7 +115,7 @@ class CommunityPostsTest(PgLoginBase):
         self.signup(team, "team@example.com", "운영자")
         self.signup(user, "user@example.com", "사용자")
         self.signup(other, "other@example.com", "남")
-        self.publish(team, "ai-judgement-review")
+        self.publish(team, "ai-judgement-review", featured="yes")  # 운영팀 추천
         r = user.post("/community/new", data={"kind": "guide", "title": "판정 화면 질문 <b>굵게</b>", "summary": "요약",
                                               "body": "판정이 왜 불확실인가요?\n<script>alert(1)</script>", "tags": ["ai_trust"],
                                               "visibility": "team", "status": "draft", "featured": "yes", "internal_note": "몰래"})
@@ -144,7 +144,7 @@ class CommunityPostsTest(PgLoginBase):
         self.assertEqual(titles(visitor.get("/community?q=AI 판정·신뢰&kind=question").get_data(as_text=True)), [slug])  # 태그 검색 + 유형
         self.assertIn("검색·필터 초기화", visitor.get("/community?q=없는낱말").get_data(as_text=True))
         self.assertIn("질문·토론에 아직 글이 없습니다", visitor.get("/community?kind=case").get_data(as_text=True).replace("사례 분석", "질문·토론"))
-        self.assertEqual(titles(visitor.get("/community?sort=picked").get_data(as_text=True))[0], "ai-judgement-review")
+        self.assertEqual(titles(visitor.get("/community?sort=picked").get_data(as_text=True))[0], "ai-judgement-review")  # 추천 글 먼저
 
         # 글 댓글: 실제 수, 공감·신고는 글로 돌아옴, 초안에는 댓글 불가
         r = other.post("/community/p/ai-judgement-review/comments", data={"body": "판정 근거 문장이 도움이 됐습니다"})

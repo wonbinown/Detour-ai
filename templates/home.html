@@ -7,6 +7,7 @@
 {# 디자인 AC(D-032): 흰 지면 + 결론형 제목 + 대화형 입력 + 실제 기록 창.
    문구 H1 A·답 C·대상 1번은 사용자 확정 — 바꾸지 않는다(배치·강조 밑줄만 AC 규칙으로) #}
 <section class="ac-hero" aria-labelledby="hero-title">
+  <p class="ac-eyebrow" data-enter>AI 웹사이트 사용성 진단</p>
   <h1 id="hero-title" data-enter><span>사용자는 당신의 화면에서</span> <span class="mark">무엇을 하려 할까요?</span></h1>
   <p class="answer" data-enter><b>DETOUR AI</b>는 화면의 버튼·링크·입력창을 기록해, 사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다.
     고른 과제는 에이전트가 실제 브라우저로 수행하고, 도달했는지를 따로 판정합니다.</p>
@@ -49,14 +50,44 @@
 <p class="who ac-who"><b>UX 리서처·기획자를 위해:</b> 테스트 과제를 빈 문서에서 쓰지 않고, 화면에서 찾은 후보를 검토하는 데서 시작하세요.</p>
 {% endblock %}
 {% block content %}
+{# 첫 화면 아래(D-052): 진행 방식 → 실제 사례(공개 진단이 있을 때만) → 자주 묻는 질문 → 시작 유도. 꾸민 결과·수치는 쓰지 않는다 #}
+<section class="home-sec" aria-labelledby="how-title" data-testid="home-steps">
+  <h2 class="section-title" id="how-title">주소 하나로 이렇게 진행됩니다</h2>
+  <ol class="how-steps">
+    <li><span class="num">01</span><strong>관찰</strong><p>첫 화면의 링크·버튼·입력창과 본문을 기록합니다.</p></li>
+    <li><span class="num">02</span><strong>과제 검토</strong><p>사용자가 하려 할 과제 후보를 근거와 함께 보여 줍니다. 켜고 끄거나 고칩니다.</p></li>
+    <li><span class="num">03</span><strong>수행</strong><p>에이전트가 과제 문장만 들고 실제 브라우저로 길을 찾습니다. 단계마다 화면을 남깁니다.</p></li>
+    <li><span class="num">04</span><strong>판정과 리포트</strong><p>성공 기준을 따로 받은 판정자가 도달 여부를 정하고, 먼저 볼 문제를 공식 지침과 함께 정리합니다.</p></li>
+  </ol>
+</section>
+
+{% if cases %}
+<section class="home-sec" aria-labelledby="cases-title" data-testid="home-cases">
+  <div class="section-head"><h2 class="section-title" id="cases-title">공개된 실제 진단</h2><a class="text-link" href="{{ url_for('explore_page') }}">사이트 탐색에서 더 보기</a></div>
+  <p class="me-help">사용자가 커뮤니티에 공개한 진단의 실행 기록입니다. 한 과제의 결과이며 사이트 전체 평가가 아닙니다.</p>
+  <ul class="xp-feat-list">{% for f in cases %}<li><a class="xp-feat" href="{{ url_for('diagnosis_page', diagnosis_id=f.report.diagnosis_id) }}">
+    <span class="xp-feat-site">{{ f.site.name }}</span><span class="xp-feat-goal">{{ f.task.goal }}</span>
+    <span class="xp-verdict kind-{{ f.task.kind }}">{{ f.task.kind_text }}</span>
+    {% if f.observation %}<span class="xp-feat-obs">{{ f.observation }}</span>{% endif %}
+    <span class="xp-meta">실행 {{ f.run_date }}{% if f.mock %} · 화면 확인용 가짜 AI{% endif %}</span></a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="home-sec home-faq" aria-labelledby="faq-title" data-testid="home-faq">
+  <h2 class="section-title" id="faq-title">자주 묻는 질문</h2>
+  <details><summary>무료인가요?</summary><p>무료입니다. 서버 자원을 여러 사람이 나눠 쓰기 때문에 하루에 시작할 수 있는 진단 수에 한도가 있고, 사람이 많으면 차례를 기다립니다.</p></details>
+  <details><summary>얼마나 걸리나요?</summary><p>첫 화면 관찰과 과제 찾기에 1분 안팎, 고른 과제마다 1~2분 걸립니다. 진행 상황은 진단 화면에서 볼 수 있습니다.</p></details>
+  <details><summary>로그인이나 결제가 필요한 사이트도 되나요?</summary><p>에이전트는 로그인·결제·글 제출을 하지 않습니다. 과제 도중 로그인 화면에 닿으면 ‘로그인 화면에서 중단’으로 기록하고, 사이트의 실패로 세지 않습니다. 사이트가 자동 접속을 막아 화면이 열리지 않으면 ‘접속 차단’으로 따로 표시합니다.</p></details>
+  <details><summary>내 진단은 다른 사람에게 보이나요?</summary><p>기본은 비공개입니다. 진단 리포트 아래 ‘커뮤니티’에서 직접 공개를 고를 때만 사이트 탐색에 보이고, 언제든 공개를 취소할 수 있습니다. 분석을 위해 페이지 글자와 단계 화면을 LLM 제공자(OpenAI API)로 보냅니다. <a class="text-link" href="{{ url_for('privacy_page') }}">개인정보 처리방침</a></p></details>
+  <details><summary>AI 판정은 얼마나 믿을 수 있나요?</summary><p>길을 찾는 에이전트와 도달 여부를 정하는 판정자를 나눴고, 성공 기준마다 근거 문장을 함께 보여 줍니다. 근거가 부족하면 억지로 성공·실패를 정하지 않고 ‘판정 불가’로 둡니다. 그래도 틀릴 수 있어서, 판정마다 사람이 맞음·틀림을 검수해 남길 수 있습니다.</p></details>
+  <details><summary>실제 사용자 테스트와 무엇이 다른가요?</summary><p>DETOUR AI는 실제 사용자 테스트를 대신하지 않습니다. 테스트 전에 과제 후보를 찾고, 길이 막히는 지점을 빠르게 점검하는 데 쓰세요.</p></details>
+</section>
+
 {% if auth_on and not current_user %}
-{# 로그인하지 않은 방문자: 다른 사람의 기록은 보이지 않는다. 내 기록은 로그인 뒤에(D-041) #}
-<section class="home-list home-guest" aria-labelledby="guest-title" data-testid="home-guest">
-  <div class="empty-block">
-    <h2 class="section-title" id="guest-title">내 진단 기록은 로그인하면 보입니다</h2>
-    <p>진단·프로젝트·과제 기록은 내 작업 공간에만 저장되고, 다른 사람에게 보이지 않습니다. 공동 연구와 데이터 제공도 로그인 뒤에 쓸 수 있습니다.</p>
-    <p class="guest-acts"><a class="btn solid" href="{{ url_for('auth_login') }}">로그인</a> <a class="btn line" href="{{ url_for('auth_signup') }}">가입하기</a> <a class="text-link" href="{{ url_for('sites_page') }}">공개된 사이트 둘러보기</a></p>
-  </div>
+<section class="home-sec home-cta" aria-labelledby="cta-title" data-testid="home-guest">
+  <h2 class="section-title" id="cta-title">사이트 주소 하나로 시작해 보세요</h2>
+  <p>{% if login_optional %}로그인하지 않아도 진단할 수 있습니다. 로그인하면 이 브라우저의 진단 기록이 내 계정으로 옮겨져 다른 기기에서도 볼 수 있습니다.{% else %}진단·프로젝트·과제 기록은 내 작업 공간에만 저장되고, 다른 사람에게 보이지 않습니다.{% endif %}</p>
+  <p class="guest-acts"><a class="btn solid" href="#new">진단 시작</a> <a class="btn line" href="{{ url_for('auth_signup') }}">가입하기</a> <a class="text-link" href="{{ url_for('explore_page') }}">사이트 탐색 둘러보기</a></p>
 </section>
 {% else %}
 <section class="home-list" aria-labelledby="recent-title">
@@ -72,15 +103,17 @@
   {% else %}
   <div class="empty-block" data-testid="home-empty">
     <p class="strong">아직 진단한 사이트가 없습니다.</p>
-    <p>주소를 넣으면 이렇게 진행됩니다.</p>
-    <ol class="how-steps compact">
-      <li><span class="num">01</span><strong>관찰</strong><p>첫 화면의 링크·버튼·본문을 기록합니다.</p></li>
-      <li><span class="num">02</span><strong>과제 검토</strong><p>사용자가 하려 할 과제 후보를 보고 켜고 끄거나 고칩니다.</p></li>
-      <li><span class="num">03</span><strong>수행</strong><p>에이전트가 과제 문장만 들고 실제 브라우저로 길을 찾습니다.</p></li>
-      <li><span class="num">04</span><strong>리포트</strong><p>도달 여부와 먼저 볼 문제를 화면 기록과 함께 정리합니다.</p></li>
-    </ol>
+    <p>위에 사이트 주소를 넣거나 ‘예시로 해보기’에서 하나를 골라 시작하세요.</p>
   </div>
   {% endif %}
 </section>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+/* 예시 주소: 자바스크립트가 있으면 입력칸에 바로 채운다(없으면 링크가 주소를 채운 첫 화면을 연다) */
+document.querySelectorAll("[data-example-url]").forEach(function (a) {
+  a.addEventListener("click", function (e) { var i = document.getElementById("url"); if (!i) return; e.preventDefault(); i.value = a.dataset.exampleUrl; i.focus(); });
+});
+</script>
 {% endblock %}
