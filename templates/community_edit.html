@@ -1,41 +1,233 @@
 {% extends "base.html" %}
-{% block title %}{{ '글 고치기' if post else '글 쓰기' }} — UX 커뮤니티 · DETOUR AI{% endblock %}
+{% block title %}{{ '글 고치기' if post else ('글 쓰기' if team_fields else '질문 쓰기') }} — UX 커뮤니티 · DETOUR AI{% endblock %}
 {% block content %}
-{# 글 쓰기·고치기(D-051). 운영팀(플랫폼 관리자)만 유형·공개 범위·편집 상태·추천·내부 메모·출처를 정한다.
-   일반 사용자의 글은 질문·토론으로 바로 공개된다. 작성자 표시는 서버가 정한다(운영팀을 고를 수 없음). #}
-<nav class="crumbs" aria-label="위치"><a href="{{ url_for('community_page') }}">UX 커뮤니티</a>{% if post %}<span aria-hidden="true">›</span><a href="{{ url_for('community_post', slug=post.slug) }}">{{ post.title }}</a>{% endif %}</nav>
-<h1 class="page-title">{{ '글 고치기' if post else '글 쓰기' }}</h1>
-<p class="lede">{% if team_fields %}운영팀 글은 기본이 ‘팀 내부 · 초안’입니다. ‘검토 중’으로 바꿔도 공개되지 않고, 공개 범위를 ‘공개’로, 편집 상태를 ‘게시됨’으로 둘 때만 공개됩니다.{% else %}질문·토론 글은 저장하면 바로 공개됩니다. 개인정보나 로그인 화면은 올리지 마세요.{% endif %}</p>
-{% if error %}<p class="notice" role="alert" data-testid="post-error">{{ error }}</p>{% endif %}
+{# 글쓰기(D-051·D-053): 왼쪽은 쓰기(서식 도구·틀·미리보기), 오른쪽은 게시 설정·주제·관련 항목.
+   운영팀(플랫폼 관리자)만 유형·공개 범위·편집 상태·추천·내부 메모·출처를 정한다. 일반 사용자 글은 질문·토론으로 바로 공개된다.
+   작성자 표시는 서버가 정한다. 자바스크립트가 없어도 저장은 된다(도구·미리보기·글자 수만 빠진다). #}
+{% set is_edit = post is not none %}
+{% macro err(name) %}{% if error and error_field == name %}<p class="cm-field-err" id="err-{{ name }}">{{ error }}</p>{% endif %}{% endmacro %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('community_page') }}">UX 커뮤니티</a><span aria-hidden="true">›</span>{% if post %}<a href="{{ url_for('community_post', slug=post.slug) }}">{{ post.title }}</a><span aria-hidden="true">›</span><span>고치기</span>{% else %}<span>{{ '글 쓰기' if team_fields else '질문 쓰기' }}</span>{% endif %}</nav>
+<header class="cm-ed-head">
+  <h1 class="page-title">{{ '글 고치기' if is_edit else ('글 쓰기' if team_fields else '질문 쓰기') }}</h1>
+  <p class="lede">{% if team_fields %}연구·가이드, 사례 분석, 설계 노트는 출처와 함께 씁니다. 공개 여부는 오른쪽 ‘게시 설정’에서 정합니다.{% else %}궁금한 화면이나 진단, 설계 결정 하나를 짚어 질문해 주세요. 저장하면 바로 공개됩니다.{% endif %}</p>
+</header>
+{% if error %}<div class="cm-ed-alert" role="alert" data-testid="post-error"><b>저장하지 못했습니다.</b> {{ error }}{% if error_field %} <a href="#pf-{{ error_field }}">입력란으로 가기</a>{% endif %}</div>{% endif %}
 
-<form class="cm-form" method="post" action="{{ url_for('community_edit', slug=post.slug) if post else url_for('community_new') }}" data-testid="post-form">
-  {% if team_fields %}
-  <div class="cm-row3">
-    <div class="xp-field"><label for="pf-kind">콘텐츠 유형</label><select class="me-input" id="pf-kind" name="kind">{% for k, v in kinds.items() %}<option value="{{ k }}"{% if form.kind == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
-    <div class="xp-field"><label for="pf-vis">공개 범위</label><select class="me-input" id="pf-vis" name="visibility">{% for k, v in visibilities.items() %}<option value="{{ k }}"{% if form.visibility == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
-    <div class="xp-field"><label for="pf-status">편집 상태</label><select class="me-input" id="pf-status" name="status">{% for k, v in statuses.items() %}<option value="{{ k }}"{% if form.status == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+<form class="cm-editor" method="post" action="{{ url_for('community_edit', slug=post.slug) if post else url_for('community_new') }}" data-testid="post-form" data-editor
+  data-team="{{ 1 if team_fields else 0 }}" data-edit="{{ 1 if is_edit else 0 }}" data-preview-url="{{ url_for('community_preview') }}">
+  <div class="cm-ed-main">
+    {% if team_fields %}
+    <fieldset class="cm-seg" aria-describedby="kind-help"><legend class="me-label">콘텐츠 유형</legend>
+      {% for k, v in kinds.items() %}<label class="cm-seg-opt"><input type="radio" name="kind" value="{{ k }}"{% if form.kind == k %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
+      <p class="me-help" id="kind-help" data-kind-help></p>
+    </fieldset>
+    {% endif %}
+
+    <div class="cm-field">
+      <div class="cm-field-head"><label class="me-label" for="pf-title">제목</label><span class="cm-counter" data-count-for="pf-title" data-max="200"></span></div>
+      <input class="me-input cm-title-input" id="pf-title" name="title" maxlength="200" required value="{{ form.title }}"
+        placeholder="{{ '예: 오류 메시지에 고치는 방법까지 적기' if team_fields else '예: 신청 화면에서 ‘다음’ 버튼이 안 눌리는 이유가 뭘까요?' }}"
+        {% if error_field == 'title' %}aria-invalid="true" aria-describedby="err-title"{% endif %}>
+      {{ err('title') }}
+    </div>
+
+    <div class="cm-field">
+      <div class="cm-field-head"><label class="me-label" for="pf-summary">핵심 요약 <span class="sub">선택</span></label><span class="cm-counter" data-count-for="pf-summary" data-max="400"></span></div>
+      <textarea class="me-input cm-ta" id="pf-summary" name="summary" rows="2" maxlength="400" aria-describedby="sum-help"
+        placeholder="목록에서 제목 아래 1~2줄로 보입니다. 무엇을 다루는지 한두 문장으로.">{{ form.summary }}</textarea>
+      <p class="me-help" id="sum-help">비워 두면 목록에 제목만 보입니다.</p>
+    </div>
+
+    <div class="cm-field cm-body-field">
+      <div class="cm-field-head">
+        <span class="me-label" id="body-label">본문</span>
+        <div class="cm-tabs" role="tablist" aria-label="본문 보기">
+          <button type="button" role="tab" id="tab-write" aria-selected="true" aria-controls="pane-write" data-tab="write">쓰기</button>
+          <button type="button" role="tab" id="tab-preview" aria-selected="false" aria-controls="pane-preview" data-tab="preview">미리보기</button>
+        </div>
+      </div>
+      <div id="pane-write" role="tabpanel" aria-labelledby="tab-write">
+        <div class="cm-toolbar" role="toolbar" aria-label="서식" data-toolbar hidden>
+          <button type="button" data-prefix="## " title="줄 앞에 ## 를 붙입니다">소제목</button>
+          <button type="button" data-prefix="- " title="줄 앞에 - 를 붙입니다">목록</button>
+          <button type="button" data-prefix="> " title="줄 앞에 > 를 붙입니다">짧은 인용</button>
+          {% if team_fields %}
+          <label class="sr" for="pf-label-pick">근거 표시 넣기</label>
+          <select id="pf-label-pick" data-label-pick><option value="">근거 표시 넣기…</option>{% for l in labels %}<option value="[{{ l }}] ">[{{ l }}]</option>{% endfor %}</select>
+          {% endif %}
+          <span class="cm-toolbar-gap"></span>
+          <button type="button" data-outline>{{ '유형별 틀 넣기' if team_fields else '질문 틀 넣기' }}</button>
+        </div>
+        <textarea class="me-input cm-ta cm-ta-body" id="pf-body" name="body" rows="18" required aria-labelledby="body-label" aria-describedby="body-help{% if error_field == 'body' %} err-body{% endif %}"
+          {% if error_field == 'body' %}aria-invalid="true"{% endif %}
+          placeholder="{% if team_fields %}‘유형별 틀 넣기’로 절 제목부터 넣고 채워 보세요.{% else %}어떤 화면에서, 무엇을 하려다, 어디서 막혔는지 적어 주세요. ‘질문 틀 넣기’를 누르면 순서가 들어갑니다.{% endif %}">{{ form.body }}</textarea>
+        {{ err('body') }}
+        <div class="cm-field-foot">
+          <details class="cm-syntax" id="body-help"><summary>서식 안내</summary>
+            <ul>
+              <li><code>## 제목</code> 절 제목이 됩니다. 4개 이상이면 글 위에 목차가 생깁니다.</li>
+              <li><code>- 항목</code> 목록이 됩니다.</li>
+              <li><code>&gt; 문장</code> 짧은 원문 인용으로 표시됩니다. 한두 문장만 인용하세요.</li>
+              {% if team_fields %}<li>문단 앞에 <code>[연구 결과]</code> <code>[공식 기준]</code> <code>[개발팀 제안]</code> <code>[검증 필요]</code> <code>[관찰]</code> <code>[추정]</code> <code>[확인된 사실]</code> <code>[구현 완료]</code> <code>[구현 예정]</code>을 붙이면 근거 종류가 글자와 테두리로 구분됩니다. 원문 근거와 자체 제안을 섞지 마세요.</li>{% endif %}
+              <li>HTML 태그는 실행되지 않고 글자 그대로 보입니다.</li>
+            </ul>
+          </details>
+          <span class="cm-counter" data-count-for="pf-body" data-max="{{ max_post }}"></span>
+        </div>
+      </div>
+      <div id="pane-preview" role="tabpanel" aria-labelledby="tab-preview" class="cm-preview" hidden aria-live="polite"></div>
+    </div>
   </div>
-  {% endif %}
-  <div class="xp-field"><label for="pf-title">제목</label><input class="me-input" id="pf-title" name="title" maxlength="200" required value="{{ form.title }}"></div>
-  <div class="xp-field"><label for="pf-sum">핵심 요약 <span class="sub">목록에 1~2줄로 보입니다</span></label><textarea class="me-input cm-ta" id="pf-sum" name="summary" rows="2" maxlength="400">{{ form.summary }}</textarea></div>
-  <fieldset class="cm-fieldset"><legend class="me-label">UX 주제</legend>
-    {% for k, v in tags.items() %}<label class="cm-check"><input type="checkbox" name="tags" value="{{ k }}"{% if k in form.tags %} checked{% endif %}> {{ v }}</label>{% endfor %}</fieldset>
-  <div class="xp-field"><label for="pf-body">본문</label>
-    <p class="me-help" id="pf-body-help">‘## 제목’은 절, ‘- ’는 목록, ‘&gt; ’는 짧은 원문 인용. 문단 앞에 {% for l in labels %}[{{ l }}]{{ ', ' if not loop.last }}{% endfor %}를 붙이면 근거 종류가 표시됩니다. HTML은 글자로 보입니다.</p>
-    <textarea class="me-input cm-ta cm-ta-body" id="pf-body" name="body" rows="18" required aria-describedby="pf-body-help">{{ form.body }}</textarea></div>
-  <div class="cm-row3">
-    <div class="xp-field"><label for="pf-rd">관련 공개 진단 ID <span class="sub">줄마다 하나</span></label><textarea class="me-input cm-ta" id="pf-rd" name="related_diagnoses" rows="2">{{ form.related_diagnoses }}</textarea></div>
-    <div class="xp-field"><label for="pf-rp">관련 글 주소 이름 <span class="sub">줄마다 하나</span></label><textarea class="me-input cm-ta" id="pf-rp" name="related_posts" rows="2">{{ form.related_posts }}</textarea></div>
-    <div class="xp-field"><label for="pf-rs">관련 사이트 도메인</label><input class="me-input" id="pf-rs" name="related_site" value="{{ form.related_site }}"></div>
-  </div>
-  {% if team_fields %}
-  <div class="xp-field"><label for="pf-src">출처 <span class="sub">한 줄에 하나: 제목 | 저자·기관 | 연도·버전 | URL 또는 DOI | 절·쪽·기준 번호 | 확인일</span></label>
-    <textarea class="me-input cm-ta" id="pf-src" name="sources" rows="4">{{ form.sources }}</textarea></div>
-  <div class="xp-field"><label for="pf-note">팀 내부 메모 <span class="sub">구현 이슈·대안·담당자·검증 기록. 공개 글에도 운영팀에게만 보입니다</span></label>
-    <textarea class="me-input cm-ta" id="pf-note" name="internal_note" rows="4">{{ form.internal_note }}</textarea></div>
-  <label class="cm-check"><input type="checkbox" name="featured" value="yes"{% if form.featured == 'yes' %} checked{% endif %}> 커뮤니티 첫 화면에 추천(공개·게시된 글만 보입니다)</label>
-  {% endif %}
-  <div class="me-form-foot"><button class="me-btn primary" type="submit">저장</button>
-    <a class="me-btn" href="{{ url_for('community_post', slug=post.slug) if post else url_for('community_page') }}">취소</a></div>
+
+  <aside class="cm-ed-side" aria-label="게시 설정과 분류">
+    <section class="cm-card">
+      <h2 class="cm-card-h">게시 설정</h2>
+      {% if team_fields %}
+      <fieldset class="cm-radios"><legend class="me-label">공개 범위</legend>
+        {% for k, v in visibilities.items() %}<label class="cm-radio"><input type="radio" name="visibility" value="{{ k }}"{% if form.visibility == k %} checked{% endif %}>
+          <span><b>{{ v }}</b><small>{{ '운영팀만 봅니다' if k == 'team' else '게시됨일 때 누구나 봅니다' }}</small></span></label>{% endfor %}
+      </fieldset>
+      <fieldset class="cm-radios"><legend class="me-label">편집 상태</legend>
+        {% for k, v in statuses.items() %}<label class="cm-radio"><input type="radio" name="status" value="{{ k }}"{% if form.status == k %} checked{% endif %}>
+          <span><b>{{ v }}</b><small>{{ {'draft': '쓰는 중', 'review': '팀 검토를 기다림 · 공개 아님', 'published': '공개 범위가 공개면 바로 보임'}[k] }}</small></span></label>{% endfor %}
+      </fieldset>
+      <p class="cm-state-line" data-state-line role="status"></p>
+      <label class="cm-switch"><input type="checkbox" name="featured" value="yes"{% if form.featured == 'yes' %} checked{% endif %}><span>커뮤니티 첫 화면에 추천</span></label>
+      {% else %}
+      <p class="cm-state-line is-public">저장하면 <b>바로 공개</b>됩니다.</p>
+      <p class="me-help">작성자는 <b>{{ current_user.display_name }}</b>(으)로 표시됩니다. 이름은 <a class="text-link" href="{{ url_for('profile_page', tab='settings') }}">내 정보</a>에서 바꿀 수 있습니다.</p>
+      {% endif %}
+      <div class="cm-submit">
+        <button class="me-btn primary" type="submit" data-submit>{{ '저장' }}</button>
+        <a class="me-btn" href="{{ url_for('community_post', slug=post.slug) if post else url_for('community_page') }}">취소</a>
+      </div>
+    </section>
+
+    <section class="cm-card">
+      <fieldset class="cm-chips"><legend class="cm-card-h">UX 주제 <span class="sub">여러 개 고를 수 있습니다</span></legend>
+        {% for k, v in tags.items() %}<label class="cm-chip"><input type="checkbox" name="tags" value="{{ k }}"{% if k in form.tags %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
+      </fieldset>
+    </section>
+
+    <section class="cm-card">
+      <h2 class="cm-card-h">관련 항목 <span class="sub">선택</span></h2>
+      {% if my_reports %}
+      <div class="cm-field"><label class="me-label" for="pf-diag-pick">내가 공개한 진단</label>
+        <select class="me-input" id="pf-diag-pick" name="related_diag_pick"><option value="">고르지 않음</option>
+          {% for r in my_reports %}<option value="{{ r.diagnosis_id }}"{% if r.diagnosis_id in form.related_diagnoses %} selected{% endif %}>{{ r.host }}{% if r.headline %} — {{ r.headline[:30] }}{% endif %}</option>{% endfor %}</select></div>
+      {% endif %}
+      <div class="cm-field"><label class="me-label" for="pf-rd">{{ '다른 공개 진단 주소' if my_reports else '관련 공개 진단 주소' }}</label>
+        <input class="me-input" id="pf-rd" name="related_diagnoses" value="{{ form.related_diagnoses|replace('\n', ' ') }}" placeholder="진단 화면 주소를 붙여 넣으세요" aria-describedby="rd-help">
+        <p class="me-help" id="rd-help">공개된 진단만 글 아래에 연결됩니다. 여러 개면 띄어 쓰세요.</p></div>
+      <div class="cm-field"><label class="me-label" for="pf-rp">관련 글 주소</label>
+        <input class="me-input" id="pf-rp" name="related_posts" value="{{ form.related_posts|replace('\n', ' ') }}" placeholder="커뮤니티 글 주소를 붙여 넣으세요"></div>
+      <div class="cm-field"><label class="me-label" for="pf-rs">관련 사이트</label>
+        <input class="me-input" id="pf-rs" name="related_site" value="{{ form.related_site }}" placeholder="예: www.gov.kr"></div>
+    </section>
+
+    {% if team_fields %}
+    <section class="cm-card">
+      <div class="cm-field-head"><label class="cm-card-h" for="pf-src">출처</label><span class="cm-counter" data-source-count></span></div>
+      <textarea class="me-input cm-ta cm-ta-mono" id="pf-src" name="sources" rows="5" aria-describedby="src-help"
+        placeholder="Understanding SC 3.3.3 | W3C | WCAG 2.2 | https://www.w3.org/WAI/... | 3.3.3 | 2026-11-08">{{ form.sources }}</textarea>
+      <p class="me-help" id="src-help">한 줄에 하나: 제목 | 저자·기관 | 연도·버전 | 주소 또는 DOI | 절·쪽·기준 번호 | 확인한 날짜. 미리보기에서 참고문헌 모양을 볼 수 있습니다.</p>
+    </section>
+    <section class="cm-card cm-card-internal">
+      <label class="cm-card-h" for="pf-note">팀 내부 메모</label>
+      <textarea class="me-input cm-ta" id="pf-note" name="internal_note" rows="4" placeholder="구현 이슈, 검토한 대안, 담당자, 검증 기록">{{ form.internal_note }}</textarea>
+      <p class="me-help">운영팀에게만 보입니다. 공개 글에도 나가지 않습니다.</p>
+    </section>
+    {% else %}
+    <section class="cm-card cm-tips">
+      <h2 class="cm-card-h">좋은 질문을 쓰는 법</h2>
+      <ol>
+        <li>사이트와 화면을 밝혀 주세요. 관련 진단이 있으면 연결해 주세요.</li>
+        <li>하려던 일과 실제로 일어난 일을 나눠 적어 주세요.</li>
+        <li>본 것(관찰)과 짐작한 것(추정)을 구분해 주세요.</li>
+        <li>로그인 화면, 이름·연락처 같은 개인정보는 올리지 마세요.</li>
+      </ol>
+    </section>
+    {% endif %}
+  </aside>
 </form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var f = document.querySelector("[data-editor]"); if (!f) return;
+  var team = f.dataset.team === "1", edit = f.dataset.edit === "1";
+  var body = document.getElementById("pf-body"), outlines = {{ outlines|tojson }};
+  var kindHelp = {"guide": "논문·공식 지침의 핵심과 적용 조건을 설명합니다. 원문 근거와 개발팀 해석을 나눠 쓰세요.",
+                  "case": "실제 화면이나 공개 진단을 바탕으로 분석합니다. 관찰과 추정을 나눠 쓰세요.",
+                  "design": "무엇을 왜 그렇게 설계했는지 기록합니다. 구현 완료와 구현 예정을 나눠 쓰세요.",
+                  "question": "특정 화면·진단·설계 결정에 대해 묻고 토론합니다."};
+  function kind() { var k = f.querySelector("input[name=kind]:checked"); return k ? k.value : "question"; }
+  function val(n) { var r = f.querySelector("input[name=" + n + "]:checked"); return r ? r.value : ""; }
+
+  /* 글자 수 */
+  document.querySelectorAll("[data-count-for]").forEach(function (c) {
+    var t = document.getElementById(c.dataset.countFor), max = +c.dataset.max; if (!t) return;
+    function u() { c.textContent = t.value.length.toLocaleString() + " / " + max.toLocaleString(); c.classList.toggle("near", t.value.length > max * 0.9); }
+    t.addEventListener("input", u); u();
+  });
+  var src = document.getElementById("pf-src"), srcCount = document.querySelector("[data-source-count]");
+  function srcU() { if (!src || !srcCount) return; var n = src.value.split("\n").filter(function (l) { return l.split("|")[0].trim(); }).length; srcCount.textContent = n ? "출처 " + n + "개" : ""; }
+  if (src) { src.addEventListener("input", srcU); srcU(); }
+
+  /* 서식 도구: 선택한 줄들 앞에 기호를 붙인다 */
+  var tb = document.querySelector("[data-toolbar]"); if (tb) tb.hidden = false;
+  function prefixLines(p) {
+    var s = body.selectionStart, e = body.selectionEnd, v = body.value;
+    var ls = v.lastIndexOf("\n", s - 1) + 1, le = v.indexOf("\n", e); if (le < 0) le = v.length;
+    var block = v.slice(ls, le).split("\n").map(function (l) { return l.indexOf(p) === 0 ? l : p + l; }).join("\n");
+    body.value = v.slice(0, ls) + block + v.slice(le); body.focus(); body.setSelectionRange(ls, ls + block.length);
+    body.dispatchEvent(new Event("input"));
+  }
+  document.querySelectorAll("[data-prefix]").forEach(function (b) { b.addEventListener("click", function () { prefixLines(b.dataset.prefix); }); });
+  var lp = document.querySelector("[data-label-pick]");
+  if (lp) lp.addEventListener("change", function () { if (lp.value) prefixLines(lp.value); lp.value = ""; });
+  var ob = document.querySelector("[data-outline]");
+  if (ob) ob.addEventListener("click", function () {
+    var text = outlines[kind()].map(function (h) { return "## " + h + "\n\n"; }).join("");
+    if (body.value.trim() && !confirm("본문 끝에 " + (team ? "유형별" : "질문") + " 틀을 덧붙일까요?")) return;
+    body.value = (body.value.trim() ? body.value.replace(/\s*$/, "\n\n") : "") + text; body.focus(); body.dispatchEvent(new Event("input"));
+  });
+
+  /* 유형 설명·게시 상태·저장 버튼 문구 */
+  var kh = document.querySelector("[data-kind-help]"), line = document.querySelector("[data-state-line]"), btn = document.querySelector("[data-submit]");
+  function sync() {
+    if (kh) kh.textContent = kindHelp[kind()];
+    if (!team) { btn.textContent = edit ? "고친 내용 저장" : "질문 올리기"; return; }
+    var pub = val("visibility") === "public" && val("status") === "published";
+    line.className = "cm-state-line" + (pub ? " is-public" : "");
+    line.innerHTML = pub ? "저장하면 <b>누구나 볼 수 있게 공개</b>됩니다." : "저장해도 <b>공개되지 않습니다</b>. " +
+      (val("status") === "review" ? "검토 중인 글은 운영팀만 봅니다." : val("visibility") === "team" ? "팀 내부 글은 운영팀만 봅니다." : "초안은 운영팀만 봅니다.");
+    btn.textContent = pub ? (edit ? "고친 내용 게시" : "게시하기") : val("status") === "review" ? "검토 중으로 저장" : "초안 저장";
+  }
+  f.addEventListener("change", sync); sync();
+
+  /* 미리보기: 게시 화면과 같은 규칙으로 서버가 그린다(저장하지 않음) */
+  var pane = document.getElementById("pane-preview"), write = document.getElementById("pane-write");
+  document.querySelectorAll("[data-tab]").forEach(function (t) {
+    t.addEventListener("click", function () {
+      var pv = t.dataset.tab === "preview";
+      document.querySelectorAll("[data-tab]").forEach(function (x) { x.setAttribute("aria-selected", x === t ? "true" : "false"); });
+      write.hidden = pv; pane.hidden = !pv;
+      if (!pv) { body.focus(); return; }
+      pane.innerHTML = '<p class="cm-preview-empty">미리보기를 만드는 중…</p>';
+      var fd = new FormData(); fd.append("body", body.value); if (src) fd.append("sources", src.value);
+      fetch(f.dataset.previewUrl, {method: "POST", body: fd, credentials: "same-origin"})
+        .then(function (r) { if (!r.ok) throw r; return r.text(); })
+        .then(function (h) { pane.innerHTML = h; }, function () { pane.innerHTML = '<p class="cm-preview-empty">미리보기를 불러오지 못했습니다. 저장에는 영향이 없습니다.</p>'; });
+    });
+  });
+
+  /* 쓰던 내용을 잃지 않게 */
+  var dirty = false;
+  f.addEventListener("input", function () { dirty = true; });
+  f.addEventListener("submit", function () { dirty = false; });
+  addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  {% if error_field %}var bad = document.getElementById("pf-{{ error_field }}"); if (bad) bad.focus();{% endif %}
+})();
+</script>
 {% endblock %}

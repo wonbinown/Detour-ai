@@ -176,7 +176,7 @@ ACCOUNT_ENDPOINTS = {"workspace_new", "workspace_switch", "local_records", "memb
                      "groups_page", "group_new", "group_page", "group_close", "group_leave", "group_invite_new",
                      "group_invite_accept", "group_contribution", "group_contribution_decide", "group_contribution_review",
                      "admin_sites", "admin_site_review", "admin_contributions", "admin_contribution_review",
-                     "project_site_link", "site_import_tasks", "site_suggest", "profile_page", "profile_update", "profile_password", "community_new", "community_edit", "community_comment",
+                     "project_site_link", "site_import_tasks", "site_suggest", "profile_page", "profile_update", "profile_password", "community_new", "community_edit", "community_comment", "community_preview",
                      "publish_diagnosis", "withdraw_diagnosis", "comment_new", "comment_agree", "comment_flag",
                      "comment_delete", "issue_status_new", "admin_flags", "admin_flag_resolve"}
 

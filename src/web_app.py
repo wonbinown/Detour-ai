@@ -1157,14 +1157,19 @@ def community_post(slug):
         if rep and rep["visibility"] == "community":  # 공개 취소·비공개 진단은 링크도 남기지 않는다
             diags.append(rep)
     site = community_hub.explore_site(PROJECT_ROOT, post["related"]["site"]) if post["related"].get("site") else None
+    threads = (community_hub.threads(PROJECT_ROOT, community_hub.post_target(post["id"]), (g.get("user") or {}).get("id"))
+               if post["is_public"] else [])
+    # 운영팀 표시는 역할로만(플랫폼 관리자). 이름으로 고를 수 없다
+    authors = {c["author_id"] for t in threads for c in [t, *t["replies"]]}
+    team_ids = {a for a in authors if catalog.is_admin(platform_db.get_user(PROJECT_ROOT, a))}
     return render_template("community_post.html", post=post, sections=sections, is_team=is_team,
                            can_edit=community_hub.can_edit_post(post, g.get("user"), is_team),
                            related=community_hub.related_posts(PROJECT_ROOT, post), related_diags=diags, related_site=site,
-                           threads=community_hub.threads(PROJECT_ROOT, community_hub.post_target(post["id"]), (g.get("user") or {}).get("id"))
-                           if post["is_public"] else [], flag_reasons=community_hub.FLAG_REASONS)
+                           threads=threads, team_ids=team_ids, read_min=max(1, round(len(post["body"]) / 500)),
+                           comment_total=sum(1 + len(t["replies"]) for t in threads), flag_reasons=community_hub.FLAG_REASONS)
 
 
-def _post_form_ctx(post=None, form=None, error=None):
+def _post_form_ctx(post=None, form=None, error=None, error_field=None):
     is_team = catalog.is_admin(g.user)
     team_fields = is_team and (post is None or bool(post["author_team"]))
     if form is None and post:  # 고치기 처음 화면: 저장된 값
@@ -1173,16 +1178,34 @@ def _post_form_ctx(post=None, form=None, error=None):
                 "related_diagnoses": "\n".join(post["related"].get("diagnoses") or []),
                 "related_posts": "\n".join(post["related"].get("posts") or []), "related_site": post["related"].get("site") or ""}
     form = {"kind": "guide" if team_fields else "question", "visibility": "team", "status": "draft", "tags": [], **(form or {})}
-    return render_template("community_edit.html", post=post, form=form, error=error, team_fields=team_fields,
+    try:  # 관련 진단 고르기: 내가 커뮤니티에 공개한 진단만(남의 진단·비공개 진단은 목록에 없다)
+        mine = [r for r in community_hub.my_reports(PROJECT_ROOT, g.user["id"]) if r["visibility"] == "community"]
+    except Exception:  # noqa: BLE001
+        mine = []
+    return render_template("community_edit.html", post=post, form=form, error=error, error_field=error_field, team_fields=team_fields,
                            kinds=community_hub.POST_KINDS, tags=community_hub.POST_TAGS, statuses=community_hub.POST_STATUS,
                            visibilities=community_hub.POST_VISIBILITY, labels=community_hub.BLOCK_LABELS,
+                           outlines=community_hub.KIND_OUTLINES, my_reports=mine, max_post=community_hub.MAX_POST,
                            sources_text=community_hub.sources_text), (400 if error else 200)
+
+
+@app.route("/community/preview", methods=["POST"])
+def community_preview():
+    """글쓰기 미리보기: 게시 화면과 같은 규칙으로 본문(과 운영팀이면 출처)을 그린다. 저장하지 않는다."""
+    if not g.get("user"):
+        abort(401)
+    body = (request.form.get("body") or "")[:community_hub.MAX_POST]
+    sources = community_hub.parse_sources(request.form.get("sources") or "") if catalog.is_admin(g.user) else []
+    return render_template("_post_body.html", sections=community_hub.parse_body(body), sources=sources, preview=True)
 
 
 def _post_form() -> dict:
     f = request.form
-    return {k: f.get(k, "") for k in ("kind", "title", "summary", "body", "visibility", "status", "featured", "internal_note", "sources",
-                                      "related_diagnoses", "related_posts", "related_site")} | {"tags": f.getlist("tags")}
+    out = {k: f.get(k, "") for k in ("kind", "title", "summary", "body", "visibility", "status", "featured", "internal_note", "sources",
+                                     "related_diagnoses", "related_posts", "related_site")} | {"tags": f.getlist("tags")}
+    if f.get("related_diag_pick"):  # '내가 공개한 진단' 고르기 + 직접 붙여 넣은 주소
+        out["related_diagnoses"] = (f["related_diag_pick"] + " " + out["related_diagnoses"]).strip()
+    return out
 
 
 @app.route("/community/new", methods=["GET", "POST"])
@@ -1190,12 +1213,15 @@ def community_new():
     if (r := _login_required()):
         return r
     if request.method == "GET":
-        return _post_form_ctx(form={"kind": request.args.get("kind", "question"), "related_diagnoses": request.args.get("diagnosis", "")})
+        form = {"related_diagnoses": request.args.get("diagnosis", "")}
+        if request.args.get("kind") in community_hub.POST_KINDS:
+            form["kind"] = request.args["kind"]
+        return _post_form_ctx(form=form)
     try:
         post = community_hub.create_post(PROJECT_ROOT, g.user, catalog.is_admin(g.user), _post_form())
     except community_hub.HubError as e:
-        return _post_form_ctx(form=_post_form(), error=str(e))
-    flash("글을 저장했습니다." if not post["is_public"] else "글을 게시했습니다.")
+        return _post_form_ctx(form=_post_form(), error=str(e), error_field=e.field)
+    flash("글을 저장했습니다. 아직 공개되지 않았습니다." if not post["is_public"] else "글을 게시했습니다.")
     return redirect(url_for("community_post", slug=post["slug"]), code=303)
 
 
@@ -1211,7 +1237,7 @@ def community_edit(slug):
     try:
         post = community_hub.update_post(PROJECT_ROOT, slug, g.user, catalog.is_admin(g.user), _post_form())
     except community_hub.HubError as e:
-        return _post_form_ctx(post=post, form=_post_form(), error=str(e))
+        return _post_form_ctx(post=post, form=_post_form(), error=str(e), error_field=e.field)
     except PermissionError:
         abort(403)
     flash("고친 내용을 저장했습니다.")

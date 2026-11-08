@@ -23,7 +23,8 @@ SLUGS = ["error-suggestion", "ai-judgement-review", "explore-empty-next-step", "
 
 
 def titles(page: str) -> list:
-    return re.findall(r'<h2 class="cm-title"><a href="/community/p/([^"]+)">', page)
+    """화면에 보이는 글(맨 위 추천 글 + 목록). 추천 글은 목록에서 다시 나열하지 않는다."""
+    return re.findall(r'<h2 class="cm-(?:feat-)?title"[^>]*><a href="/community/p/([^"]+)">', page)
 
 
 @unittest.skipUnless((SRC / "path_runs" / RUN).exists(), "실제 실행 기록이 필요합니다")
@@ -104,7 +105,7 @@ class CommunityPostsTest(PgLoginBase):
         page = visitor.get("/community/p/error-suggestion").get_data(as_text=True)
         self.assertNotIn("팀 내부 메모", page)
         self.assertNotIn("스크린 리더 확인 담당", page)
-        self.assertIn("운영팀(DETOUR AI 운영팀)", page)
+        self.assertIn("<b>DETOUR AI 운영팀</b>", page)
         self.assertIn('data-testid="post-toc"', page)
         self.assertIn('href="https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html"', page)
         for key in ("official", "proposal", "verify"):
@@ -198,7 +199,7 @@ class CommunityPostsTest(PgLoginBase):
         viewer.post(f"/d/{did}/comments", data={"body": "이 판정에 반대합니다", "anchor": anchor})
         page = visitor.get("/community?kind=question").get_data(as_text=True)
         self.assertIn('data-testid="community-diag-comments"', page)
-        self.assertIn("www.dongyang.ac.kr · 과제 “자퇴 방법을 확인한다”", page)
+        self.assertIn("<b>www.dongyang.ac.kr</b><span class=\"cm-src-meta\">과제 “자퇴 방법을 확인한다”</span>", page)
         self.assertIn("연결된 문제:", page)
         self.assertIn(f"/d/{did}#", page)
         self.assertIn("의견은 AI 판정을 바꾸지 않습니다", page)
@@ -206,6 +207,51 @@ class CommunityPostsTest(PgLoginBase):
         page = visitor.get("/community?kind=question").get_data(as_text=True)
         self.assertNotIn("이 판정에 반대합니다", page)
         self.assertNotIn(did, page)
+
+    def test_editor_preview_links_errors_and_team_badge(self):
+        """D-053 글쓰기 다듬기: 미리보기(저장 안 함, 이스케이프), 주소 붙여 넣기, 입력란 옆 오류, 운영팀 기본 유형, 댓글 운영팀 표시."""
+        team, user, visitor = self.visitor(), self.visitor(), self.visitor()
+        self.signup(team, "team@example.com", "운영자")
+        self.signup(user, "user@example.com", "사용자")
+        self.assertIn("/auth/login", visitor.post("/community/preview", data={"body": "x"}).headers["Location"])  # 로그인한 사람만
+        pv = user.post("/community/preview", data={"body": "## 어떤 화면인가요?\n[추정] 버튼이 가려진 듯합니다\n<script>alert(1)</script>",
+                                                   "sources": "제목 | 기관 | 2026 | https://example.org | 1 | 2026-11-08"}).get_data(as_text=True)
+        self.assertIn('<h2 class="cm-sec" id="pv-s1"', pv)
+        self.assertIn('class="cm-block k-inferred"', pv)
+        self.assertIn("&lt;script&gt;", pv)
+        self.assertNotIn("참고문헌", pv)  # 일반 사용자는 출처를 쓰지 않는다
+        self.assertIn("참고문헌", team.post("/community/preview", data={"body": "본문", "sources": "제목 | 기관 | 2026 | https://example.org | 1 | 2026-11-08"}).get_data(as_text=True))
+        with community_hub._db(self.root) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM hub_posts WHERE author_id <> 'team_seed'").fetchone()[0], 0)  # 미리보기는 저장하지 않음
+
+        new_team = team.get("/community/new").get_data(as_text=True)
+        self.assertIn('name="kind" value="guide" checked', new_team)  # 운영팀 새 글 기본 유형
+        self.assertIn("질문 쓰기", user.get("/community/new").get_data(as_text=True))
+        self.assertIn('name="kind" value="question" checked', team.get("/community/new?kind=question").get_data(as_text=True))
+
+        bad = user.post("/community/new", data={"title": "", "body": "본문"})
+        self.assertEqual(bad.status_code, 400)
+        page = bad.get_data(as_text=True)
+        self.assertIn('id="err-title"', page)
+        self.assertIn('aria-invalid="true" aria-describedby="err-title"', page)
+
+        r = user.post("/community/new", data={"title": "주소로 연결", "body": "본문",
+                                              "related_posts": "https://www.detourai.co.kr/community/p/tree-testing-menu-only",
+                                              "related_site": "https://www.gov.kr/portal/main",
+                                              "related_diagnoses": "https://www.detourai.co.kr/d/D20261031T065951_8c0060#community"})
+        post = community_hub.get_post(self.root, r.headers["Location"].rsplit("/", 1)[1])
+        self.assertEqual(post["related"], {"diagnoses": ["D20261031T065951_8c0060"], "posts": ["tree-testing-menu-only"], "site": "gov.kr"})
+        self.assertIn("메뉴 구조만 따로 검증하는 트리 테스트", visitor.get(f"/community/p/{post['slug']}").get_data(as_text=True))
+
+        user.post("/community/p/ai-judgement-review/comments", data={"body": "질문입니다"})
+        cid = community_hub.threads(self.root, community_hub.post_target(community_hub.get_post(self.root, "ai-judgement-review")["id"]))[0]["id"]
+        team.post("/community/p/ai-judgement-review/comments", data={"body": "운영팀 답입니다", "parent_id": cid})
+        page = user.get("/community/p/ai-judgement-review").get_data(as_text=True)
+        self.assertEqual(page.count('data-testid="team-badge"'), 1)  # 운영팀(관리자) 답글에만
+        self.assertIn("댓글 <span class=\"cm-count\">2</span>", page)  # 답글까지 센다
+        reply = community_hub.threads(self.root, community_hub.post_target(community_hub.get_post(self.root, "ai-judgement-review")["id"]))[0]["replies"][0]["id"]
+        self.assertIn(f'/comments/{reply}/flag', page)  # 답글도 신고할 수 있다
+        self.assertIn(f'/comments/{reply}/delete', team.get("/community/p/ai-judgement-review").get_data(as_text=True))  # 자기 답글은 지울 수 있다
 
     def test_load_failure(self):
         with patch.object(community_hub, "list_posts", side_effect=RuntimeError("db")):

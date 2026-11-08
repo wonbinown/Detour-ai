@@ -1,0 +1,24 @@
+{# 글 본문(D-051·D-053): 게시 화면과 글쓰기 미리보기가 같이 쓴다. 글자 조각만 그린다(이스케이프).
+   [라벨] 문단은 원문 근거·자체 제안·관찰·추정·구현 상태를 글자와 모양으로 나눈다. 필요한 값: sections, sources, preview #}
+<div class="cm-body" data-testid="post-body">
+  {% for s in sections %}
+  <section{% if s.heading %} aria-labelledby="{{ 'pv-' if preview }}{{ s.id }}"{% endif %}>
+    {% if s.heading %}<h2 class="cm-sec" id="{{ 'pv-' if preview }}{{ s.id }}" tabindex="-1">{{ s.heading }}</h2>{% endif %}
+    {% for b in s.blocks %}
+    {% if b.type == 'list' %}<ul class="cm-ul">{% for it in b['items'] %}<li>{{ it }}</li>{% endfor %}</ul>
+    {% elif b.type == 'label' %}<div class="cm-block k-{{ b.key }}"><p class="cm-label">{{ b.label }}</p><p class="cm-body-p">{{ b.text }}</p></div>
+    {% else %}<p class="cm-body-p">{{ b.text }}</p>{% endif %}
+    {% endfor %}
+  </section>
+  {% else %}
+  {% if preview %}<p class="cm-preview-empty">본문을 쓰면 여기에 게시될 모양 그대로 보입니다.</p>{% endif %}
+  {% endfor %}
+</div>
+{% if sources %}
+<section class="cm-sources" aria-labelledby="{{ 'pv-' if preview }}src-title" data-testid="post-sources">
+  <h2 class="cm-sec" id="{{ 'pv-' if preview }}src-title">참고문헌과 원문 링크</h2>
+  <ol>{% for x in sources %}<li>
+    {% if x.url %}<a class="text-link" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">{{ x.title }}</a>{% else %}{{ x.title }}{% endif %}
+    <span class="cm-src-meta">{{ [x.author, x.edition, x.locator]|select|join(' · ') }}{% if x.checked %} · 확인 {{ x.checked }}{% endif %}</span></li>{% endfor %}</ol>
+</section>
+{% endif %}

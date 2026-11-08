@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -80,7 +81,11 @@ _ready: set = set()
 
 
 class HubError(ValueError):
-    pass
+    """사용자에게 그대로 보여도 되는 오류. field가 있으면 그 입력란 옆에 보인다."""
+
+    def __init__(self, message: str, field: str | None = None):
+        super().__init__(message)
+        self.field = field
 
 
 def _now() -> str:
@@ -656,19 +661,45 @@ def can_edit_post(post: dict, user: dict | None, is_team: bool) -> bool:
     return post["author_id"] == user["id"] or (is_team and bool(post["author_team"]))
 
 
+# 관련 항목은 주소를 그대로 붙여 넣어도 된다: 진단 주소(/d/D…)·글 주소(/community/p/…)·사이트 주소에서 필요한 부분만 꺼낸다
+_DIAG_REF = re.compile(r"D\d{8}T\d{6}_[0-9a-f]{6}")
+_POST_REF = re.compile(r"(?:/community/p/)?([a-z0-9][a-z0-9_-]{2,79})/?(?:[?#].*)?$")
+# 유형별 본문 틀(글쓰기 화면의 '틀 넣기'). 절 제목만 넣는다 — 내용은 쓰는 사람이 채운다
+KIND_OUTLINES = {
+    "guide": ["다루는 사용자 문제", "원문 근거와 핵심 내용", "적용 조건과 한계", "개발팀의 해석", "구체적인 화면 설계 제안", "검증 방법", "토론 질문"],
+    "case": ["사용자 목표", "관찰된 문제", "근거", "개선안", "검증 방법", "한계", "토론 질문"],
+    "design": ["해결하려던 문제", "검토한 대안", "선택한 방식과 이유", "변경 전후", "남은 한계", "토론 질문"],
+    "question": ["어떤 화면인가요?", "무엇을 하려 했나요?", "어디서 막혔나요?", "궁금한 점"],
+}
+
+
+def _with_scheme(text: str | None) -> str:
+    t = (text or "").strip()
+    return t if "://" in t else "https://" + t
+
+
+def _refs(text: str | None, pattern) -> list:
+    out = []
+    for raw in (text or "").replace(",", " ").split():
+        m = pattern.search(raw.strip())
+        ref = (m.group(1) if m.groups() else m.group(0)) if m else ""
+        if ref and ref not in out:
+            out.append(ref)
+    return out[:5]
+
+
 def _post_fields(form: dict, is_team: bool) -> dict:
     """화면 입력 → 저장 값. 운영팀이 아니면 유형은 질문·토론, 공개·게시됨, 추천·내부 메모·출처 없음으로 고정한다."""
     title, summary, body = (form.get("title") or "").strip()[:200], (form.get("summary") or "").strip()[:400], (form.get("body") or "").strip()
     if not title:
-        raise HubError("제목을 입력해 주세요.")
+        raise HubError("제목을 입력해 주세요.", "title")
     if not body:
-        raise HubError("본문을 입력해 주세요.")
+        raise HubError("본문을 입력해 주세요.", "body")
     if len(body) > MAX_POST:
-        raise HubError(f"본문은 {MAX_POST}자까지 쓸 수 있습니다.")
+        raise HubError(f"본문은 {MAX_POST:,}자까지 쓸 수 있습니다. 지금 {len(body):,}자입니다.", "body")
     tags = [t for t in form.get("tags") or [] if t in POST_TAGS]
-    related = {"diagnoses": [x.strip() for x in (form.get("related_diagnoses") or "").replace(",", "\n").splitlines() if x.strip()][:5],
-               "posts": [x.strip() for x in (form.get("related_posts") or "").replace(",", "\n").splitlines() if x.strip()][:5],
-               "site": (form.get("related_site") or "").strip()[:200]}
+    related = {"diagnoses": _refs(form.get("related_diagnoses"), _DIAG_REF), "posts": _refs(form.get("related_posts"), _POST_REF),
+               "site": site_key(urlparse(_with_scheme(form.get("related_site"))).netloc)[:200] if (form.get("related_site") or "").strip() else ""}
     if is_team:
         kind = form.get("kind") if form.get("kind") in POST_KINDS else "question"
         visibility = form.get("visibility") if form.get("visibility") in POST_VISIBILITY else "team"

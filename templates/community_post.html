@@ -1,22 +1,40 @@
 {% extends "base.html" %}
 {% block title %}{{ post.title }} — UX 커뮤니티 · DETOUR AI{% endblock %}
 {% block content %}
-{# 글 상세(D-051). 본문은 글자 조각만 그린다(이스케이프). [라벨] 문단은 원문 근거·자체 제안·관찰·추정·구현 상태를 글자와 모양으로 나눈다.
-   내부 메모는 운영팀에게만, 공개 글에도 보이지 않는다. #}
+{# 글 상세(D-051·D-053). 내부 메모는 운영팀에게만, 공개 글에도 보이지 않는다.
+   운영팀 표시(글·댓글)는 역할(플랫폼 관리자)로만 정한다 — 이름으로 고를 수 없다. #}
+{% macro who(c) %}<span class="cm-avatar" aria-hidden="true">{{ (c.author_name or '?')[:1] }}</span>
+  <b>{{ c.author_name }}</b>{% if c.author_id in team_ids %} <span class="cm-badge" data-testid="team-badge">운영팀</span>{% endif %}
+  <span class="cm-when">{{ c.created_at[:16].replace('T', ' ') }}</span>{% endmacro %}
+{% macro actions(c) %}{% if current_user %}<div class="cm-c-acts">
+  <form method="post" action="{{ url_for('comment_agree', comment_id=c.id) }}"><button class="cm-act{% if c.agreed %} on{% endif %}" type="submit" aria-pressed="{{ 'true' if c.agreed else 'false' }}"><span aria-hidden="true">♥</span> 공감 {{ c.agrees }}</button></form>
+  {% if c.mine %}<form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}" data-confirm="이 댓글을 지울까요? 지운 뒤에는 되돌릴 수 없습니다."><input type="hidden" name="back" value="{{ url_for('community_post', slug=post.slug) }}#comments"><button class="cm-act" type="submit">지우기</button></form>
+  {% else %}<details class="cm-pop"><summary class="cm-act">신고</summary><form class="cm-pop-body" method="post" action="{{ url_for('comment_flag', comment_id=c.id) }}"><label class="me-label" for="fr-{{ c.id }}">신고 이유</label><select class="me-input" id="fr-{{ c.id }}" name="reason">{% for k, v in flag_reasons.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="me-btn" type="submit">신고하기</button><p class="me-help">관리자가 확인한 뒤 숨길지 정합니다.</p></form></details>{% endif %}
+</div>{% endif %}{% endmacro %}
+
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('community_page') }}">UX 커뮤니티</a><span aria-hidden="true">›</span><a href="{{ url_for('community_page', kind=post.kind) }}">{{ post.kind_text }}</a></nav>
 <article class="cm-article" aria-labelledby="post-title">
   <header class="cm-art-head">
-    <p class="cm-kind">{{ post.kind_text }}{% if not post.is_public %} · <span class="cm-state" data-testid="post-state">{{ post.visibility_text }} · {{ post.status_text }} (공개되지 않음)</span>{% endif %}</p>
+    <div class="cm-art-top">
+      <p class="cm-kind"><span class="cm-kind-chip k-{{ post.kind }}">{{ post.kind_text }}</span>{% if not post.is_public %}<span class="cm-state" data-testid="post-state">{{ post.visibility_text }} · {{ post.status_text }} · 공개되지 않음</span>{% endif %}</p>
+      <div class="cm-art-tools">
+        <button class="cm-act" type="button" data-copy-link>링크 복사</button>
+        {% if can_edit %}<a class="me-btn" href="{{ url_for('community_edit', slug=post.slug) }}">고치기</a>{% endif %}
+      </div>
+    </div>
     <h1 class="page-title" id="post-title">{{ post.title }}</h1>
     {% if post.summary %}<p class="lede">{{ post.summary }}</p>{% endif %}
-    <p class="cm-meta"><span>{{ '운영팀(DETOUR AI 운영팀)' if post.author_team else post.author_name }}</span>
+    <p class="cm-byline">
+      {% if post.author_team %}<span class="cm-avatar team" aria-hidden="true">D</span><b>DETOUR AI 운영팀</b>{% else %}<span class="cm-avatar" aria-hidden="true">{{ post.author_name[:1] }}</span><b>{{ post.author_name }}</b>{% endif %}
       <span>{% if post.published_at %}게시 {{ post.published_at[:10] }}{% else %}작성 {{ post.created_at[:10] }}{% endif %}{% if post.updated_at[:10] != (post.published_at or post.created_at)[:10] %} · 수정 {{ post.updated_at[:10] }}{% endif %}</span>
-      {% for t in post.tags %}<a class="cm-tag" href="{{ url_for('community_page', tag=t) }}">{{ post.tag_texts[loop.index0] }}</a>{% endfor %}
-      {% if can_edit %}<a class="me-btn" href="{{ url_for('community_edit', slug=post.slug) }}">고치기</a>{% endif %}</p>
+      <span>읽는 데 약 {{ read_min }}분</span>
+      {% if post.is_public %}<a class="text-link" href="#comments">댓글 {{ comment_total }}</a>{% endif %}
+    </p>
+    {% if post.tags %}<p class="cm-tagline">{% for t in post.tags %}<a class="cm-tag" href="{{ url_for('community_page', tag=t) }}">#{{ post.tag_texts[loop.index0] }}</a>{% endfor %}</p>{% endif %}
   </header>
 
   {% if is_team and post.internal_note %}
-  <aside class="cm-internal" aria-label="팀 내부 메모" data-testid="internal-note"><p class="cm-kind">팀 내부 메모 · 운영팀에게만 보입니다</p><p class="cm-body-p">{{ post.internal_note }}</p></aside>
+  <aside class="cm-internal" aria-label="팀 내부 메모" data-testid="internal-note"><p class="cm-label">팀 내부 메모 · 운영팀에게만 보입니다</p><p class="cm-body-p">{{ post.internal_note }}</p></aside>
   {% endif %}
 
   {% set heads = sections|selectattr('heading')|list %}
@@ -24,59 +42,63 @@
   <nav class="cm-toc" aria-label="목차" data-testid="post-toc"><p class="cm-side-h">목차</p><ol>{% for s in heads %}<li><a href="#{{ s.id }}">{{ s.heading }}</a></li>{% endfor %}</ol></nav>
   {% endif %}
 
-  <div class="cm-body" data-testid="post-body">
-    {% for s in sections %}
-    <section{% if s.heading %} aria-labelledby="{{ s.id }}"{% endif %}>
-      {% if s.heading %}<h2 class="cm-sec" id="{{ s.id }}" tabindex="-1">{{ s.heading }}</h2>{% endif %}
-      {% for b in s.blocks %}
-      {% if b.type == 'list' %}<ul class="cm-ul">{% for it in b['items'] %}<li>{{ it }}</li>{% endfor %}</ul>
-      {% elif b.type == 'label' %}<div class="cm-block k-{{ b.key }}"><p class="cm-label">{{ b.label }}</p><p class="cm-body-p">{{ b.text }}</p></div>
-      {% else %}<p class="cm-body-p">{{ b.text }}</p>{% endif %}
-      {% endfor %}
-    </section>
-    {% endfor %}
-  </div>
-
-  {% if post.sources %}
-  <section class="cm-sources" aria-labelledby="src-title" data-testid="post-sources">
-    <h2 class="cm-sec" id="src-title">참고문헌과 원문 링크</h2>
-    <ol>{% for x in post.sources %}<li>
-      {% if x.url %}<a class="text-link" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">{{ x.title }}</a>{% else %}{{ x.title }}{% endif %}
-      <span class="cm-src-meta">{{ [x.author, x.edition, x.locator]|select|join(' · ') }}{% if x.checked %} · 확인 {{ x.checked }}{% endif %}</span></li>{% endfor %}</ol>
-  </section>
-  {% endif %}
+  {% with sources=post.sources, preview=False %}{% include "_post_body.html" %}{% endwith %}
 </article>
 
+{% if related or related_diags or related_site %}
 <section class="cm-after" aria-label="관련 글과 진단">
-  {% if related %}<div><h2 class="me-h">관련 글</h2><ul class="cm-ul">{% for p in related %}<li><a class="text-link" href="{{ url_for('community_post', slug=p.slug) }}">{{ p.title }}</a> <span class="cm-src-meta">{{ p.kind_text }}</span></li>{% endfor %}</ul></div>{% endif %}
-  {% if related_diags %}<div data-testid="post-related-diags"><h2 class="me-h">관련 공개 진단</h2><ul class="cm-ul">{% for d in related_diags %}<li><a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.host }}</a> <span class="cm-src-meta">{{ d.headline or '' }}</span></li>{% endfor %}</ul></div>{% endif %}
-  {% if related_site %}<div><h2 class="me-h">관련 사이트</h2><p><a class="text-link" href="{{ url_for('explore_site', host=related_site.key) }}">{{ related_site.name }}</a></p></div>{% endif %}
+  {% if related %}<div><h2 class="me-h">관련 글</h2><ul class="cm-rel">{% for p in related %}<li><a href="{{ url_for('community_post', slug=p.slug) }}"><span class="cm-kind-chip k-{{ p.kind }}">{{ p.kind_text }}</span><span>{{ p.title }}</span></a></li>{% endfor %}</ul></div>{% endif %}
+  {% if related_diags %}<div data-testid="post-related-diags"><h2 class="me-h">관련 공개 진단</h2><ul class="cm-rel">{% for d in related_diags %}<li><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}"><span class="cm-kind-chip">진단</span><span>{{ d.host }}{% if d.headline %} — {{ d.headline }}{% endif %}</span></a></li>{% endfor %}</ul></div>{% endif %}
+  {% if related_site %}<div><h2 class="me-h">관련 사이트</h2><ul class="cm-rel"><li><a href="{{ url_for('explore_site', host=related_site.key) }}"><span class="cm-kind-chip">사이트</span><span>{{ related_site.name }} 기록 보기</span></a></li></ul></div>{% endif %}
 </section>
+{% endif %}
 
 <section class="cm-comments" id="comments" aria-labelledby="cm-c-title">
-  <h2 class="me-h" id="cm-c-title">댓글 {{ threads|length }}</h2>
+  <h2 class="me-h" id="cm-c-title">댓글 <span class="cm-count">{{ comment_total }}</span></h2>
   {% if not post.is_public %}<p class="me-help">공개되지 않은 글에는 댓글을 받지 않습니다.</p>
   {% else %}
-  {% if threads %}<ul class="hub-thread">{% for c in threads %}<li class="hub-comment" id="{{ c.id }}">
-    {% if c.gone %}<p class="me-help">{{ '관리자가 숨긴 댓글입니다.' if c.hidden_at else '지운 댓글입니다.' }}</p>
-    {% else %}<p class="hub-who"><b>{{ c.author_name }}</b> <span class="me-help">사용자 의견 · {{ c.created_at[:16].replace('T', ' ') }}</span></p>
-      <p class="hub-body">{{ c.body }}</p>
-      {% if current_user %}<div class="inline-actions">
-        <form method="post" action="{{ url_for('comment_agree', comment_id=c.id) }}"><button class="me-btn" type="submit" aria-pressed="{{ 'true' if c.agreed else 'false' }}">공감 {{ c.agrees }}</button></form>
-        {% if c.mine %}<form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}"><input type="hidden" name="back" value="{{ url_for('community_post', slug=post.slug) }}#comments"><button class="me-btn" type="submit">지우기</button></form>
-        {% else %}<details class="hub-more"><summary>신고</summary><form method="post" action="{{ url_for('comment_flag', comment_id=c.id) }}"><label class="sr" for="fr-{{ c.id }}">신고 이유</label><select class="me-input" id="fr-{{ c.id }}" name="reason">{% for k, v in flag_reasons.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="me-btn" type="submit">신고하기</button></form></details>{% endif %}
-      </div>{% endif %}{% endif %}
-    {% if c.replies %}<ul class="hub-replies">{% for rp in c.replies %}<li class="hub-comment" id="{{ rp.id }}">{% if rp.gone %}<p class="me-help">숨기거나 지운 답글입니다.</p>{% else %}<p class="hub-who"><b>{{ rp.author_name }}</b> <span class="me-help">{{ rp.created_at[:16].replace('T', ' ') }}</span></p><p class="hub-body">{{ rp.body }}</p>{% endif %}</li>{% endfor %}</ul>{% endif %}
-    {% if current_user and not c.gone %}<details class="hub-more"><summary>답글</summary><form class="hub-form" method="post" action="{{ url_for('community_comment', slug=post.slug) }}"><input type="hidden" name="parent_id" value="{{ c.id }}"><label class="sr" for="rp-{{ c.id }}">답글</label><textarea class="me-input cm-ta" id="rp-{{ c.id }}" name="body" rows="3" maxlength="2000" required></textarea><button class="me-btn" type="submit">답글 남기기</button></form></details>{% endif %}
+  {% if threads %}<ul class="cm-thread">{% for c in threads %}<li class="cm-comment" id="{{ c.id }}">
+    {% if c.gone %}<p class="cm-gone">{{ '관리자가 숨긴 댓글입니다.' if c.hidden_at else '지운 댓글입니다.' }}</p>
+    {% else %}<p class="cm-who">{{ who(c) }}</p><p class="hub-body">{{ c.body }}</p>{{ actions(c) }}{% endif %}
+    {% if c.replies %}<ul class="cm-replies">{% for rp in c.replies %}<li class="cm-comment" id="{{ rp.id }}">
+      {% if rp.gone %}<p class="cm-gone">{{ '관리자가 숨긴 답글입니다.' if rp.hidden_at else '지운 답글입니다.' }}</p>
+      {% else %}<p class="cm-who">{{ who(rp) }}</p><p class="hub-body">{{ rp.body }}</p>{{ actions(rp) }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if current_user and not c.gone %}<details class="cm-reply"><summary class="cm-act">답글 쓰기</summary>
+      <form class="cm-c-form" method="post" action="{{ url_for('community_comment', slug=post.slug) }}"><input type="hidden" name="parent_id" value="{{ c.id }}">
+        <label class="sr" for="rp-{{ c.id }}">{{ c.author_name }}님 댓글에 답글</label>
+        <textarea class="me-input cm-ta" id="rp-{{ c.id }}" name="body" rows="3" maxlength="2000" required placeholder="{{ c.author_name }}님에게 답글"></textarea>
+        <div class="cm-c-foot"><span class="cm-counter" data-count-for="rp-{{ c.id }}">0 / 2,000</span><button class="me-btn primary" type="submit">답글 남기기</button></div></form></details>{% endif %}
   </li>{% endfor %}</ul>
-  {% else %}<p class="me-help" data-testid="no-comments">아직 댓글이 없습니다. 이 글의 주장이나 제안에 다른 근거·경험이 있으면 남겨 주세요.</p>{% endif %}
+  {% else %}<div class="cm-empty-c" data-testid="no-comments"><p><b>아직 댓글이 없습니다.</b> 이 글의 주장이나 제안에 다른 근거나 경험이 있으면 첫 댓글로 남겨 주세요.</p></div>{% endif %}
   {% if current_user %}
-  <form class="hub-form" method="post" action="{{ url_for('community_comment', slug=post.slug) }}" data-testid="post-comment-form">
-    <label class="me-label" for="cm-body">댓글</label>
-    <textarea class="me-input cm-ta" id="cm-body" name="body" rows="4" maxlength="2000" required></textarea>
-    <button class="me-btn primary" type="submit">댓글 남기기</button>
+  <form class="cm-c-form cm-c-new" method="post" action="{{ url_for('community_comment', slug=post.slug) }}" data-testid="post-comment-form">
+    <p class="cm-who">{{ who({'author_name': current_user.display_name, 'author_id': '', 'created_at': ''}) }}</p>
+    <label class="sr" for="cm-body">댓글</label>
+    <textarea class="me-input cm-ta" id="cm-body" name="body" rows="4" maxlength="2000" required placeholder="근거나 경험을 함께 적어 주시면 토론이 깊어집니다. 개인정보는 쓰지 마세요."></textarea>
+    <div class="cm-c-foot"><span class="cm-counter" data-count-for="cm-body">0 / 2,000</span><button class="me-btn primary" type="submit">댓글 남기기</button></div>
   </form>
-  {% else %}<p><a class="me-btn" href="{{ url_for('auth_login', next=url_for('community_post', slug=post.slug)) }}">로그인하고 댓글 남기기</a></p>{% endif %}
+  {% else %}<div class="cm-empty-c"><p>댓글은 로그인한 사람만 남길 수 있습니다.</p><a class="me-btn" href="{{ url_for('auth_login', next=url_for('community_post', slug=post.slug)) }}">로그인하고 댓글 남기기</a></div>{% endif %}
   {% endif %}
 </section>
+<p class="cm-back"><a class="text-link" href="{{ url_for('community_page', kind=post.kind) }}">← {{ post.kind_text }} 목록으로</a></p>
+{% endblock %}
+{% block scripts %}
+<script>
+/* 댓글 글자 수, 지우기 확인, 링크 복사(자바스크립트가 없어도 모든 기능은 동작한다) */
+document.querySelectorAll("[data-count-for]").forEach(function (c) {
+  var t = document.getElementById(c.dataset.countFor); if (!t) return;
+  function u() { c.textContent = t.value.length.toLocaleString() + " / 2,000"; }
+  t.addEventListener("input", u); u();
+});
+document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+  f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+});
+var cp = document.querySelector("[data-copy-link]");
+if (cp) cp.addEventListener("click", function () {
+  var url = location.href.split("#")[0];
+  (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { cp.textContent = "복사했습니다"; },
+    function () { prompt("이 주소를 복사하세요", url); });
+  setTimeout(function () { cp.textContent = "링크 복사"; }, 2000);
+});
+</script>
 {% endblock %}
