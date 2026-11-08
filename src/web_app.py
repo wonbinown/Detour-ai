@@ -128,7 +128,7 @@ server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-03
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
 
 
-_NO_SYNC = {"static", "healthz", "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
+_NO_SYNC = {"static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
 
 
 @app.before_request
@@ -2435,7 +2435,7 @@ NAVER_SITE_VERIFICATION = "16e03d37426813fca0c094eeda5ead55743a244e"
 # 운영 정보(푸터·개인정보 처리방침·이용약관). 사업자 없는 비영리 프로젝트
 SITE_OPERATOR = "DETOUR AI 팀"
 SITE_CONTACT = "12wonbin1@gmail.com"
-POLICY_EFFECTIVE = "2026년 11월 4일"
+POLICY_EFFECTIVE = "2026년 11월 8일"
 
 
 def _site_url() -> str:
@@ -2469,6 +2469,12 @@ def terms_page():
 def robots_txt():
     body = f"User-Agent: *\nAllow: /\n\nSitemap: {_site_url()}/sitemap.xml\n"
     return app.response_class(body, mimetype="text/plain")
+
+
+@app.route("/ads.txt")
+def ads_txt():
+    """Google AdSense 판매자 확인(광고 게재자 ID)."""
+    return app.response_class("google.com, pub-7484055882614428, DIRECT, f08c47fec0942fa0\n", mimetype="text/plain")
 
 
 @app.route("/sitemap.xml")

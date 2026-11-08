@@ -17,8 +17,11 @@ import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
-CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
-       "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+# Google AdSense: 광고 스크립트·광고 틀(iframe)·광고 이미지·측정 요청이 Google 도메인에서 온다
+_ADS = "https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.gstatic.com https://*.adtrafficquality.google"
+CSP = ("default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; "
+       f"script-src 'self' 'unsafe-inline' {_ADS}; connect-src 'self' {_ADS}; frame-src {_ADS}; "
+       "font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 
 def production() -> bool:

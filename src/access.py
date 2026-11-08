@@ -22,7 +22,7 @@ LOCAL = platform_db.LOCAL_WORKSPACE
 # 로그인하지 않아도 보는 화면(D-041·D-042): 소개 홈과 승인된 사이트 목록·사이트 개요·공개 사례.
 # 진단·프로젝트·과제 기록(내 정보)과 공동 연구·데이터 제공(게시판)은 로그인 뒤에만.
 PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page",
-                    "robots_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
+                    "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
                     "explore_page", "explore_site", "community_page", "community_post"}
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}

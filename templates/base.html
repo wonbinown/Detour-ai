@@ -6,6 +6,9 @@
   <title>{% block title %}DETOUR AI{% endblock %}</title>
   <meta name="description" content="{{ site_description }}">
   <meta name="naver-site-verification" content="{{ naver_site_verification }}">
+  {# Google AdSense(광고). 허용 도메인은 server_config.CSP, 쿠키 고지는 개인정보 처리방침 1·6항 #}
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7484055882614428"
+     crossorigin="anonymous"></script>
   <link rel="alternate" type="application/rss+xml" title="{{ site_name }} RSS" href="{{ url_for('rss_xml') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='diagnosis.css') }}">
