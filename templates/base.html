@@ -4,7 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}DETOUR AI{% endblock %}</title>
-  <meta name="description" content="{{ site_description }}">
+  {# 검색·공유 요약(SEO-01, D-054): 페이지마다 description 블록을 채운다. 비우면 서비스 소개 문장 #}
+  <meta name="description" content="{% filter trim %}{% block description %}{{ site_description }}{% endblock %}{% endfilter %}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="{{ self.title()|trim }}">
+  <meta property="og:description" content="{{ self.description()|trim }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary">
   <meta name="naver-site-verification" content="{{ naver_site_verification }}">
   {# Google AdSense(광고). 허용 도메인은 server_config.CSP, 쿠키 고지는 개인정보 처리방침 1·6항 #}
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7484055882614428"

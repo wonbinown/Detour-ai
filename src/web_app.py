@@ -2485,9 +2485,11 @@ def _site_url() -> str:
 
 @app.context_processor
 def _seo_context():
+    # canonical_url: 검색 대표 주소(SEO-01). 검색어·쪽 번호(?q=, ?page=)는 같은 페이지로 본다
     return {"site_name": SITE_NAME, "site_description": SITE_DESCRIPTION,
             "naver_site_verification": NAVER_SITE_VERIFICATION,
-            "site_operator": SITE_OPERATOR, "site_contact": SITE_CONTACT}
+            "site_operator": SITE_OPERATOR, "site_contact": SITE_CONTACT,
+            "canonical_url": _site_url() + request.path}
 
 
 @app.route("/privacy")
@@ -2518,14 +2520,27 @@ def ads_txt():
     return app.response_class("google.com, pub-7484055882614428, DIRECT, f08c47fec0942fa0\n", mimetype="text/plain")
 
 
+# 로그인 없이 열리는 고정 페이지(SEO-01). /sites는 로그인 전용이라 넣지 않는다(검색엔진은 404를 받는다)
+SITEMAP_STATIC = (("/", "1.0"), ("/explore", "0.8"), ("/community", "0.8"), ("/contact", "0.3"), ("/privacy", "0.2"), ("/terms", "0.2"))
+RSS_LIMIT = 20
+
+
 @app.route("/sitemap.xml")
 def sitemap_xml():
-    from datetime import datetime, timezone
+    """고정 페이지 + 공개·게시된 커뮤니티 글 + 공개 진단이 있는 사이트 기록(SEO-01, D-054).
+    공개되지 않은 글·진단은 넣지 않는다. 커뮤니티 저장소를 못 읽으면 고정 페이지만 낸다(사이트맵이 통째로 실패하지 않게)."""
     from xml.sax.saxutils import escape
-    base = escape(_site_url())
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    urls = "".join(f"<url><loc>{base}{p}</loc><lastmod>{now}</lastmod><changefreq>weekly</changefreq>"
-                   f"<priority>{pr}</priority></url>" for p, pr in (("/", "1"), ("/sites", "0.7"), ("/privacy", "0.2"), ("/terms", "0.2")))
+    base = _site_url()
+    entries = [(p, None, pr) for p, pr in SITEMAP_STATIC]
+    try:
+        entries += [(url_for("community_post", slug=p["slug"]), p["updated_at"] or p["published_at"], "0.7")
+                    for p in community_hub.public_posts(PROJECT_ROOT)]
+        entries += [(url_for("explore_site", host=x["key"]), x["latest_published"] or None, "0.6")
+                    for x in community_hub.public_sites(PROJECT_ROOT)]
+    except Exception:  # noqa: BLE001
+        app.logger.exception("사이트맵: 커뮤니티 저장소를 읽지 못해 고정 페이지만 냄")
+    urls = "".join(f"<url><loc>{escape(base + path)}</loc>" + (f"<lastmod>{escape(mod)}</lastmod>" if mod else "")
+                   + f"<priority>{pr}</priority></url>" for path, mod, pr in entries)
     body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
     return app.response_class(body, mimetype="application/xml")
@@ -2533,28 +2548,52 @@ def sitemap_xml():
 
 @app.route("/rss.xml")
 def rss_xml():
+    """최근 공개·게시된 커뮤니티 글(SEO-01, D-054). 네이버는 RSS로 새 글을 수집한다. 글이 없거나 못 읽으면 서비스 소개 한 건."""
     from datetime import datetime, timezone
     from email.utils import format_datetime
     from xml.sax.saxutils import escape
-    base = escape(_site_url())
-    pub = format_datetime(datetime(2026, 10, 25, 15, 0, tzinfo=timezone.utc), usegmt=True)
+    base = _site_url()
+
+    def rfc822(iso: str | None) -> str:
+        try:
+            return format_datetime(datetime.fromisoformat(iso).astimezone(timezone.utc), usegmt=True)
+        except (TypeError, ValueError):
+            return format_datetime(datetime(2026, 10, 25, 15, 0, tzinfo=timezone.utc), usegmt=True)
+
+    items = []
+    try:
+        for p in community_hub.public_posts(PROJECT_ROOT, RSS_LIMIT):
+            link = escape(base + url_for("community_post", slug=p["slug"]))
+            items.append(f"""    <item>
+      <title>{escape(p["title"])}</title>
+      <link>{link}</link>
+      <guid isPermaLink="true">{link}</guid>
+      <category>{escape(p["kind_text"])}</category>
+      <description>{escape(p["summary"] or p["body"][:200])}</description>
+      <pubDate>{rfc822(p["published_at"] or p["updated_at"])}</pubDate>
+    </item>""")
+    except Exception:  # noqa: BLE001
+        app.logger.exception("RSS: 커뮤니티 저장소를 읽지 못해 소개 항목만 냄")
+    if not items:
+        items.append(f"""    <item>
+      <title>{escape("Detour AI - AI 기반 UX 마찰 분석")}</title>
+      <link>{escape(base)}</link>
+      <guid>{escape(base)}</guid>
+      <description>{escape(SITE_DESCRIPTION)}</description>
+      <pubDate>{rfc822(None)}</pubDate>
+    </item>""")
     now = format_datetime(datetime.now(timezone.utc), usegmt=True)
+    nl = "\n"
     body = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>{escape(SITE_NAME)}</title>
-    <link>{base}</link>
+    <link>{escape(base)}</link>
     <description>{escape(SITE_DESCRIPTION)}</description>
     <language>ko</language>
     <lastBuildDate>{now}</lastBuildDate>
-    <atom:link href="{base}/rss.xml" rel="self" type="application/rss+xml" />
-    <item>
-      <title>{escape("Detour AI - AI 기반 UX 마찰 분석")}</title>
-      <link>{base}</link>
-      <guid>{base}</guid>
-      <description>{escape(SITE_DESCRIPTION)}</description>
-      <pubDate>{pub}</pubDate>
-    </item>
+    <atom:link href="{escape(base)}/rss.xml" rel="self" type="application/rss+xml" />
+{nl.join(items)}
   </channel>
 </rss>
 """
