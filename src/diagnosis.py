@@ -424,6 +424,9 @@ class Worker:
                     self.engine.prepare(diag, set_stage)
             except Exception as e:  # noqa: BLE001
                 diag["status"], diag["error"] = "failed", friendly_error(e)
+                diag.update(failure_record(e))  # 원인 종류와 원인 기록(D-057). 기록은 화면에 보이지 않는다
+                logging.getLogger("detour.diagnosis").warning("진단 준비 실패 %s [%s] %s", diagnosis_id,
+                                                              diag["error_kind"], diag["error_detail"])
                 diag["llm_calls"] = self.engine.calls_made() - start_calls
                 self.store.save(diag)
                 return
@@ -586,7 +589,13 @@ def _active_seconds(diag: dict, until: str | None = None) -> int:
 
 INTERRUPT_TEXT = {
     "restart": "서버가 다시 시작되어 수행 중이던 과제가 중단됐습니다.",
-    "worker_error": "작업 중 예상하지 못한 오류로 멈췄습니다.",
+    "worker_error": ("작업 중 DETOUR AI 내부에서 예상하지 못한 오류로 멈췄습니다. 사이트나 AI 판단의 문제가 아니므로 "
+                     "사이트의 사용성 문제로 판정하지 않았습니다. 남은 과제는 이어서 수행할 수 있습니다."),
+    # 클라우드 실행(Vercel Sandbox) 쪽 원인. 사이트·AI 판단 실패가 아니라 DETOUR AI 실행 환경 문제다
+    "job_lost": ("진단 작업 환경(클라우드)이 결과를 남기지 못하고 끝났습니다. DETOUR AI 쪽 문제이며 사이트의 사용성 문제로 "
+                 "판정하지 않았습니다. 남은 과제는 이어서 수행할 수 있습니다."),
+    "launch_failed": ("진단 작업 환경(클라우드)을 시작하지 못해 과제를 수행하지 않았습니다. DETOUR AI 쪽 문제이니 "
+                      "잠시 뒤 이어서 수행해 주세요."),
     "user_cancel": "수행을 멈춰 달라는 요청으로 멈췄습니다. 남은 과제는 수행하지 않았습니다.",
 }
 
@@ -622,6 +631,77 @@ def _live_label(step: dict) -> str:
     return "다음 행동을 고르는 중"
 
 
+_HTTP_STATUS_RE = re.compile(r"HTTP (\d{3})\b")
+_NET_ERR_RE = re.compile(r"net::(ERR_[A-Z0-9_]+)")
+# 사이트에 접속하지 못한 원인(D-057). 관찰 엔진의 오류 문장·원인 예외를 읽어 나눈다(엔진은 바꾸지 않는다).
+# 사이트에 들어가지 못한 경우는 사이트의 사용성 문제로 판정하지 않는다 — 진단이 시작되지 않은 것이다.
+FAILURE_LABELS = {
+    "site_blocked": "사이트 접근 차단", "http_error": "사이트 오류 응답", "timeout": "페이지 로딩 시간 초과",
+    "network": "일시적 네트워크 오류", "browser": "브라우저 실행 오류", "analysis": "화면 분석 실패",
+    "policy": "진단할 수 없는 주소", "service": "DETOUR AI 오류", "unknown": "원인 미확인",
+}
+_NOT_JUDGED = " 사이트에 들어가지 못한 것이므로 사이트의 사용성 문제로 판정하지 않았습니다."
+
+
+def classify_access_failure(e: Exception) -> tuple[str, str] | None:
+    """관찰·수행 중 사이트 접근 오류면 (종류, 안내 문장). 해당하지 않으면 None.
+    안내 문장에는 내부 경로·서버 정보·원본 오류를 넣지 않는다(HTTP 상태 번호만)."""
+    name, text = type(e).__name__, str(e)
+    cause = e.__cause__
+    module = type(e).__module__ or ""
+    if name not in ("ObserverError", "PathExecutorError") and not module.startswith("playwright"):
+        return None
+    if "Chromium 실행에 실패" in text:
+        return "browser", "진단용 브라우저를 실행하지 못했습니다. DETOUR AI 쪽 문제이니 잠시 뒤 다시 시도해 주세요."
+    if "결과 저장에 실패" in text:
+        return "service", "진단 결과를 저장하지 못했습니다. DETOUR AI 쪽 문제이니 잠시 뒤 다시 시도해 주세요."
+    if "정책상 허용되지 않습니다" in text:
+        return "policy", "주소를 연 뒤 진단할 수 없는 주소(내부망 등)로 이동해 멈췄습니다. 공개 인터넷 주소만 분석할 수 있습니다."
+    m = _HTTP_STATUS_RE.search(text)
+    if m:
+        code = int(m.group(1))
+        if code in (401, 403):
+            return "site_blocked", (f"사이트가 접속을 거부했습니다(HTTP {code}). 자동화된 브라우저나 해외 서버의 접속을 막는 사이트일 수 있어, "
+                                    "다시 시도해도 진단할 수 없을 가능성이 큽니다." + _NOT_JUDGED)
+        if code == 429:
+            return "site_blocked", f"사이트가 짧은 시간의 접속을 제한했습니다(HTTP 429). 잠시 뒤 다시 시도해 주세요." + _NOT_JUDGED
+        if code in (404, 410):
+            return "http_error", f"페이지를 찾을 수 없습니다(HTTP {code}). 주소를 확인해 주세요."
+        if code >= 500:
+            return "http_error", f"사이트 서버가 오류를 돌려주었습니다(HTTP {code}). 사이트 쪽의 일시적인 문제일 수 있으니 잠시 뒤 다시 시도해 주세요." + _NOT_JUDGED
+        return "http_error", f"사이트가 요청을 처리하지 않았습니다(HTTP {code})." + _NOT_JUDGED
+    if "navigation timeout" in text or type(cause).__name__ == "TimeoutError" or name == "TimeoutError":
+        return "timeout", ("사이트가 30초 안에 열리지 않았습니다(페이지 로딩 시간 초과). 사이트가 느리거나 자동 접속에 응답하지 않을 수 있습니다. "
+                           "잠시 뒤 다시 시도해 주세요." + _NOT_JUDGED)
+    m = _NET_ERR_RE.search(text)
+    if m:
+        err = m.group(1)
+        if err == "ERR_BLOCKED_BY_CLIENT":
+            return "policy", "진단할 수 없는 주소로 이동하려 해 멈췄습니다. 공개 인터넷 주소만 분석할 수 있습니다."
+        if err == "ERR_NAME_NOT_RESOLVED":
+            return "network", "주소의 도메인을 찾을 수 없습니다. 주소에 오타가 없는지 확인해 주세요."
+        if err.startswith("ERR_CERT") or "SSL" in err:
+            return "network", "사이트의 보안 인증서에 문제가 있어 열지 않았습니다." + _NOT_JUDGED
+        return "network", "사이트와 연결이 끊기거나 거부됐습니다(일시적 네트워크 오류일 수 있음). 잠시 뒤 다시 시도해 주세요." + _NOT_JUDGED
+    if module.startswith("playwright") or "Execution context was destroyed" in text:
+        return "analysis", "사이트는 열렸지만 화면을 읽지 못했습니다(화면 분석 실패). 화면이 계속 바뀌는 사이트일 수 있으니 잠시 뒤 다시 시도해 주세요."
+    return "unknown", "사이트에 접속하거나 화면을 읽지 못했습니다. 사이트가 자동 접속을 막았거나 일시적으로 응답하지 않을 수 있습니다."
+
+
+def failure_record(e: Exception) -> dict:
+    """실패한 진단에 남길 값: 종류·표시 이름(화면용)과 원인 기록(운영 확인용, 화면에 보이지 않음)."""
+    found = classify_access_failure(e)
+    kind = found[0] if found else ("policy" if type(e).__name__ == "UnsafeUrlError" else
+                                   "unknown" if type(e).__name__ not in ("LLMClientError", "TaskDiscoveryError") else "service")
+    detail = f"{type(e).__name__}: {str(e)[:300]}"
+    if e.__cause__ is not None:
+        detail += f" | cause {type(e.__cause__).__name__}: {str(e.__cause__)[:200]}"
+    # 다시 해도 결과가 같은 경우(접속 거부·없는 페이지·허용하지 않는 주소)는 다시 진단을 권하지 않는다
+    m = _HTTP_STATUS_RE.search(str(e))
+    retry = not (kind == "policy" or bool(m and m.group(1) in ("401", "403", "404", "410")))
+    return {"error_kind": kind, "error_label": FAILURE_LABELS[kind], "error_detail": detail, "error_retry": retry}
+
+
 def friendly_error(e: Exception) -> str:
     """사용자에게 보여 줄 한 문장. LLM 오류는 이미 원인이 보이는 한국어 문장이다(llm_client)."""
     name = type(e).__name__
@@ -629,8 +709,9 @@ def friendly_error(e: Exception) -> str:
 
     if isinstance(e, LLMClientError):
         return str(e).split("\n")[0][:200]
-    if name in ("ObserverError", "PathExecutorError"):
-        return "사이트에 접속하거나 화면을 읽지 못했습니다. 사이트가 자동 접속을 막았거나 일시적으로 응답하지 않을 수 있습니다."
+    found = classify_access_failure(e)
+    if found:
+        return found[1]
     if name == "TaskDiscoveryError":
         return "과제 후보를 만들지 못했습니다. 잠시 후 다시 시도해 주세요."
     if name == "UnsafeUrlError":

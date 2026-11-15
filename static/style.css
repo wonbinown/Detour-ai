@@ -312,3 +312,4 @@ fieldset.task-list { border: 0; margin: 0 0 20px; padding: 0; display: grid; gap
   .how-steps { grid-template-columns: 1fr; }
   .bars div, .kv div, .finding dl div { grid-template-columns: 1fr; gap: 2px; }
 }
+.error-panel .error-kind { margin-bottom: 6px; }

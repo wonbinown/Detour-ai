@@ -210,6 +210,19 @@ class CloudStore(diagnosis.DiagnosisStore):
         if self.on_finished:
             self.on_finished()
 
+    def update_recorded(self, diagnosis_id: str, fn) -> dict | None:
+        """Sandbox 상태를 받아 오지 않고 저장된 기록만으로 읽기-수정-쓰기. 새 작업을 접수할 때 쓴다.
+        그 순간 남아 있는 cloud_job은 이미 끝난 이전 단계(준비·중단된 수행)의 기록이다. update()는 load()로 진행 상황을
+        받아 오는데, 상태가 막 queued로 바뀐 진단에서 그 기록을 보면 '결과 없이 사라진 작업'(START_GRACE 지남)으로 오인해
+        방금 시작한 수행을 시작도 하기 전에 중단으로 바꿨다(2026-11-15 K-MOOC: 준비 시작 4분 뒤 수행 시작 → 과제 5개 모두 중단)."""
+        with self._lock:
+            diag = diagnosis.DiagnosisStore.load(self, diagnosis_id)
+            if diag is None:
+                return None
+            fn(diag)
+            self.save(diag)
+            return diag
+
     def load(self, diagnosis_id: str) -> dict | None:
         diag = super().load(diagnosis_id)
         if diag and diag["status"] in diagnosis.ACTIVE and diag.get("cloud_job"):
@@ -279,7 +292,7 @@ class CloudStore(diagnosis.DiagnosisStore):
                     if d["status"] == "preparing":
                         d["status"], d["error"] = "failed", "진단 작업이 결과를 남기지 못하고 끝났습니다. 다시 시도해 주세요."
                     else:
-                        diagnosis._mark_interrupted(d, "worker_error")
+                        diagnosis._mark_interrupted(d, "job_lost")
                     if d.get("job"):
                         d["job"]["state"] = "failed"
                 fresh = self.update(did, mark)
@@ -408,7 +421,7 @@ class CloudWorker:
                 d["stage"] = "waiting"
                 d.setdefault("cloud_started_day", datetime.now(KST).date().isoformat())
 
-        if self.store.update(diagnosis_id, mark) is not None:
+        if self.store.update_recorded(diagnosis_id, mark) is not None:
             self.dispatch()
         return None
 
@@ -538,7 +551,7 @@ class CloudWorker:
             if kind == "prepare":
                 d["status"], d["error"] = "failed", message
             else:
-                diagnosis._mark_interrupted(d, "worker_error")
+                diagnosis._mark_interrupted(d, "launch_failed")
                 d["error"] = message
         self.store.update(diagnosis_id, mark)
 

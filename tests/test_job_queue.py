@@ -218,6 +218,42 @@ class AtomicAssignmentTest(QueueTestBase):
         self.assertEqual(store.load(first)["status"], "failed")
         self.assertEqual(self.launched[-1], (second, "prepare"))
 
+    def _prepared_long_ago(self, store) -> str:
+        """준비가 끝난 진단(ready). 준비 Sandbox 기록(cloud_job)이 남아 있고, 준비는 START_GRACE보다 오래전에 시작했다."""
+        did = self._waiting_diag(self.root)
+        past = (datetime.now(timezone.utc) - timedelta(seconds=cloud_runner.START_GRACE + 60)).isoformat(timespec="seconds")
+        store.update(did, lambda d: d.update(
+            status="ready", job={**d["job"], "state": "assigned"},
+            cloud_job={"sandbox": "dx-prepare-done", "kind": "prepare", "started_at": past},
+            tasks=[{"task_id": f"T-00{i}", "goal": f"과제 {i}", "status": "pending", "source": "ai", "enabled": True}
+                   for i in range(1, 6)]))
+        return did
+
+    def test_run_started_minutes_after_prepare_is_not_interrupted(self):
+        """회귀(2026-11-15 K-MOOC): 과제 검토에 4분 넘게 걸린 뒤 수행을 시작하면, 끝난 준비 Sandbox 기록 때문에
+        '결과 없이 사라진 작업'으로 오인해 수행 Sandbox를 띄우기도 전에 과제 5개가 모두 중단됐다."""
+        store, worker = diagnosis.runtime(self.root)
+        did = self._prepared_long_ago(store)
+        store.update(did, lambda d: diagnosis.apply_task_review(d, {"enabled": [f"T-00{i}" for i in range(1, 6)]}))
+        store._checked.clear()
+        worker.submit("run", did)
+        d = store.load(did)
+        self.assertEqual(d["status"], "queued")
+        self.assertNotIn("interrupt_reason", d)
+        self.assertTrue(all(t["status"] == "queued" for t in d["tasks"]))
+        self.assertEqual(self.launched[-1], (did, "run"))
+
+    def test_lost_and_unlaunched_jobs_get_their_own_reason(self):
+        """시스템 오류를 한 문구로 뭉치지 않는다: 결과 없이 사라진 작업(job_lost)과 시작하지 못한 작업(launch_failed)."""
+        store, worker = diagnosis.runtime(self.root)
+        did = self._prepared_long_ago(store)
+        store.update(did, lambda d: diagnosis.apply_task_review(d, {"enabled": ["T-001"]}))
+        worker._fail(did, "run", "진단 작업 환경을 시작하지 못했습니다(RuntimeError). 잠시 뒤 다시 시도해 주세요.")
+        d = store.load(did)
+        self.assertEqual((d["status"], d["interrupt_reason"]), ("interrupted", "launch_failed"))
+        self.assertIn("시작하지 못해", diagnosis.INTERRUPT_TEXT["launch_failed"])
+        self.assertIn("결과를 남기지 못하고", diagnosis.INTERRUPT_TEXT["job_lost"])
+
 
 
 class ResourceLimitTest(QueueTestBase):

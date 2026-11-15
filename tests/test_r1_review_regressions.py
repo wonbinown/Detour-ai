@@ -344,9 +344,12 @@ class SecondRoundTest(unittest.TestCase):
         client = web_app.app.test_client()
         with patch("src.web_app.PROJECT_ROOT", root), patch.object(diagnosis, "runtime", lambda r: (store, worker)):
             body = client.get(f"/runs/{pid}").data.decode("utf-8")
-            missing = client.get("/d/D20990101T000000_abcdef").data.decode("utf-8")
+            missing_resp = client.get("/d/D20990101T000000_abcdef")
+            missing = missing_resp.data.decode("utf-8")
         self.assertIn(f"/d/{did}", body)
-        self.assertIn("<title>찾을 수 없음", missing)
+        # 탭 제목은 DETOUR AI로 고정(2026-11-15). 페이지별 제목은 공유 미리보기(og:title)에 남는다
+        self.assertEqual(missing_resp.status_code, 404)
+        self.assertIn('og:title" content="찾을 수 없음', missing)
 
 
 class ThirdRoundTest(unittest.TestCase):

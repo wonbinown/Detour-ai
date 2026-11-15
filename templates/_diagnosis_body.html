@@ -37,12 +37,18 @@
 {% elif d.status == 'failed' %}
 <section class="panel error-panel" role="alert">
   <h2>진단을 준비하지 못했습니다</h2>
+  {% if d.error_label %}<p class="error-kind" data-testid="error-kind" data-kind="{{ d.error_kind }}">원인: <b>{{ d.error_label }}</b></p>{% endif %}
   <p>{{ d.error or '예상하지 못한 오류로 중단됐습니다.' }}</p>
   {% if editable %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
     <input type="hidden" name="url" value="{{ d.url }}">
+    {# 접속 거부(403 등)·없는 페이지는 다시 해도 같으므로 다시 진단 버튼을 앞세우지 않는다 #}
+    {% if d.error_retry is false %}
+    <a class="btn solid" href="{{ url_for('diagnoses_page') }}#new">다른 주소 입력</a>
+    {% else %}
     <button class="btn solid" type="submit">같은 주소로 다시 진단</button>
     <a class="btn line" href="{{ url_for('diagnoses_page') }}#new">다른 주소 입력</a>
+    {% endif %}
   </form>
   {% endif %}
 </section>
