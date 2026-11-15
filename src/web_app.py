@@ -46,6 +46,7 @@ from flask import Flask, abort, flash, g, jsonify, redirect, render_template, re
 from flask.sessions import SecureCookieSessionInterface
 
 from . import (
+    challenge,
     community_hub,
     access,
     cloud_store,
@@ -128,7 +129,10 @@ server_config.apply(app)  # 세션 만료·쿠키·보안 헤더·프록시(D-03
 app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY")))
 
 
-_NO_SYNC = {"static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
+# 챌린지 기록은 Neon에만 쓴다: 이벤트·결과·내 기록 요청은 Blob 목록 조회·올리기를 하지 않는다(무료 한도, D-055)
+_NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challenges_mine", "challenge_attempt_delete",
+            "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
+            "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
 
 
 @app.before_request
@@ -1255,6 +1259,172 @@ def community_comment(slug):
     except community_hub.HubError as e:
         flash(str(e))
     return redirect(url_for("community_post", slug=slug) + "#comments", code=303)
+
+
+# ── 사람 vs AI 60초 챌린지(CHALLENGE-01, D-055): 기존 진단 기록을 읽기만 한다 ──
+def _participant() -> str | None:
+    """참여자 키: 로그인하면 사용자, 아니면 기존 익명 공간(쿠키 해시)을 그대로 쓴다. 새 식별자를 만들지 않는다."""
+    if g.get("user"):
+        return "u:" + g.user["id"]
+    if g.get("guest") and g.get("workspace_id"):
+        return g.workspace_id
+    return "local" if not access.enabled() else None
+
+
+def _challenge_or_404(cid: str) -> dict:
+    ch = challenge.get(PROJECT_ROOT, cid)
+    if not ch:
+        abort(404)
+    if ch["status"] == "open":  # 원본 진단 공개가 취소됐으면 여기서 닫는다(진행 중 시도는 무효). Neon 색인만 본다
+        challenge.ensure_source_public(PROJECT_ROOT, ch)
+    return ch
+
+
+def _my_attempt_or_404(ch: dict, aid: str) -> dict:
+    a = challenge.get_attempt(PROJECT_ROOT, aid)
+    if not a or a["challenge_id"] != ch["id"] or a["actor_kind"] != "human" or a["participant"] != _participant():
+        abort(404)  # 사람 시도 결과는 본인만 본다
+    if challenge.is_expired(a):  # 보존 기간이 지난 기록은 삭제 작업 전이라도 보이지 않는다
+        abort(404)
+    return a
+
+
+@app.route("/challenges")
+def challenges_page():
+    challenge.purge_if_due(PROJECT_ROOT)
+    try:
+        items = challenge.list_open(PROJECT_ROOT)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("챌린지 목록을 읽지 못함")
+        items = None
+    return render_template("challenges.html", items=items, demos=[c for c in items or [] if c["origin_kind"] == "demo"],
+                           others=[c for c in items or [] if c["origin_kind"] != "demo"])
+
+
+@app.route("/challenges/mine")
+def challenges_mine():
+    challenge.purge_if_due(PROJECT_ROOT)
+    who = _participant()
+    return render_template("challenges_mine.html", attempts=challenge.my_attempts(PROJECT_ROOT, who) if who else [],
+                           retention=challenge.RETENTION_DAYS, result_text=challenge.RESULT_TEXT)
+
+
+@app.route("/internal/challenge-purge")
+def challenge_purge_task():
+    """Vercel Cron(하루 한 번, vercel.json)이 부른다: 끝난 지 30일 지난 플레이 기록 삭제.
+    Vercel은 CRON_SECRET 환경 변수가 있으면 'Authorization: Bearer <값>'을 붙여 보낸다. 값이 없거나 다르면 없는 주소처럼."""
+    secret = os.environ.get("CRON_SECRET")
+    if not secret or request.headers.get("Authorization") != f"Bearer {secret}":
+        abort(404)
+    return jsonify(deleted=challenge.purge(PROJECT_ROOT))
+
+
+@app.route("/challenges/attempts/<aid>/delete", methods=["POST"])
+def challenge_attempt_delete(aid):
+    who = _participant()
+    if not who or not challenge.delete_attempt(PROJECT_ROOT, aid, who):
+        abort(404)
+    flash("플레이 기록을 지웠습니다.")
+    return redirect(url_for("challenges_mine"), code=303)
+
+
+@app.route("/d/<diagnosis_id>/challenge", methods=["GET", "POST"])
+def challenge_new(diagnosis_id):
+    """진단 소유자: 과제마다 챌린지를 만들 수 있는지(이유별)와 만들기. 판정을 다시 하지 않는다."""
+    store, _, diag = _load_diag_or_404(diagnosis_id, write=True)
+    if request.method == "POST":
+        task = next((t for t in diag["tasks"] if t["task_id"] == request.form.get("task_id")), None) or abort(404)
+        try:
+            cid = challenge.create(PROJECT_ROOT, diag, task, _participant() or "local",
+                                   demo=request.form.get("demo") == "yes" and catalog.is_admin(g.get("user")))
+        except challenge.ChallengeError as e:
+            flash(str(e))
+            return redirect(url_for("challenge_new", diagnosis_id=diagnosis_id), code=303)
+        flash("챌린지를 만들었습니다. 주소를 공유하면 누구나 플레이할 수 있습니다.")
+        return redirect(url_for("challenge_intro", cid=cid), code=303)
+    existing = challenge.for_diagnosis(PROJECT_ROOT, diagnosis_id)
+    rows = [{"task": t, "check": challenge.eligibility(PROJECT_ROOT, diag, t), "cid": existing.get(t["task_id"])}
+            for t in diag["tasks"] if t.get("enabled", True) and t["status"] != "off"]
+    return render_template("challenge_new.html", d=diag, rows=rows, is_admin=catalog.is_admin(g.get("user")))
+
+
+@app.route("/c/<cid>")
+def challenge_intro(cid):
+    challenge.purge_if_due(PROJECT_ROOT)
+    ch = _challenge_or_404(cid)
+    return render_template("challenge_intro.html", ch=ch, personas=challenge.PERSONAS, can_play=bool(_participant()),
+                           seconds=challenge.PLAY_SECONDS, retention=challenge.RETENTION_DAYS)
+
+
+@app.route("/c/<cid>/start", methods=["POST"])
+def challenge_start(cid):
+    ch = _challenge_or_404(cid)
+    try:
+        aid = challenge.start_attempt(PROJECT_ROOT, ch, _participant(), request.form.get("persona", ""),
+                                      request.form.get("consent") == "yes",
+                                      {"w": request.form.get("vw", "")[:6], "h": request.form.get("vh", "")[:6],
+                                       "input": (request.form.get("input") or "")[:8]})
+    except challenge.ChallengeError as e:
+        flash(str(e))
+        return redirect(url_for("challenge_intro", cid=cid), code=303)
+    return redirect(url_for("challenge_play", cid=cid, aid=aid), code=303)
+
+
+@app.route("/c/<cid>/play/<aid>")
+def challenge_play(cid, aid):
+    ch = _challenge_or_404(cid)
+    a = _my_attempt_or_404(ch, aid)
+    if a["status"] != "active":
+        return redirect(url_for("challenge_result", cid=cid, aid=aid))
+    return render_template("challenge_play.html", ch=ch, a=a, pages=len(ch["snapshot"]["pages"]), seconds=challenge.PLAY_SECONDS)
+
+
+@app.route("/c/<cid>/img/<int:page>")
+def challenge_image(cid, page):
+    """요청마다 다시 확인: 챌린지가 열려 있고, 원본 진단이 공개 상태이고, 파일이 스냅숏 경로 안에 있고, 본인의 진행 중 시도다.
+    이미지는 복사하지 않고 원본 실행 파일을 내준다."""
+    ch = _challenge_or_404(cid)
+    if ch["status"] != "open":
+        abort(404)
+    a = _my_attempt_or_404(ch, request.args.get("a", ""))
+    pages = ch["snapshot"]["pages"]
+    if a["status"] != "active" or not 0 <= page < len(pages):
+        abort(404)
+    directory = PROJECT_ROOT / "data" / "path_runs" / ch["source_path_run_id"]
+    if not (directory / pages[page]["shot"]).exists():
+        # 이 인스턴스가 아직 원본 실행 파일을 받지 못했을 때만 Blob에서 받는다(목록 조회는 동기화 TTL에 한 번).
+        # 챌린지 요청은 매번 동기화하지 않는다(_NO_SYNC) — 파일이 이미 있으면 Blob 작업 0회
+        cloud_store.pull(PROJECT_ROOT)
+    if not (directory / pages[page]["shot"]).exists():
+        abort(404)
+    resp = send_from_directory(directory, pages[page]["shot"])
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@app.route("/c/<cid>/a/<aid>/events", methods=["POST"])
+def challenge_events(cid, aid):
+    ch = _challenge_or_404(cid)
+    a = _my_attempt_or_404(ch, aid)
+    if ch["status"] != "open":
+        return jsonify(error="만든 사람이 공개를 취소해 이 챌린지가 닫혔습니다.", ended=True,
+                       result_url=url_for("challenge_result", cid=cid, aid=aid)), 410
+    try:
+        out = challenge.record_events(PROJECT_ROOT, ch, a, (request.get_json(silent=True) or {}).get("events"))
+    except challenge.ChallengeError as e:
+        return jsonify(error=str(e), ended=e.status == 409, result_url=url_for("challenge_result", cid=cid, aid=aid)), e.status
+    return jsonify(**out, result_url=url_for("challenge_result", cid=cid, aid=aid))
+
+
+@app.route("/c/<cid>/a/<aid>")
+def challenge_result(cid, aid):
+    challenge.purge_if_due(PROJECT_ROOT)
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    a = _my_attempt_or_404(ch, aid)
+    if a["status"] in ("finished", "expired") and not a.get("metrics"):
+        a["metrics"] = challenge.finalize_metrics(PROJECT_ROOT, aid)
+    return render_template("challenge_result.html", ch=ch, a=a, events=challenge.events_of(PROJECT_ROOT, aid),
+                           result_text=challenge.RESULT_TEXT, personas=challenge.PERSONAS)
 
 
 @app.route("/me")
@@ -2477,6 +2647,10 @@ NAVER_SITE_VERIFICATION = "16e03d37426813fca0c094eeda5ead55743a244e"
 SITE_OPERATOR = "DETOUR AI 팀"
 SITE_CONTACT = "12wonbin1@gmail.com"
 POLICY_EFFECTIVE = "2026년 11월 8일"
+# 개인정보 처리방침만 따로 시행일을 둔다(D-055 챌린지 반영). 운영 배포 날짜로 PRIVACY_EFFECTIVE를 바꾸고,
+# PRIVACY_PREVIOUS에 직전 시행일을 넣으면 처리방침 맨 위에 변경 안내가 보인다(None이면 안내 없음)
+PRIVACY_EFFECTIVE = "2026년 11월 15일"
+PRIVACY_PREVIOUS = "2026년 11월 8일"
 
 
 def _site_url() -> str:
@@ -2494,7 +2668,7 @@ def _seo_context():
 
 @app.route("/privacy")
 def privacy_page():
-    return render_template("privacy.html", effective=POLICY_EFFECTIVE, auth_on=access.enabled())
+    return render_template("privacy.html", effective=PRIVACY_EFFECTIVE, previous=PRIVACY_PREVIOUS, auth_on=access.enabled())
 
 
 @app.route("/contact")

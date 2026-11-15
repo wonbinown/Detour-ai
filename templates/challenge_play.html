@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}60초 챌린지 — DETOUR AI{% endblock %}
+{% block content %}
+{# 플레이: 화면 이미지를 모두 미리 받은 뒤 시간을 잰다(불러오는 시간 제외). 경로·도달 판단은 서버가 한다(정답 요소를 내려보내지 않음) #}
+<div class="ch-play" data-play data-events="{{ url_for('challenge_events', cid=ch.id, aid=a.id) }}" data-seconds="{{ seconds }}"
+  data-imgs="{% for p in range(pages) %}{{ url_for('challenge_image', cid=ch.id, page=p, a=a.id) }}{{ '|' if not loop.last }}{% endfor %}">
+  <div class="ch-bar">
+    <p class="ch-mission"><span class="me-help">목적지</span> <b>{{ ch.goal }}</b></p>
+    <p class="ch-timer" role="timer" aria-live="off"><span data-left>{{ seconds }}</span>초</p>
+    <div class="ch-tools"><button class="me-btn" type="button" data-back>뒤로</button><button class="me-btn" type="button" data-giveup>포기</button></div>
+  </div>
+  <p class="ch-msg" role="status" aria-live="polite" data-msg>화면을 불러오는 중입니다. 다 불러온 뒤 시간이 흐릅니다.</p>
+  <div class="ch-stage"><img data-stage alt="저장된 웹사이트 화면. 목적지로 가는 곳을 눌러 보세요." hidden><span class="ch-ripple" data-ripple hidden></span></div>
+  <p class="me-help">저장된 화면입니다. 실제 사이트와 다를 수 있고, 스크롤은 되지 않습니다.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var root = document.querySelector("[data-play]"); if (!root) return;
+  var urls = root.dataset.imgs.split("|"), limit = +root.dataset.seconds * 1000;
+  var img = root.querySelector("[data-stage]"), msg = root.querySelector("[data-msg]"), left = root.querySelector("[data-left]"), rip = root.querySelector("[data-ripple]");
+  var seq = 0, page = 0, t0 = 0, busy = false, done = false, timer = null;
+  var cache = urls.map(function (u) { var i = new Image(); i.src = u; return i; });
+  function now() { return Math.round(performance.now() - t0); }
+  function cid() { return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)) ; }
+  function show(p) { page = p; img.src = cache[p].src; }
+  function finish(url) { done = true; clearInterval(timer); location.href = url; }
+  function send(ev) {
+    if (done || busy) return Promise.resolve();
+    busy = true; seq += 1; ev.seq = seq; ev.cid = cid(); ev.t_ms = Math.min(now(), limit + 900);
+    return fetch(root.dataset.events, {method: "POST", headers: {"Content-Type": "application/json"}, credentials: "same-origin", body: JSON.stringify({events: [ev]})})
+      .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
+      .then(function (res) {
+        busy = false;
+        if (!res.ok) {  /* 받지 않은 이벤트: 순번을 되돌려 다음 클릭이 순서 오류로 막히지 않게 */
+          if (res.j.ended) { finish(res.j.result_url); return; }
+          seq -= 1; msg.textContent = res.j.error || "기록을 보내지 못했습니다. 다시 눌러 주세요."; return; }
+        var j = res.j;
+        if (j.page !== page) show(j.page);
+        if (j.ended) { msg.textContent = j.result === "reached" ? "저장된 목적지 화면에 도달했습니다." : "끝났습니다."; setTimeout(function () { finish(j.result_url); }, 700); return; }
+        msg.textContent = j.relation === "unobserved" ? "AI가 지나가지 않아 저장된 화면이 없는 길입니다. 틀린 선택이 아닙니다. 다른 곳을 눌러 보세요."
+          : j.relation === "on_ai_path" ? "" : "";
+      }, function () { busy = false; seq -= 1; msg.textContent = "연결이 불안정합니다. 다시 눌러 주세요."; });
+  }
+  Promise.all(cache.map(function (i) { return i.decode ? i.decode().catch(function () {}) : null; })).then(function () {
+    show(0); img.hidden = false; msg.textContent = ""; t0 = performance.now();
+    timer = setInterval(function () {
+      var rest = Math.max(0, Math.ceil((limit - now()) / 1000)); left.textContent = rest;
+      if (rest === 0 && !done) { clearInterval(timer); busy = false; send({kind: "timeout"}); }
+    }, 250);
+  });
+  img.addEventListener("click", function (e) {
+    var r = img.getBoundingClientRect(), x = (e.clientX - r.left) * img.naturalWidth / r.width, y = (e.clientY - r.top) * img.naturalHeight / r.height;
+    rip.hidden = false; rip.style.left = (e.clientX - r.left) + "px"; rip.style.top = (e.clientY - r.top) + "px";
+    setTimeout(function () { rip.hidden = true; }, 350);
+    send({kind: "click", x: Math.round(x), y: Math.round(y)});
+  });
+  root.querySelector("[data-back]").addEventListener("click", function () { send({kind: "back"}); });
+  root.querySelector("[data-giveup]").addEventListener("click", function () { if (confirm("포기할까요?")) { busy = false; send({kind: "give_up"}); } });
+})();
+</script>
+{% endblock %}

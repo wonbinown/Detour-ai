@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}내 플레이 기록 — DETOUR AI{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>내 플레이 기록</span></nav>
+<h1 class="page-title">내 플레이 기록</h1>
+<p class="lede">기록은 플레이가 끝나고 {{ retention }}일 뒤 자동으로 지웁니다. 지금 지우면 그 시도의 클릭·시간 기록이 모두 바로 사라집니다.</p>
+{% if attempts %}
+<ul class="me-list" data-testid="my-attempts">{% for t in attempts %}<li class="me-row-wrap">
+  <a class="me-row" href="{{ url_for('challenge_result', cid=t.challenge_id, aid=t.id) }}">
+    <span class="me-row-main"><span class="me-row-title">{{ t.goal }}</span><span class="me-row-sub">{{ t.site_key }}{% if t.origin_kind == 'demo' %} · 운영팀 데모{% endif %}</span></span>
+    <span class="me-row-side"><span class="chip">{{ result_text.get(t.result, '진행 중' if t.status == 'active' else '집계 제외') }}</span><span class="me-date">{{ t.started_at[:10] }}</span></span></a>
+  <form method="post" action="{{ url_for('challenge_attempt_delete', aid=t.id) }}" onsubmit="return confirm('이 기록을 지울까요?')"><button class="me-btn" type="submit">지우기</button></form></li>{% endfor %}</ul>
+{% else %}<div class="rl-empty"><p><b>아직 플레이 기록이 없습니다.</b></p><a class="me-btn primary" href="{{ url_for('challenges_page') }}">챌린지 보기</a></div>{% endif %}
+{% endblock %}

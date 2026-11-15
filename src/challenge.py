@@ -1,0 +1,532 @@
+"""사람 vs AI 60초 챌린지(CHALLENGE-01, D-055). 설계: docs/product/specs/CHALLENGE-01-human-vs-ai.md
+
+- 진단 엔진은 고치지 않는다. 이미 저장된 실행 기록(path_result, steps/step_NNN.json, 판정)을 **읽기만** 해서
+  챌린지를 만들 때 스냅숏으로 고정한다. 그 뒤로 AI 실행이 실패해도 챌린지는 따로 돌아간다.
+- 사람은 저장된 화면(캡처) 위에서 걷는다. 성공은 '저장된 AI 목적지 화면 도달'(outcome_basis=capture_destination)이며
+  실제 사이트에서의 과제 성공과 다르다. AI는 기존 판정자 결과(outcome_judge)다.
+- 지표는 사람·AI를 따로 저장하고 한 점수로 합치지 않는다. 지표는 이벤트에서 다시 계산할 수 있다.
+- 저장: 계정·커뮤니티와 같은 곳(Neon, 로컬은 SQLite). 플레이 기록은 Blob에 쓰지 않는다. 화면 이미지는 원본 실행 파일을 참조한다.
+- 플레이 기록은 끝난 뒤 30일이 지나면 지운다. URL은 쿼리를 빼고 저장한다. 키보드·입력값·IP는 받지 않는다.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import community_hub, platform_db, result_view
+
+PLAY_SECONDS = 60
+DEADLINE_GRACE_S = 20          # 화면 이미지를 미리 받는 시간(시작 시각은 서버가 시도를 만든 때)
+TIME_TOLERANCE_MS = 2000       # 클라이언트 시간이 서버 경과 시간보다 이만큼 넘게 앞서면 시간 검증 실패
+MAX_EVENTS = 200               # 시도 하나
+MAX_BATCH = 50                 # 전송 한 번
+MAX_POSTS_PER_SECOND = 5
+MAX_DAILY_ATTEMPTS = 5         # 참여자·챌린지·하루
+RETENTION_DAYS = 30            # 끝난 시도(사람) 보존
+SNAPSHOT_VERSION = 1
+EFFECTIVE = ("navigation", "dom_changed")   # 화면을 바꾼 클릭만 사람이 걸어갈 경로가 된다
+BOX_TOLERANCE = 4
+VIEW_W, VIEW_H = 1280, 800
+
+SCHEMA = """
+    CREATE TABLE IF NOT EXISTS challenges (
+        id TEXT PRIMARY KEY, mode TEXT NOT NULL, origin_kind TEXT NOT NULL, diagnosis_id TEXT NOT NULL, task_id TEXT NOT NULL,
+        source_path_run_id TEXT NOT NULL, site_key TEXT NOT NULL, goal TEXT NOT NULL, status TEXT NOT NULL,
+        created_by TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT, close_reason TEXT);
+    CREATE INDEX IF NOT EXISTS challenges_source ON challenges(diagnosis_id, task_id);
+    CREATE TABLE IF NOT EXISTS mission_snapshots (
+        challenge_id TEXT PRIMARY KEY, snapshot_version INTEGER NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS challenge_attempts (
+        id TEXT PRIMARY KEY, challenge_id TEXT NOT NULL, actor_kind TEXT NOT NULL, origin TEXT NOT NULL, participant TEXT,
+        persona TEXT, consent_at TEXT, started_at TEXT NOT NULL, deadline_at TEXT, ended_at TEXT, status TEXT NOT NULL,
+        result TEXT, outcome_basis TEXT NOT NULL, client TEXT, capture_mode TEXT NOT NULL, current_page INTEGER NOT NULL DEFAULT 0,
+        last_seq INTEGER NOT NULL DEFAULT 0, events_count INTEGER NOT NULL DEFAULT 0, window_start TEXT, window_posts INTEGER NOT NULL DEFAULT 0,
+        time_check TEXT, void_reason TEXT, engine TEXT);
+    CREATE INDEX IF NOT EXISTS challenge_attempts_who ON challenge_attempts(participant, challenge_id, started_at);
+    CREATE TABLE IF NOT EXISTS challenge_metrics (
+        attempt_id TEXT PRIMARY KEY, actor_kind TEXT NOT NULL, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS challenge_events (
+        attempt_id TEXT NOT NULL, seq INTEGER NOT NULL, client_event_id TEXT NOT NULL, t_ms INTEGER NOT NULL, received_at TEXT NOT NULL,
+        page_ref TEXT NOT NULL, x INTEGER, y INTEGER, element_ref TEXT, element_role TEXT, element_href TEXT,
+        path_relation TEXT, kind TEXT NOT NULL, PRIMARY KEY (attempt_id, seq), UNIQUE (attempt_id, client_event_id))
+"""
+_ready: set = set()
+_purged_at: dict = {}
+
+PERSONAS = {"first_time": "이 사이트에 처음 와 봄", "familiar": "이 분야를 어느 정도 앎", "it_savvy": "IT·웹에 익숙함"}
+RESULT_TEXT = {"reached": "저장된 목적지 화면에 도달함", "timed_out": "시간 초과", "gave_up": "포기", "error": "오류"}
+# 챌린지를 만들 수 없는 이유(설계 §3-1)
+REASONS = {
+    "run_failed": ("진단 실행 실패", "진단이 끝까지 실행되지 않아 챌린지를 만들 수 없습니다. 사이트 문제가 아니라 실행 중 오류입니다."),
+    "blocked": ("사이트 접속 차단", "사이트가 자동 접속을 막았거나 화면이 열리지 않아 화면을 저장하지 못했습니다."),
+    "ai_failed": ("AI 과제 수행 실패", "AI가 이 과제를 끝내지 못해, 확인된 목적지 화면이 없습니다. (사람이 먼저 하는 방식은 준비 중입니다)"),
+    "no_evidence": ("화면 증거 부족", "목적지는 확인됐지만 걸어갈 화면이 다 저장되지 않았습니다."),
+    "no_path": ("걸어갈 경로 없음", "AI가 화면을 바꾸는 클릭 없이 끝낸 과제라 사람이 걸어갈 경로가 없습니다."),
+    "private": ("원본 진단 비공개", "챌린지는 커뮤니티에 공개한 진단에서만 만들 수 있습니다. 공개 전에 개인정보 확인을 거칩니다."),
+    "not_run": ("아직 수행하지 않음", "이 과제는 아직 수행되지 않았습니다."),
+}
+
+
+class ChallengeError(ValueError):
+    """사용자에게 그대로 보여도 되는 오류. status는 HTTP 상태."""
+
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.status = status
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="milliseconds")
+
+
+def _parse(s: str | None) -> datetime | None:
+    return datetime.fromisoformat(s) if s else None
+
+
+def _id(prefix: str) -> str:
+    return f"{prefix}{secrets.token_hex(6)}"
+
+
+@contextlib.contextmanager
+def _db(root: Path):
+    with contextlib.closing(platform_db.account_db(root)) as conn:
+        key = platform_db.database_url() or str(platform_db.db_path(root))
+        if key not in _ready:
+            for statement in [s for s in SCHEMA.split(";") if s.strip()]:
+                conn.execute(statement)
+            conn.commit()
+            _ready.add(key)
+        yield conn
+
+
+# ── 개인정보: URL 정리 ──
+_LONG_ID = re.compile(r"(?<=/)(\d{6,}|[0-9a-f]{16,}|[^/@]+@[^/]+)(?=/|$)", re.I)
+
+
+def clean_url(url: str | None) -> str:
+    """scheme://host/path 만 남긴다(쿼리·프래그먼트 제거). 경로의 긴 숫자·해시·이메일 형태는 {id}로."""
+    u = urlparse(url or "")
+    if not u.scheme or not u.netloc:
+        return ""
+    return f"{u.scheme}://{u.netloc}{_LONG_ID.sub('{id}', u.path or '/')}"
+
+
+# ── 챌린지를 만들 수 있는가(기존 기록만 읽는다) ──
+def _effect(step: dict) -> str | None:
+    return (step.get("outcome") or {}).get("action_effect")
+
+
+def _step_elements(root: Path, run_id: str, step_no: int) -> list | None:
+    f = root / "data" / "path_runs" / run_id / "steps" / f"step_{step_no:03d}.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")).get("elements") or []
+    except (OSError, ValueError):
+        return None
+
+
+def _shot(root: Path, run_id: str, path: str | None) -> str | None:
+    """실행 폴더 안의 스크린샷 파일 이름(존재할 때만)."""
+    name = Path(path or "").name
+    return name if name and (root / "data" / "path_runs" / run_id / name).exists() else None
+
+
+def _page_elements(els: list) -> list:
+    """화면에 보이는 누를 수 있는 요소만(위치·역할·주소·짧은 글자). 화면 밖 요소는 캡처 위에서 누를 수 없다."""
+    out = []
+    for e in els:
+        box = e.get("bounding_box") or {}
+        if not (e.get("visible") and e.get("in_viewport") and box.get("width", 0) > 0 and box.get("height", 0) > 0):
+            continue
+        out.append({"id": e.get("element_id"), "role": e.get("role") or e.get("tag"), "href": clean_url(e.get("href")),
+                    "text": (e.get("text") or e.get("aria_label") or "")[:40],
+                    "box": [round(box["x"], 1), round(box["y"], 1), round(box["width"], 1), round(box["height"], 1)]})
+    return out
+
+
+def build_path(root: Path, run: dict) -> list | None:
+    """사람이 걸어갈 화면들: 화면을 바꾼 클릭 단계마다 그 직전 화면 + 마지막 목적지 화면. 증거가 빠지면 None."""
+    pr = run["path_result"]
+    run_id = pr.get("path_run_id") or ""
+    steps = pr.get("steps") or []
+    pages = []
+    for st in steps:
+        if st.get("action") == "click" and _effect(st) in EFFECTIVE:
+            shot, els = _shot(root, run_id, st.get("screenshot_path")), _step_elements(root, run_id, int(st["step_no"]))
+            if not shot or els is None:
+                return None
+            target = next((e for e in els if e.get("element_id") == st.get("element_id")), None)
+            if not target or not (target.get("bounding_box") or {}).get("width"):
+                return None
+            box = target["bounding_box"]
+            pages.append({"step_no": int(st["step_no"]), "shot": shot, "url": clean_url(st.get("url")),
+                          "elements": _page_elements(els),
+                          "go": {"id": target.get("element_id"), "href": clean_url(target.get("href")),
+                                 "text": (target.get("text") or target.get("aria_label") or "")[:40],
+                                 "box": [box["x"], box["y"], box["width"], box["height"]]}})
+    finish = next((st for st in reversed(steps) if st.get("action") == "finish_success"), None)
+    if not pages or not finish or int(finish["step_no"]) <= pages[-1]["step_no"]:
+        return [] if not pages else None
+    shot = _shot(root, run_id, finish.get("screenshot_path"))
+    if not shot:
+        return None
+    pages.append({"step_no": int(finish["step_no"]), "shot": shot, "url": clean_url(finish.get("url")), "elements": [], "go": None})
+    return pages
+
+
+def eligibility(root: Path, diag: dict, task: dict) -> dict:
+    """{'ok': bool, 'reason': 코드|None, 'title', 'text', 'run'}. 판정을 다시 하지 않고 저장된 기록만 본다."""
+    def no(code):
+        title, text = REASONS[code]
+        return {"ok": False, "reason": code, "title": title, "text": text, "run": None}
+
+    if task.get("status") == "error" or (diag.get("status") == "failed" and task.get("status") != "done"):
+        return no("run_failed")
+    if task.get("status") != "done" or not task.get("path_run_id"):
+        return no("not_run")
+    run = result_view.load_run(root, task["path_run_id"])
+    if not run:
+        return no("no_evidence")
+    states = result_view.run_states(run)
+    if states["exec_kind"] == "access_blocked":
+        return no("blocked")
+    if states["exec_kind"] in ("error", "unknown"):
+        return no("run_failed")
+    if states["verdict_kind"] != "reached":
+        return no("ai_failed")
+    pages = build_path(root, run)
+    if pages is None:
+        return no("no_evidence")
+    if not pages:
+        return no("no_path")
+    if not community_hub.is_public(root, diag["diagnosis_id"]) or diag.get("visibility") != "community":
+        return no("private")
+    return {"ok": True, "reason": None, "title": "만들 수 있음", "text": "", "run": run, "pages": pages}
+
+
+def _agent_metrics(pr: dict) -> dict:
+    steps = pr.get("steps") or []
+    timing = [(st.get("timing") or {}) for st in steps]
+    first = timing[0] if timing else {}
+    return {"agent_execution_time": round(sum(t.get("total_ms") or 0 for t in timing)),
+            "agent_first_decision_time": round((first.get("observe_ms") or 0) + (first.get("llm_ms") or 0)) if first else None,
+            "agent_action_count": sum(1 for st in steps if st.get("action")),
+            "page_moves": sum(1 for st in steps if _effect(st) == "navigation")}
+
+
+def create(root: Path, diag: dict, task: dict, creator: str, demo: bool = False) -> str:
+    """검증된 과제만 챌린지로. 같은 과제의 열린 챌린지가 있으면 그것을 돌려준다(중복 생성 없음)."""
+    ok = eligibility(root, diag, task)
+    if not ok["ok"]:
+        raise ChallengeError(ok["text"])
+    with _db(root) as conn:
+        row = conn.execute("SELECT id FROM challenges WHERE diagnosis_id = ? AND task_id = ? AND status = 'open'",
+                           (diag["diagnosis_id"], task["task_id"])).fetchone()
+        if row:
+            return row["id"]
+    run, pages = ok["run"], ok["pages"]
+    pr, j = run["path_result"], ((run.get("judgement") or {}).get("judgement") or {})
+    conditions = pr.get("conditions") or {}
+    snapshot = {
+        "goal": task["goal"], "start_url": clean_url(pr.get("start_url")), "site_key": community_hub.site_key(urlparse(pr.get("start_url") or "").netloc),
+        "success_criteria": [c.get("criterion") for c in j.get("criteria_results") or []],
+        "judgement": {"verdict": j.get("verdict"), "criteria_results": j.get("criteria_results") or [], "notes": j.get("notes") or [],
+                      "verification_level": j.get("verification_level")},
+        "judge_version": (run.get("judgement") or {}).get("judge_version"), "scoring_version": (run.get("friction") or {}).get("scoring_version"),
+        "screenshot_policy": pr.get("screenshot_policy"), "viewport": conditions.get("viewport") or {"width": VIEW_W, "height": VIEW_H},
+        "model": pr.get("model"), "agent_started_at": pr.get("started_at"), "path_run_id": pr.get("path_run_id"),
+        "arrival": {"shot": pages[-1]["shot"], "met": [c.get("criterion") for c in j.get("criteria_results") or [] if c.get("met") == "yes"],
+                    "quotes": [c.get("evidence_quote") for c in j.get("criteria_results") or [] if c.get("evidence_quote")]},
+        "pages": pages,
+        "agent_path": [{"step_no": int(st["step_no"]), "action": st.get("action"), "text": (st.get("element_text") or "")[:40],
+                        "url": clean_url(st.get("url")), "effect": _effect(st)} for st in pr.get("steps") or []],
+    }
+    cid, now = _id("ch_"), _iso(_now())
+    with _db(root) as conn:
+        conn.execute("INSERT INTO challenges VALUES (?, 'agent_first', ?, ?, ?, ?, ?, ?, 'open', ?, ?, NULL, NULL)",
+                     (cid, "demo" if demo else "user", diag["diagnosis_id"], task["task_id"], pr["path_run_id"], snapshot["site_key"],
+                      task["goal"], creator, now))
+        conn.execute("INSERT INTO mission_snapshots VALUES (?, ?, ?, ?)", (cid, SNAPSHOT_VERSION, json.dumps(snapshot, ensure_ascii=False), now))
+        aid = _id("at_")  # AI 시도: 기존 실행에서 가져온 1건(outcome_judge 기준)
+        conn.execute("INSERT INTO challenge_attempts (id, challenge_id, actor_kind, origin, started_at, ended_at, status, result, outcome_basis, "
+                     "capture_mode, engine) VALUES (?, ?, 'agent', 'imported_run', ?, ?, 'finished', 'reached', 'outcome_judge', 'capture', ?)",
+                     (aid, cid, pr.get("started_at") or now, pr.get("finished_at") or now,
+                      json.dumps({"model": pr.get("model"), "path_run_id": pr.get("path_run_id"), "judge_version": snapshot["judge_version"]})))
+        conn.execute("INSERT INTO challenge_metrics VALUES (?, 'agent', ?)", (aid, json.dumps(_agent_metrics(pr))))
+        conn.commit()
+    return cid
+
+
+# ── 읽기 ──
+def _challenge(row) -> dict:
+    return dict(row) if row else None
+
+
+def get(root: Path, cid: str) -> dict | None:
+    with _db(root) as conn:
+        row = conn.execute("SELECT * FROM challenges WHERE id = ?", ((cid or "")[:40],)).fetchone()
+        if not row:
+            return None
+        snap = conn.execute("SELECT data FROM mission_snapshots WHERE challenge_id = ?", (cid,)).fetchone()
+        ai = conn.execute("SELECT a.*, m.data AS metrics FROM challenge_attempts a LEFT JOIN challenge_metrics m ON m.attempt_id = a.id "
+                          "WHERE a.challenge_id = ? AND a.actor_kind = 'agent' ORDER BY a.started_at LIMIT 1", (cid,)).fetchone()
+    ch = dict(row)
+    ch["snapshot"] = json.loads(snap["data"]) if snap else None
+    ch["agent"] = {**dict(ai), "metrics": json.loads(ai["metrics"] or "{}")} if ai else None
+    return ch
+
+
+def list_open(root: Path, limit: int = 30) -> list:
+    with _db(root) as conn:
+        rows = conn.execute("SELECT * FROM challenges WHERE status = 'open' ORDER BY origin_kind = 'demo' DESC, created_at DESC LIMIT ?",
+                            (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def for_diagnosis(root: Path, diagnosis_id: str) -> dict:
+    """과제 ID → 열린 챌린지 ID."""
+    with _db(root) as conn:
+        rows = conn.execute("SELECT id, task_id FROM challenges WHERE diagnosis_id = ? AND status = 'open'", (diagnosis_id,)).fetchall()
+    return {r["task_id"]: r["id"] for r in rows}
+
+
+# ── 원본 공개 상태 재확인(공개 취소 → 챌린지 닫기·진행 중 시도 무효) ──
+def ensure_source_public(root: Path, ch: dict) -> bool:
+    """원본 진단의 공개 여부는 커뮤니티 공개 색인(Neon)으로만 본다. 공개·취소가 이 색인을 함께 바꾼다.
+    진단 파일(Blob 동기화)을 읽지 않으므로 새로 뜬 인스턴스에서 파일이 아직 없어도 챌린지를 잘못 닫지 않는다."""
+    if ch["status"] != "open":
+        return False
+    if community_hub.is_public(root, ch["diagnosis_id"]):
+        return True
+    now = _iso(_now())
+    with _db(root) as conn:
+        conn.execute("UPDATE challenges SET status = 'closed', closed_at = ?, close_reason = 'source_withdrawn' WHERE id = ? AND status = 'open'",
+                     (now, ch["id"]))
+        conn.execute("UPDATE challenge_attempts SET status = 'voided', void_reason = 'source_withdrawn', ended_at = ? "
+                     "WHERE challenge_id = ? AND status = 'active'", (now, ch["id"]))
+        conn.commit()
+    ch["status"], ch["close_reason"] = "closed", "source_withdrawn"
+    return False
+
+
+# ── 사람 시도 ──
+def start_attempt(root: Path, ch: dict, participant: str, persona: str, consent: bool, client: dict) -> str:
+    if ch["status"] != "open":
+        raise ChallengeError("닫힌 챌린지입니다.", 404)
+    if not consent:
+        raise ChallengeError("기록 수집에 동의해야 시작할 수 있습니다.")
+    if not participant:
+        raise ChallengeError("로그인하거나 쿠키를 허용해야 참여할 수 있습니다.", 403)
+    now = _now()
+    day_ago = _iso(now - timedelta(days=1))
+    with _db(root) as conn:
+        _expire_overdue(conn, now)
+        active = conn.execute("SELECT id, challenge_id FROM challenge_attempts WHERE participant = ? AND status = 'active'", (participant,)).fetchone()
+        if active:  # 동시에 하나만: 이전 것을 포기로 닫는다
+            conn.execute("UPDATE challenge_attempts SET status = 'finished', result = 'gave_up', ended_at = ? WHERE id = ?", (_iso(now), active["id"]))
+        n = conn.execute("SELECT COUNT(*) FROM challenge_attempts WHERE participant = ? AND challenge_id = ? AND actor_kind = 'human' "
+                         "AND started_at >= ?", (participant, ch["id"], day_ago)).fetchone()[0]
+        if n >= MAX_DAILY_ATTEMPTS:
+            conn.commit()
+            raise ChallengeError(f"이 챌린지는 하루에 {MAX_DAILY_ATTEMPTS}번까지 할 수 있습니다. 내일 다시 해 주세요.", 429)
+        aid = _id("at_")
+        conn.execute("INSERT INTO challenge_attempts (id, challenge_id, actor_kind, origin, participant, persona, consent_at, started_at, "
+                     "deadline_at, status, outcome_basis, client, capture_mode) VALUES (?, ?, 'human', 'live_play', ?, ?, ?, ?, ?, 'active', "
+                     "'capture_destination', ?, 'capture')",
+                     (aid, ch["id"], participant, persona if persona in PERSONAS else None, _iso(now), _iso(now),
+                      _iso(now + timedelta(seconds=PLAY_SECONDS + DEADLINE_GRACE_S)), json.dumps(client)))
+        conn.commit()
+    return aid
+
+
+def get_attempt(root: Path, aid: str) -> dict | None:
+    with _db(root) as conn:
+        row = conn.execute("SELECT a.*, m.data AS metrics FROM challenge_attempts a LEFT JOIN challenge_metrics m ON m.attempt_id = a.id "
+                           "WHERE a.id = ?", ((aid or "")[:40],)).fetchone()
+    if not row:
+        return None
+    a = dict(row)
+    a["metrics"] = json.loads(a["metrics"]) if a.get("metrics") else None
+    return a
+
+
+def _expire_overdue(conn, now: datetime) -> None:
+    conn.execute("UPDATE challenge_attempts SET status = 'expired', result = 'timed_out', ended_at = deadline_at "
+                 "WHERE status = 'active' AND deadline_at < ?", (_iso(now),))
+
+
+def _hit(page: dict, x: float, y: float) -> tuple:
+    """(관계, 요소). 목적지로 가는 AI 클릭 위치면 on_ai_path, 다른 누를 수 있는 요소면 unobserved, 아니면 non_interactive."""
+    t = BOX_TOLERANCE
+    go = page.get("go")
+    if go:
+        bx, by, bw, bh = go["box"]
+        if bx - t <= x <= bx + bw + t and by - t <= y <= by + bh + t:
+            return "on_ai_path", go
+    best = None
+    for e in page.get("elements") or []:
+        bx, by, bw, bh = e["box"]
+        if bx <= x <= bx + bw and by <= y <= by + bh and (best is None or bw * bh < best["box"][2] * best["box"][3]):
+            best = e  # 겹치면 가장 작은(안쪽) 요소
+    return ("unobserved", best) if best else ("non_interactive", None)
+
+
+def record_events(root: Path, ch: dict, a: dict, events: list) -> dict:
+    """이벤트 묶음을 검증·저장하고 상태를 돌려준다(서버가 경로·도달을 판단). 같은 묶음을 다시 보내도 한 번만 저장된다."""
+    if a["actor_kind"] != "human":
+        raise ChallengeError("잘못된 요청입니다.", 400)
+    now = _now()
+    if a["status"] != "active":
+        raise ChallengeError("끝난 시도입니다.", 409)
+    if now > _parse(a["deadline_at"]):
+        with _db(root) as conn:
+            _expire_overdue(conn, now)
+            conn.commit()
+        raise ChallengeError("시간이 지나 끝난 시도입니다.", 409)
+    if not isinstance(events, list) or not events or len(events) > MAX_BATCH:
+        raise ChallengeError("이벤트 묶음이 올바르지 않습니다.", 400)
+    pages = ch["snapshot"]["pages"]
+    with _db(root) as conn:
+        win = _parse(a.get("window_start"))
+        posts = a["window_posts"] + 1 if win and (now - win).total_seconds() < 1 else 1
+        if posts > MAX_POSTS_PER_SECOND:
+            raise ChallengeError("요청이 너무 잦습니다. 잠시 뒤 다시 시도해 주세요.", 429)
+        conn.execute("UPDATE challenge_attempts SET window_start = ?, window_posts = ? WHERE id = ?",
+                     (_iso(now) if posts == 1 else a["window_start"], posts, a["id"]))
+        last_seq, page, count = a["last_seq"], a["current_page"], a["events_count"]
+        last_t = conn.execute("SELECT MAX(t_ms) FROM challenge_events WHERE attempt_id = ?", (a["id"],)).fetchone()[0] or 0
+        status, result, relation, ended = "active", None, None, False
+        for ev in sorted(events, key=lambda e: int(e.get("seq") or 0)):
+            seq, cev, t_ms, kind = int(ev.get("seq") or 0), str(ev.get("cid") or "")[:40], int(ev.get("t_ms") or 0), ev.get("kind")
+            if seq <= last_seq:
+                continue  # 이미 받은 순번(다시 보낸 묶음)
+            if seq != last_seq + 1 or not cev or kind not in ("click", "back", "give_up", "timeout") or t_ms < last_t or t_ms < 0:
+                break  # 순서가 끊기거나 시간이 거꾸로 가면 여기까지만 받는다
+            if count >= MAX_EVENTS:
+                conn.execute("UPDATE challenge_attempts SET status = 'voided', void_reason = 'too_many_events', ended_at = ? WHERE id = ?",
+                             (_iso(now), a["id"]))
+                conn.commit()
+                raise ChallengeError("기록이 너무 많아 이 시도를 멈췄습니다.", 429)
+            cur = pages[page]
+            x = y = None
+            el, relation = None, None
+            if kind == "click":
+                x, y = float(ev.get("x") or -1), float(ev.get("y") or -1)
+                relation, el = _hit(cur, x, y)
+            conn.execute("INSERT INTO challenge_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                         (a["id"], seq, cev, t_ms, _iso(now), str(cur["step_no"]), None if x is None else round(x), None if y is None else round(y),
+                          (el or {}).get("id"), (el or {}).get("role"), (el or {}).get("href"), relation, kind))
+            last_seq, last_t, count = seq, t_ms, count + 1
+            if kind == "click" and relation == "on_ai_path":
+                page += 1
+                if page == len(pages) - 1:
+                    status, result = "finished", "reached"
+            elif kind == "back" and page > 0:
+                page -= 1
+            elif kind in ("give_up", "timeout"):
+                status, result = "finished", "gave_up" if kind == "give_up" else "timed_out"
+            if status != "active":
+                ended = True
+                break
+        conn.execute("UPDATE challenge_attempts SET last_seq = ?, current_page = ?, events_count = ? WHERE id = ?",
+                     (last_seq, page, count, a["id"]))
+        if ended:
+            conn.execute("UPDATE challenge_attempts SET status = ?, result = ?, ended_at = ? WHERE id = ?", (status, result, _iso(now), a["id"]))
+        conn.commit()
+    if ended:
+        finalize_metrics(root, a["id"])
+    return {"page": page, "last_seq": last_seq, "relation": relation, "ended": ended, "result": result}
+
+
+def human_metrics(attempt: dict, events: list) -> dict:
+    """이벤트에서 다시 계산한다. 클라이언트 시간이 서버 경과보다 크게 앞서면 시간 지표를 검증 실패로 둔다."""
+    clicks = [e for e in events if e["kind"] == "click"]
+    end_t = max((e["t_ms"] for e in events), default=None)
+    server_ms = None
+    if attempt.get("ended_at"):
+        server_ms = (_parse(attempt["ended_at"]) - _parse(attempt["started_at"])).total_seconds() * 1000
+    time_ok = end_t is not None and end_t <= PLAY_SECONDS * 1000 + 1000 and (server_ms is None or end_t <= server_ms + TIME_TOLERANCE_MS)
+    rel = lambda r: sum(1 for e in clicks if e["path_relation"] == r)  # noqa: E731
+    return {"human_interaction_time": end_t if time_ok else None, "human_first_click_time": clicks[0]["t_ms"] if clicks and time_ok else None,
+            "human_click_count": len(clicks), "on_ai_path_clicks": rel("on_ai_path"), "unobserved_clicks": rel("unobserved"),
+            "non_interactive_clicks": rel("non_interactive"), "back_count": sum(1 for e in events if e["kind"] == "back"),
+            "page_moves": rel("on_ai_path"), "time_check": "ok" if time_ok else "failed"}
+
+
+def events_of(root: Path, aid: str) -> list:
+    with _db(root) as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM challenge_events WHERE attempt_id = ? ORDER BY seq", (aid,)).fetchall()]
+
+
+def finalize_metrics(root: Path, aid: str) -> dict:
+    a = get_attempt(root, aid)
+    m = human_metrics(a, events_of(root, aid))
+    with _db(root) as conn:
+        conn.execute("DELETE FROM challenge_metrics WHERE attempt_id = ?", (aid,))
+        conn.execute("INSERT INTO challenge_metrics VALUES (?, 'human', ?)", (aid, json.dumps(m)))
+        conn.execute("UPDATE challenge_attempts SET time_check = ? WHERE id = ?", (m["time_check"], aid))
+        conn.commit()
+    return m
+
+
+# ── 내 기록·삭제·보존 기간 ──
+def is_expired(a: dict, now: datetime | None = None) -> bool:
+    """보존 기간이 지난 사람 시도(삭제 작업이 아직 돌지 않았어도 보이지 않게 한다)."""
+    return a.get("actor_kind") == "human" and bool(a.get("ended_at")) and         _parse(a["ended_at"]) < (now or _now()) - timedelta(days=RETENTION_DAYS)
+
+
+def my_attempts(root: Path, participant: str) -> list:
+    cutoff = _iso(_now() - timedelta(days=RETENTION_DAYS))
+    with _db(root) as conn:
+        rows = conn.execute("SELECT a.id, a.challenge_id, a.started_at, a.status, a.result, c.goal, c.site_key, c.origin_kind "
+                            "FROM challenge_attempts a JOIN challenges c ON c.id = a.challenge_id "
+                            "WHERE a.participant = ? AND a.actor_kind = 'human' AND (a.ended_at IS NULL OR a.ended_at >= ?) "
+                            "ORDER BY a.started_at DESC", (participant, cutoff)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def _delete_attempts(conn, ids: list) -> None:
+    for aid in ids:
+        conn.execute("DELETE FROM challenge_events WHERE attempt_id = ?", (aid,))
+        conn.execute("DELETE FROM challenge_metrics WHERE attempt_id = ?", (aid,))
+        conn.execute("DELETE FROM challenge_attempts WHERE id = ?", (aid,))
+
+
+def delete_attempt(root: Path, aid: str, participant: str) -> bool:
+    with _db(root) as conn:
+        row = conn.execute("SELECT id FROM challenge_attempts WHERE id = ? AND participant = ? AND actor_kind = 'human'", (aid, participant)).fetchone()
+        if not row:
+            return False
+        _delete_attempts(conn, [aid])
+        conn.commit()
+    return True
+
+
+def purge(root: Path, now: datetime | None = None) -> int:
+    """끝난 지 30일이 지난 사람 시도(지표·이벤트 포함)를 지운다. 시간이 지난 진행 중 시도는 먼저 시간 초과로 닫는다."""
+    now = now or _now()
+    cutoff = _iso(now - timedelta(days=RETENTION_DAYS))
+    with _db(root) as conn:
+        _expire_overdue(conn, now)
+        ids = [r["id"] for r in conn.execute("SELECT id FROM challenge_attempts WHERE actor_kind = 'human' AND status <> 'active' "
+                                             "AND ended_at IS NOT NULL AND ended_at < ?", (cutoff,)).fetchall()]
+        _delete_attempts(conn, ids)
+        conn.commit()
+    return len(ids)
+
+
+def purge_if_due(root: Path) -> None:
+    """요청을 처리하다가 한 시간에 한 번만(무료 환경에 예약 작업을 두지 않는다)."""
+    key = platform_db.database_url() or str(root)
+    if (_now() - _purged_at.get(key, datetime.min.replace(tzinfo=timezone.utc))).total_seconds() > 3600:
+        _purged_at[key] = _now()
+        purge(root)

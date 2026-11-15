@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}챌린지 결과 — DETOUR AI{% endblock %}
+{% block content %}
+{# 결과(본인만). 사람·AI의 성공 판정 근거와 시간 측정 방식이 다르다 — 한 점수로 합치지 않고 나란히, 아래에 방식 설명 #}
+{% set m = a.metrics or {} %}{% set am = ch.agent.metrics if ch.agent else {} %}
+{% macro sec(ms) %}{% if ms is none %}<span class="me-help">검증 실패</span>{% else %}{{ '%.1f'|format(ms / 1000) }}초{% endif %}{% endmacro %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>결과</span></nav>
+<p class="cm-kind">{% if ch.origin_kind == 'demo' %}<span class="cm-badge">운영팀 데모</span>{% endif %}<span class="cm-kind-chip">{{ ch.site_key }}</span></p>
+<h1 class="page-title">{{ ch.goal }}</h1>
+{% if a.status == 'voided' %}
+<div class="rl-empty" role="status"><p><b>이 시도는 집계에서 빠졌습니다.</b> {{ '만든 사람이 원본 진단의 공개를 취소해 챌린지가 닫혔습니다.' if a.void_reason == 'source_withdrawn' else '기록이 너무 많아 멈췄습니다.' }}</p></div>
+{% endif %}
+<p class="ch-result {{ 'ok' if a.result == 'reached' else '' }}" data-testid="human-result">{{ result_text.get(a.result, '진행 중') }}
+  {% if a.result != 'reached' and m.unobserved_clicks %}<span class="me-help">(미관찰 경로를 {{ m.unobserved_clicks }}번 고름 — AI 경로를 못 찾은 것과 다릅니다)</span>{% endif %}</p>
+
+<table class="ch-table" data-testid="compare-table">
+  <caption class="sr">사람과 AI 비교</caption>
+  <thead><tr><th scope="col">항목</th><th scope="col">나(사람)</th><th scope="col">AI</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">목적지 도달 <span class="me-help">판정 방식 다름</span></th>
+      <td>{{ '도달' if a.result == 'reached' else '도달 못 함' }}<small>저장된 AI 목적지 화면에 도달했는지(실제 사이트 과제 성공과 다를 수 있음)</small></td>
+      <td>목표 도달<small>독립 판정자가 성공 기준을 도착 화면에서 확인</small></td></tr>
+    <tr><th scope="row">걸린 시간 <span class="me-help">측정 방식 다름</span></th>
+      <td>{{ sec(m.human_interaction_time) }}<small>화면을 보고 누르기까지(화면 불러오는 시간 제외)</small></td>
+      <td>{{ sec(am.agent_execution_time) }}<small>페이지 로딩·AI 판단·대기 포함</small></td></tr>
+    <tr><th scope="row">첫 반응</th>
+      <td>{{ sec(m.human_first_click_time) }}<small>첫 화면에서 첫 클릭까지</small></td>
+      <td>{{ sec(am.agent_first_decision_time) }}<small>첫 화면에서 행동을 정하기까지(AI 응답 시간)</small></td></tr>
+    <tr><th scope="row">횟수</th>
+      <td>클릭 {{ m.human_click_count or 0 }}번<small>AI 경로 {{ m.on_ai_path_clicks or 0 }} · 미관찰 경로 {{ m.unobserved_clicks or 0 }} · 누를 수 없는 곳 {{ m.non_interactive_clicks or 0 }} · 뒤로 {{ m.back_count or 0 }}</small></td>
+      <td>행동 {{ am.agent_action_count }}번<small>클릭·완료 선언 등 실행 기록의 행동</small></td></tr>
+  </tbody>
+</table>
+<p class="me-help ch-method">사람과 AI는 성공 판정과 시간 측정 방식이 달라 승패를 매기지 않습니다. AI는 이 과제를 {{ ch.snapshot.model or '' }} 모델로 1회 실행했고({{ (ch.snapshot.agent_started_at or '')[:10] }}), 다른 길도 정답일 수 있습니다. 저장된 화면이라 지금 사이트와 다를 수 있습니다.
+  {% if a.time_check == 'failed' %} 이 시도는 기기 시간과 서버 시간이 맞지 않아 시간 지표를 비교에서 뺐습니다.{% endif %}</p>
+
+<div class="ch-paths">
+  <section><h2 class="me-h">나의 길</h2>
+    <ol class="ch-path">{% for e in events %}<li class="r-{{ e.path_relation or e.kind }}">{% if e.kind == 'click' %}
+      {{ {'on_ai_path': 'AI와 같은 곳', 'unobserved': '미관찰 경로', 'non_interactive': '누를 수 없는 곳'}[e.path_relation] }}{% if e.element_role %} · {{ e.element_role }}{% endif %}
+      {% else %}{{ {'back': '뒤로', 'give_up': '포기', 'timeout': '시간 초과'}[e.kind] }}{% endif %} <span class="me-help">{{ '%.1f'|format(e.t_ms / 1000) }}초</span></li>
+      {% else %}<li class="me-help">기록이 없습니다.</li>{% endfor %}</ol></section>
+  <section><h2 class="me-h">AI의 길</h2>
+    <ol class="ch-path">{% for s in ch.snapshot.agent_path %}<li class="r-{{ 'on_ai_path' if s.effect in ('navigation', 'dom_changed') else 'other' }}">
+      {{ {'click': '클릭', 'finish_success': '도달 선언'}.get(s.action, s.action or '판단') }}{% if s.text %} ‘{{ s.text }}’{% endif %}
+      {% if s.action == 'click' and s.effect not in ('navigation', 'dom_changed') %}<span class="me-help">화면 변화 없음</span>{% endif %}</li>{% endfor %}</ol></section>
+</div>
+<p class="inline-actions"><a class="me-btn primary" href="{{ url_for('challenge_intro', cid=ch.id) }}">다시 하기</a> <a class="me-btn" href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
+  {% if ch.status == 'open' %}<a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=ch.diagnosis_id) }}">이 과제의 AI 진단 리포트</a>{% endif %}</p>
+{% endblock %}

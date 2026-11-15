@@ -784,3 +784,45 @@ a.cm-tag:hover { background: var(--mute-bg); }
   .cm-c-acts, .cm-reply { margin-left: 0; }
   .cm-replies { margin-left: 4px; padding-left: 12px; }
 }
+
+/* ── 60초 챌린지(D-055) ── */
+.ch-note { margin: 0 0 20px; padding: 12px 16px; border-radius: 10px; background: var(--sheet); box-shadow: inset 3px 0 0 var(--amber); font-size: var(--fs-s); line-height: 1.6; color: var(--ink-2); }
+.ch-note b { color: var(--ink); }
+.ch-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.ch-list > li { border-bottom: 1px solid var(--rule); }
+.ch-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 14px 8px; color: var(--ink); text-decoration: none; }
+.ch-item:hover { background: var(--sheet); }
+.ch-site { font-size: 13px; color: var(--ink-2); }
+.ch-goal { flex: 1 1 260px; font-weight: 650; overflow-wrap: anywhere; }
+.ch-go { font-size: var(--fs-s); font-weight: 650; }
+.ch-make { margin-top: 28px; max-width: 760px; }
+.ch-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--fs-s); color: var(--ink-2); }
+.ch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 8px; }
+.ch-row-main { display: grid; gap: 4px; flex: 1 1 320px; }
+.ch-ok { font-size: 13px; font-weight: 700; color: var(--ok); }
+.ch-why { font-size: 13px; color: var(--ink-2); }
+.ch-why b { color: var(--no); }
+.ch-row-act form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.ch-consent { max-width: 680px; }
+.ch-consent-text ul { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); line-height: 1.55; }
+.ch-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; position: sticky; top: 0; background: var(--paper); z-index: 2; }
+.ch-mission { margin: 0; flex: 1 1 260px; }
+.ch-timer { margin: 0; font: 700 28px/1 var(--body); font-variant-numeric: tabular-nums; }
+.ch-tools { display: flex; gap: 6px; }
+.ch-msg { min-height: 24px; margin: 4px 0 8px; font-size: var(--fs-s); font-weight: 650; color: var(--amber-ink); }
+.ch-stage { position: relative; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--sheet); }
+.ch-stage img { display: block; width: 100%; height: auto; cursor: pointer; }
+.ch-ripple { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid var(--amber); pointer-events: none; }
+.ch-result { margin: 8px 0 16px; font-size: 20px; font-weight: 700; }
+.ch-result.ok { color: var(--ok); }
+.ch-table { width: 100%; max-width: 860px; border-collapse: collapse; font-size: var(--fs-s); }
+.ch-table th, .ch-table td { text-align: left; vertical-align: top; padding: 12px 10px; border-bottom: 1px solid var(--rule); }
+.ch-table thead th { font-size: 13px; color: var(--ink-2); }
+.ch-table td small { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+.ch-table th .me-help { display: block; font-size: 12px; font-weight: 500; }
+.ch-method { max-width: 860px; margin: 10px 0 24px; line-height: 1.6; }
+.ch-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; max-width: 860px; margin-bottom: 20px; }
+.ch-path { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--fs-s); }
+.ch-path .r-unobserved { color: var(--amber-ink); }
+.ch-path .r-non_interactive, .ch-path .r-other { color: var(--ink-2); }
+@media (max-width: 640px) { .ch-paths { grid-template-columns: minmax(0, 1fr); } .ch-timer { font-size: 22px; } }

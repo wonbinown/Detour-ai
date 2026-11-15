@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}60초 챌린지 — DETOUR AI{% endblock %}
+{% block content %}
+{% set snap = ch.snapshot %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>{{ ch.site_key }}</span></nav>
+<p class="cm-kind">{% if ch.origin_kind == 'demo' %}<span class="cm-badge">운영팀 데모</span>{% endif %}<span class="cm-kind-chip">{{ ch.site_key }}</span></p>
+<h1 class="page-title">{{ ch.goal }}</h1>
+{% if ch.status != 'open' %}
+<div class="rl-empty" role="status" data-testid="challenge-closed"><p><b>닫힌 챌린지입니다.</b> {{ '만든 사람이 원본 진단의 공개를 취소했습니다.' if ch.close_reason == 'source_withdrawn' else '' }}</p>
+  <a class="me-btn" href="{{ url_for('challenges_page') }}">다른 챌린지 보기</a></div>
+{% else %}
+<p class="lede">{{ seconds }}초 안에 이 목적지를 찾아보세요. AI는 같은 과제를 {{ snap.pages|length - 1 }}번의 화면 이동으로 해냈습니다.</p>
+<aside class="ch-note" aria-label="플레이 방식 안내" data-testid="capture-notice">
+  <b>실제 사이트가 아니라 AI가 방문했을 때 저장한 화면입니다.</b> 지금 사이트와 다를 수 있습니다. AI가 지나간 화면만 볼 수 있고, 스크롤과 마우스 올리기 메뉴는 제한됩니다. AI가 지나가지 않은 곳을 누르면 ‘미관찰 경로’로 기록하며, 틀린 선택으로 세지 않습니다.
+</aside>
+{% if not can_play %}
+<p class="notice">참여하려면 로그인하거나 브라우저 쿠키를 허용해 주세요.</p>
+{% else %}
+<form class="cm-card ch-consent" method="post" action="{{ url_for('challenge_start', cid=ch.id) }}" data-testid="consent-form">
+  <fieldset class="cm-radios"><legend class="me-label">나는 이 사이트를</legend>
+    {% for k, v in personas.items() %}<label class="cm-radio"><input type="radio" name="persona" value="{{ k }}"{% if loop.first %} checked{% endif %}><span><b>{{ v }}</b></span></label>{% endfor %}
+  </fieldset>
+  <div class="ch-consent-text">
+    <p class="me-label">기록 수집 동의</p>
+    <ul>
+      <li>기록하는 것: 누른 위치(저장 화면 기준 좌표), 누른 요소, 시간, 도달 여부, 고른 항목(위)과 화면 크기.</li>
+      <li>기록하지 않는 것: 키보드 입력, 주소의 검색 조건, IP 주소.</li>
+      <li>결과는 본인만 봅니다. 기록은 플레이가 끝나고 {{ retention }}일 뒤 지우며, ‘내 플레이 기록’에서 언제든 바로 지울 수 있습니다.</li>
+      <li>로그인하지 않았다면 이 브라우저의 쿠키로만 구분합니다. 쿠키를 지우면 기록을 다시 찾을 수 없습니다.</li>
+    </ul>
+    <label class="cm-check"><input type="checkbox" name="consent" value="yes" required> 위 내용에 동의하고 기록을 남깁니다.</label>
+  </div>
+  <input type="hidden" name="vw" data-vw><input type="hidden" name="vh" data-vh><input type="hidden" name="input" data-input>
+  <button class="me-btn primary" type="submit">동의하고 시작</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var q = function (s) { return document.querySelector(s); };
+  if (q("[data-vw]")) { q("[data-vw]").value = innerWidth; q("[data-vh]").value = innerHeight;
+    q("[data-input]").value = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse"; }
+})();
+</script>
+{% endblock %}
