@@ -756,6 +756,20 @@ def get_post_by_id(root: Path, post_id: str) -> dict | None:
     return _post(row) if row else None
 
 
+def public_posts(root: Path, limit: int | None = None) -> list:
+    """검색엔진에 알릴 글(사이트맵·RSS, SEO-01): 공개·게시된 글만, 최근 게시 순. 초안·검토 중·팀 내부 글은 넣지 않는다."""
+    _ensure_posts_seeded(root)
+    with _db(root) as conn:
+        rows = conn.execute("SELECT * FROM hub_posts WHERE visibility = 'public' AND status = 'published'").fetchall()
+    out = sorted((_post(r) for r in rows), key=lambda p: p["published_at"] or p["updated_at"] or "", reverse=True)
+    return out[:limit] if limit else out
+
+
+def public_sites(root: Path) -> list:
+    """검색엔진에 알릴 사이트 기록 페이지(SEO-01): 공개 진단이 하나 이상 있는 사이트만. 등록만 된 사이트는 내용이 없어 뺀다."""
+    return sorted((x for x in _site_entries(root).values() if x["public_count"]), key=lambda x: x["latest_published"], reverse=True)
+
+
 def _post_text(post: dict) -> str:
     return " ".join([post["title"], post["summary"], post["body"], " ".join(post["tag_texts"]), post["kind_text"]]).lower()
 

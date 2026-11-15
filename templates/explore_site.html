@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ site.name if site else '사이트' }} — 사이트 탐색 · DETOUR AI{% endblock %}
+{% block description %}{% if site %}{{ site.name }}({{ site.domain }})에서 실제 과제를 수행한 공개 UX 진단 기록: 과제별 판정, 단계 화면 증거, 발견한 사용성 문제와 토론.{% if site.description %} {{ site.description|replace('\n', ' ') }}{% endif %}{% else %}{{ site_description }}{% endif %}{% endblock %}
 {% block content %}
 {# 사이트별 기록(D-049): 사이트 정보 → 공개 진단(진단마다 공개한 사람·실행 조건·과제·판정·증거) → 리포트·토론·새 진단.
    과제 하나의 결과를 사이트 전체 품질로 넓히지 않는다 — 점수·순위를 만들지 않는다. #}

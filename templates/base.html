@@ -3,9 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# 탭 제목은 'DETOUR AI'로 고정(사용자 요청 2026-11-15). 페이지별 제목 블록은 공유 미리보기(og:title)에 쓴다(SEO-01) #}
   <title>DETOUR AI</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
-  <meta name="description" content="{{ site_description }}">
+  {# 검색·공유 요약(SEO-01, D-054): 페이지마다 description 블록을 채운다. 비우면 서비스 소개 문장 #}
+  <meta name="description" content="{% filter trim %}{% block description %}{{ site_description }}{% endblock %}{% endfilter %}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="{% filter trim %}{% block title %}DETOUR AI{% endblock %}{% endfilter %}">
+  <meta property="og:description" content="{{ self.description()|trim }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta name="twitter:card" content="summary">
   <meta name="naver-site-verification" content="{{ naver_site_verification }}">
   {# Google AdSense(광고). 허용 도메인은 server_config.CSP, 쿠키 고지는 개인정보 처리방침 1·6항 #}
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7484055882614428"
