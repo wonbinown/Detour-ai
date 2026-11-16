@@ -150,6 +150,15 @@ def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
         return _judge(user_prompt)
     if "goal_candidates" in props:
         return _goal_target(user_prompt)
+    if "screen_findings" in props:  # 화면 이미지 UX 분석(D-059): 고정 응답 — 내용은 의미 없음
+        return {"screen_summary": "[FAKE] 고정 응답입니다. 실제 이미지를 분석하지 않았습니다.",
+                "strengths": ["[FAKE] 제목이 화면 위쪽에 있습니다"],
+                "screen_findings": [
+                    {"title": "[FAKE] 주요 버튼이 눈에 덜 띕니다", "observation": "[FAKE] 화면 오른쪽 위의 버튼", "why": "[FAKE] 고정 문장",
+                     "fix": "[FAKE] 고정 문장", "region": {"x": 0.6, "y": 0.05, "w": 0.3, "h": 0.1}, "confidence": "보통"},
+                    {"title": "[FAKE] 글자가 작습니다", "observation": "[FAKE] 화면 아래쪽 본문", "why": "[FAKE] 고정 문장",
+                     "fix": "[FAKE] 고정 문장", "region": None, "confidence": "낮음"}],
+                "cannot_judge": ["[FAKE] 클릭 결과"]}
     if "industry" in props:
         return {"industry": "education", "reason": "[FAKE] 고정 분류"}
     if props == {"score", "reason"}:

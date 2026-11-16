@@ -109,7 +109,7 @@
       <div class="leg-body">
         <p class="leg-no">{{ '%02d'|format(s.no) }}</p>
         <p class="leg-page">{{ s.title }}</p>
-        <p class="leg-action">{{ s.label }}{% if s.effect_text %} <span class="tag">{{ s.effect_text }}</span>{% endif %}{% for sig in s.signals %} <span class="tag tag-signal">{{ sig }}</span>{% endfor %}</p>
+        <p class="leg-action">{{ s.label }}{% if s.seconds is not none %} <span class="tag" title="관찰·AI 판단·클릭·화면 대기를 합친 시간(실행 기록)">{{ s.seconds }}초</span>{% endif %}{% if s.effect_text %} <span class="tag">{{ s.effect_text }}</span>{% endif %}{% for sig in s.signals %} <span class="tag tag-signal">{{ sig }}</span>{% endfor %}</p>
         {% if t and t.offscreen %}<p class="small" data-testid="offscreen-target">클릭한 요소는 저장한 화면 영역 밖(스크롤하거나 화면 밖으로 밀려나 보이지 않는 곳)에 있었습니다. 에이전트는 화면 밖 요소 목록도 받습니다.</p>{% endif %}
         {% if s.policy_reason %}<p class="small">차단 사유: {{ s.policy_reason }}</p>{% endif %}
         {% if s.reason %}<details class="reason"><summary>에이전트가 적은 이유</summary><p>{{ s.reason }}</p></details>{% endif %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}첫 클릭 테스트 — DETOUR AI{% endblock %}
+{% block content %}
+{# 첫 클릭 플레이(D-059): 화면을 다 불러온 뒤 시간을 잰다. 정답 위치는 내려보내지 않는다(서버가 판정). 한 번 누르면 끝 #}
+<div class="ch-play" data-fc data-click="{{ url_for('fc_click', cid=ch.id, aid=a.id) }}" data-seconds="{{ seconds }}"
+  data-img="{{ url_for('fc_image', cid=ch.id, a=a.id) }}">
+  <div class="ch-bar">
+    <p class="ch-mission"><span class="me-help">미션</span> <b>{{ ch.goal }}</b></p>
+    <p class="ch-timer" role="timer" aria-live="off"><span data-left>{{ seconds }}</span>초</p>
+    <div class="ch-tools"><button class="me-btn" type="button" data-giveup>포기</button></div>
+  </div>
+  <p class="ch-msg" role="status" aria-live="polite" data-msg>화면을 불러오는 중입니다. 다 불러온 뒤 시간이 흐릅니다.</p>
+  <div class="ch-stage"><img data-stage alt="저장된 첫 화면. 목표를 이루려면 먼저 누를 곳을 눌러 보세요." hidden><span class="ch-ripple" data-ripple hidden></span></div>
+  <p class="me-help">저장된 화면입니다. 한 번 누르면 바로 결과로 넘어갑니다.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var root = document.querySelector("[data-fc]"); if (!root) return;
+  var img = root.querySelector("[data-stage]"), msg = root.querySelector("[data-msg]"), left = root.querySelector("[data-left]");
+  var rip = root.querySelector("[data-ripple]"), limit = +root.dataset.seconds * 1000, t0 = 0, done = false, timer = null;
+  function send(body) {
+    if (done) return; done = true; clearInterval(timer);
+    body.t_ms = Math.round(performance.now() - t0);
+    fetch(root.dataset.click, {method: "POST", headers: {"Content-Type": "application/json"}, credentials: "same-origin", body: JSON.stringify(body)})
+      .then(function (r) { return r.json(); })
+      .then(function (j) { location.href = j.result_url; }, function () { done = false; msg.textContent = "연결이 불안정합니다. 다시 눌러 주세요."; });
+  }
+  var pre = new Image();
+  pre.onload = function () {
+    img.src = pre.src; img.hidden = false; msg.textContent = ""; t0 = performance.now();
+    timer = setInterval(function () {
+      var rest = Math.max(0, Math.ceil((limit - (performance.now() - t0)) / 1000)); left.textContent = rest;
+      if (rest === 0) send({give_up: true});
+    }, 250);
+  };
+  pre.onerror = function () { msg.textContent = "화면을 불러오지 못했습니다. 새로 고침해 주세요."; };
+  pre.src = root.dataset.img;
+  img.addEventListener("click", function (e) {
+    if (!t0) return;
+    var r = img.getBoundingClientRect(), x = (e.clientX - r.left) * img.naturalWidth / r.width, y = (e.clientY - r.top) * img.naturalHeight / r.height;
+    rip.hidden = false; rip.style.left = (e.clientX - r.left) + "px"; rip.style.top = (e.clientY - r.top) + "px";
+    send({x: Math.round(x), y: Math.round(y)});
+  });
+  root.querySelector("[data-giveup]").addEventListener("click", function () { if (confirm("포기할까요?")) send({give_up: true}); });
+})();
+</script>
+{% endblock %}

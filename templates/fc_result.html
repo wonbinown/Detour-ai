@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}첫 클릭 테스트 결과 — DETOUR AI{% endblock %}
+{% block content %}
+{# 첫 클릭 결과(D-059): 본인만. 정답 위치는 끝난 뒤에만 보여 준다. AI 값은 실제 1회 실행 기록이 있을 때만 #}
+{% set snap = ch.snapshot %}{% set m = mine.metrics %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>첫 클릭 결과</span></nav>
+<p class="cm-kind"><span class="cm-badge">첫 클릭</span><span class="cm-kind-chip">{{ ch.site_key }}</span></p>
+<h1 class="page-title">{{ ch.goal }}</h1>
+<p class="fc-verdict fc-{{ a.result }}" data-testid="fc-verdict">{{ result_text.get(a.result, a.result) }}</p>
+<dl class="fc-facts">
+  <div><dt>첫 클릭까지</dt><dd>{% if m.first_click_ms is not none %}{{ '%.1f'|format(m.first_click_ms / 1000) }}초{% else %}—{% endif %}</dd></div>
+  <div><dt>누른 곳</dt><dd>{{ m.element_text or ('누를 수 있는 요소가 아닌 곳' if m.relation == 'non_interactive' else '—') }}</dd></div>
+  <div><dt>정답(만든 사람이 고름)</dt><dd>{% for t in snap.targets %}‘{{ t.text or '이름 없음' }}’{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+  {% if snap.ai_first %}<div><dt>AI가 처음 누른 곳(1회 실행)</dt><dd>‘{{ snap.ai_first.text or '이름 없음' }}’{% if snap.ai_first.first_decision_ms %} · {{ '%.1f'|format(snap.ai_first.first_decision_ms / 1000) }}초(페이지 관찰·AI 판단 포함){% endif %}</dd></div>{% endif %}
+</dl>
+{% if m.time_check == 'failed' and a.result in ('hit', 'miss') %}<p class="me-help">기록된 시간이 서버 시간과 맞지 않아 시간은 표시하지 않습니다.</p>{% endif %}
+{% if show_image %}
+<figure class="qx-shot fc-answer" data-testid="fc-answer"><div class="qx-stage">
+  <img src="{{ url_for('fc_image', cid=ch.id, a=a.id) }}" alt="첫 화면과 정답 위치">
+  {% set vw, vh = snap.viewport.width, snap.viewport.height %}
+  {% for t in snap.targets %}<span class="qx-box fc-target" style="left: {{ (t.box[0] / vw * 100)|round(2) }}%; top: {{ (t.box[1] / vh * 100)|round(2) }}%; width: {{ ([t.box[2], 6]|max / vw * 100)|round(2) }}%; height: {{ ([t.box[3], 6]|max / vh * 100)|round(2) }}%;"></span>{% endfor %}
+  {% if snap.ai_first %}{% set b = snap.ai_first.box %}<span class="fc-ai" title="AI가 처음 누른 곳" style="left: {{ ((b[0] + b[2] / 2) / vw * 100)|round(2) }}%; top: {{ ((b[1] + b[3] / 2) / vh * 100)|round(2) }}%;">AI</span>{% endif %}
+  {% if mine.click %}<span class="fc-me" title="내가 누른 곳" style="left: {{ (mine.click[0] / vw * 100)|round(2) }}%; top: {{ (mine.click[1] / vh * 100)|round(2) }}%;">나</span>{% endif %}</div>
+      <figcaption class="me-help">빨간 칸: 정답 요소 · ‘나’: 내가 누른 곳{% if snap.ai_first %} · ‘AI’: AI가 처음 누른 곳{% endif %}</figcaption>
+</figure>
+{% endif %}
+<p class="me-help">사람은 화면을 본 뒤 누르기까지(화면 불러오는 시간 제외), AI는 페이지 관찰과 AI 판단 시간을 포함해 잽니다. 측정 방식이 달라 승부로 비교하지 않습니다.</p>
+<div class="ch-actions">
+  <a class="me-btn primary" href="{{ url_for('fc_intro', cid=ch.id) }}">다시 하기</a>
+  <a class="me-btn" href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
+  {% if ch.status == 'open' %}<button class="me-btn" type="button" data-share data-url="{{ url_for('fc_intro', cid=ch.id, _external=True) }}"
+    data-text="{% if a.result == 'hit' and m.first_click_ms is not none %}나는 {{ '%.1f'|format(m.first_click_ms / 1000) }}초 만에 첫 클릭을 찾았어요. 당신은 어디를 먼저 누를까요?{% else %}이 화면에서 어디를 먼저 누를까요? 첫 클릭 테스트{% endif %}">테스트 공유하기</button>{% endif %}
+  <a class="text-link" href="{{ url_for('ux_dashboard', diagnosis_id=ch.diagnosis_id) }}">이 사이트의 UX 대시보드</a>
+</div>
+<p class="me-help" role="status" aria-live="polite" data-share-status></p>
+{% endblock %}
+{% block scripts %}{% include "_share_js.html" %}{% endblock %}

@@ -427,8 +427,11 @@ def call_llm_multimodal_json(
     schema: dict,
     image_mime_type: str = "image/png",
     model: str | None = None,
+    store: bool | None = None,
 ) -> dict:
     """system/user 프롬프트 + 이미지 하나를 함께 보내고 JSON 객체 하나를 반환한다.
+    store=False면 OpenAI가 응답을 애플리케이션 상태로 저장하지 않게 요청한다(이용자가 올린 화면 이미지, D-059).
+    기본(None)은 예전과 같다(인자를 보내지 않음).
 
     call_llm_json()/call_llm_structured_json()과 완전히 독립된 함수다 — 기존
     호출자(task_discovery.py, path_executor.py)는 이 함수를 전혀 거치지 않으므로
@@ -469,6 +472,7 @@ def call_llm_multimodal_json(
             }
         ],
         text=_text_format(schema),
+        **({"store": store} if store is not None else {}),
     )
     return _parse_json_output(response)
 

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}첫 클릭 테스트 만들기 — DETOUR AI{% endblock %}
+{% block content %}
+{# 첫 클릭 테스트 만들기(D-059): 진단 소유자가 과제와 정답 요소(첫 화면에 실제로 관찰된 것 중 1~3개)를 고른다 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.site }} 진단 리포트</a><span aria-hidden="true">›</span><span>첫 클릭 테스트 만들기</span></nav>
+<h1 class="page-title">첫 클릭 테스트 만들기</h1>
+<p class="lede">참여자는 첫 화면에서 과제를 이루려면 어디를 먼저 누를지 고릅니다. 정답은 이 사이트를 아는 당신이 첫 화면에 실제로 있는 요소 중에서 고릅니다.</p>
+{% set rows_ok = s.rows|selectattr('ok')|list %}
+{% if not s.rows %}
+<div class="rl-empty"><p>이 진단에는 테스트로 쓸 과제가 없습니다.</p></div>
+{% elif not rows_ok %}
+<div class="rl-empty" role="status" data-testid="fc-blocked"><p><b>지금은 만들 수 없습니다.</b> {{ reason_text[s.rows[0].reason] }}</p>
+  <a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}#community">리포트의 커뮤니티 칸으로</a></div>
+{% else %}
+<form class="fc-new" method="post" data-testid="fc-new-form">
+  <fieldset class="cm-card"><legend class="cm-card-h">1. 미션(과제) 고르기</legend>
+    {% for r in s.rows %}<label class="cm-radio"><input type="radio" name="task_id" value="{{ r.task.task_id }}" data-suggest="{{ r.suggest|join(',') }}"{% if not r.ok %} disabled{% endif %}{% if r.ok and r is sameas rows_ok[0] %} checked{% endif %}>
+      <span><b>{{ r.task.goal }}</b>{% if existing.get(r.task.task_id) %} <a class="text-link" href="{{ url_for('fc_intro', cid=existing[r.task.task_id]) }}">이미 만든 테스트</a>{% endif %}
+      {% if r.ai %}<span class="me-help"> · AI 1회 실행에서 처음 누른 곳: ‘{{ r.ai.text or '이름 없음' }}’{% if r.suggest %} (아래에 미리 골라 둠){% endif %}</span>{% endif %}</span></label>{% endfor %}
+  </fieldset>
+  <fieldset class="cm-card fc-pick"><legend class="cm-card-h">2. 정답 요소 고르기(1~3개)</legend>
+    <p class="me-help">첫 화면에 보이는 누를 수 있는 요소입니다. 번호는 왼쪽 화면의 칸 번호와 같습니다.</p>
+    <div class="fc-pick-body">
+      {% if shot_url %}<figure class="qx-shot fc-ref"><div class="qx-stage"><img src="{{ shot_url }}" alt="첫 화면">
+        {% for e in s.elements %}<span class="fc-num" data-num="{{ e.id }}" style="left: {{ (e.box[0] / 1280 * 100)|round(2) }}%; top: {{ (e.box[1] / 800 * 100)|round(2) }}%; width: {{ ([e.box[2], 8]|max / 1280 * 100)|round(2) }}%; height: {{ ([e.box[3], 8]|max / 800 * 100)|round(2) }}%;"><i>{{ loop.index }}</i></span>{% endfor %}
+      </div></figure>{% endif %}
+      <ul class="fc-els">{% for e in s.elements|sort(attribute='box.1') %}
+        <li><label class="cm-check"><input type="checkbox" name="target" value="{{ e.id }}"> <span class="fc-idx">{{ (s.elements.index(e)) + 1 }}</span> {{ e.text or '(이름 없음)' }} <span class="me-help">{{ e.role }}</span></label></li>{% endfor %}</ul>
+    </div>
+  </fieldset>
+  <button class="me-btn primary" type="submit">첫 클릭 테스트 만들기</button>
+  <p class="me-help">만들면 공개 진단의 첫 화면이 참여자에게 보입니다. 원본 진단의 공개를 취소하면 테스트도 닫힙니다.</p>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var form = document.querySelector("[data-testid=fc-new-form]"); if (!form) return;
+  function apply() {
+    var r = form.querySelector("input[name=task_id]:checked"); if (!r) return;
+    var ids = (r.dataset.suggest || "").split(",").filter(Boolean);
+    form.querySelectorAll("input[name=target]").forEach(function (c) { c.checked = ids.indexOf(c.value) >= 0; });
+  }
+  form.querySelectorAll("input[name=task_id]").forEach(function (r) { r.addEventListener("change", apply); });
+  form.querySelectorAll("input[name=target]").forEach(function (c) {
+    c.addEventListener("change", function () {
+      var on = form.querySelectorAll("input[name=target]:checked").length;
+      if (on > 3) { c.checked = false; alert("정답 요소는 3개까지 고를 수 있습니다."); }
+      var n = document.querySelector("[data-num='" + c.value + "']"); if (n) n.classList.toggle("is-on", c.checked);
+    });
+  });
+  apply();
+  form.querySelectorAll("input[name=target]:checked").forEach(function (c) { var n = document.querySelector("[data-num='" + c.value + "']"); if (n) n.classList.add("is-on"); });
+})();
+</script>
+{% endblock %}

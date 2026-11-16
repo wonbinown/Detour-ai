@@ -1,0 +1,63 @@
+{# 빠른 UX 점검(D-059): 저장된 첫 화면 관찰 기록만으로 규칙 기반 점검. 새 AI 호출 없음. 쓰는 곳: 진단 화면·UX 대시보드.
+   필요: q(quick_ux.check 결과), shot_url(첫 화면 스크린샷 주소 또는 None) #}
+<section class="qx" id="quick-check" aria-labelledby="qx-title" data-testid="quick-ux">
+  <div class="qx-head">
+    <p class="cm-kind"><span class="cm-kind-chip">첫 화면 자동 점검</span><span class="me-help">AI 판단 아님 · 이미 저장한 첫 화면 기록을 규칙으로 확인(추가 비용 없음)</span></p>
+    <h2 id="qx-title" class="qx-title">{{ q.summary }}</h2>
+  </div>
+  {% if q.strengths %}<ul class="qx-good" aria-label="잘된 점">{% for s in q.strengths %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+  {% if q.findings %}
+  <div class="qx-body">
+    {% if shot_url %}
+    <figure class="qx-shot" data-qx-shot><div class="qx-stage">
+      <img src="{{ shot_url }}" alt="점검한 첫 화면(가로 {{ q.viewport.width }}px)" loading="lazy">
+      {% for f in q.findings %}{% set fi = loop.index0 %}{% for e in f.shown %}
+      <span class="qx-box" data-qx-box="{{ fi }}"{% if fi %} hidden{% endif %} title="{{ e.text }}"
+        style="left: {{ (e.box[0] / q.viewport.width * 100)|round(2) }}%; top: {{ (e.box[1] / q.viewport.height * 100)|round(2) }}%; width: {{ ([e.box[2], 6]|max / q.viewport.width * 100)|round(2) }}%; height: {{ ([e.box[3], 6]|max / q.viewport.height * 100)|round(2) }}%;"></span>
+      {% endfor %}{% endfor %}</div>
+      <figcaption class="me-help">표시한 칸은 아래에서 고른 항목의 근거 요소입니다. 첫 화면(스크롤 전)에 보이는 것만 표시합니다.</figcaption>
+    </figure>
+    {% endif %}
+    <ol class="qx-list">
+      {% for f in q.findings %}
+      <li class="qx-item" data-qx-item="{{ loop.index0 }}">
+        <button class="qx-pick" type="button" data-qx-pick="{{ loop.index0 }}" aria-pressed="{{ 'true' if loop.first else 'false' }}"{% if not f.shown %} data-noshow{% endif %}>
+          <span class="qx-level qx-{{ {'높음': 'hi', '보통': 'mid', '참고': 'low'}[f.level] }}">{{ f.level }}</span>
+          <b>{{ f.title }}</b>{% if f.shown %}<span class="me-help"> · 화면에 {{ f.shown|length }}곳 표시</span>{% endif %}
+        </button>
+        <dl class="qx-detail">
+          <dt>확인한 사실</dt><dd>{{ f.fact }}{% if f.evidence %} <span class="qx-ev">{% for e in f.evidence %}<code>{{ e.text }}</code>{% endfor %}</span>{% endif %}</dd>
+          <dt>사용자에게 미치는 영향</dt><dd>{{ f.impact }}</dd>
+          <dt>개선 방법</dt><dd>{{ f.fix }}</dd>
+          <dt>근거</dt><dd>{{ f.basis }} · <span class="qx-cert">{{ f.certainty }}</span></dd>
+        </dl>
+        {% if f.code %}<div class="qx-code"><pre><code>{{ f.code }}</code></pre><button class="me-btn" type="button" data-copy-code>코드 복사</button></div>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% endif %}
+  <details class="qx-scope"><summary>무엇을 확인했고, 무엇은 확인하지 못했나요?</summary>
+    <p><b>확인함</b>: {{ q.checked|join(' · ') }}</p>
+    <p><b>확인하지 못함</b>: {{ q.not_checked|join(' · ') }}. 자동 점검을 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. ‘검토 필요’는 사람이 화면을 보고 판단해야 하는 항목입니다.</p>
+  </details>
+</section>
+<script>
+(function () {
+  var root = document.currentScript.previousElementSibling; if (!root || !root.matches("[data-testid=quick-ux]")) return;
+  root.querySelectorAll("[data-qx-pick]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var i = b.dataset.qxPick;
+      root.querySelectorAll("[data-qx-pick]").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      root.querySelectorAll("[data-qx-box]").forEach(function (x) { x.hidden = x.dataset.qxBox !== i; });
+    });
+  });
+  root.querySelectorAll("[data-copy-code]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = b.parentNode.querySelector("code").innerText;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = "복사했습니다"; },
+        function () { b.textContent = "직접 선택해 복사하세요"; });
+    });
+  });
+})();
+</script>

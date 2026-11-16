@@ -60,7 +60,8 @@ _ready: set = set()
 _purged_at: dict = {}
 
 PERSONAS = {"first_time": "이 사이트에 처음 와 봄", "familiar": "이 분야를 어느 정도 앎", "it_savvy": "IT·웹에 익숙함"}
-RESULT_TEXT = {"reached": "저장된 목적지 화면에 도달함", "timed_out": "시간 초과", "gave_up": "포기", "error": "오류"}
+RESULT_TEXT = {"reached": "저장된 목적지 화면에 도달함", "timed_out": "시간 초과", "gave_up": "포기", "error": "오류",
+               "hit": "첫 클릭: 정답 위치", "miss": "첫 클릭: 다른 곳"}  # 첫 클릭 테스트(D-059)도 같은 기록 목록에 보인다
 # 챌린지를 만들 수 없는 이유(설계 §3-1)
 REASONS = {
     "run_failed": ("진단 실행 실패", "진단이 끝까지 실행되지 않아 챌린지를 만들 수 없습니다. 사이트 문제가 아니라 실행 중 오류입니다."),
@@ -229,8 +230,8 @@ def create(root: Path, diag: dict, task: dict, creator: str, demo: bool = False)
     if not ok["ok"]:
         raise ChallengeError(ok["text"])
     with _db(root) as conn:
-        row = conn.execute("SELECT id FROM challenges WHERE diagnosis_id = ? AND task_id = ? AND status = 'open'",
-                           (diag["diagnosis_id"], task["task_id"])).fetchone()
+        row = conn.execute("SELECT id FROM challenges WHERE diagnosis_id = ? AND task_id = ? AND status = 'open' AND mode = 'agent_first'",
+                           (diag["diagnosis_id"], task["task_id"])).fetchone()  # 같은 과제의 첫 클릭 테스트(D-059)와 구분
         if row:
             return row["id"]
     run, pages = ok["run"], ok["pages"]
@@ -292,10 +293,11 @@ def list_open(root: Path, limit: int = 30) -> list:
     return [dict(r) for r in rows]
 
 
-def for_diagnosis(root: Path, diagnosis_id: str) -> dict:
-    """과제 ID → 열린 챌린지 ID."""
+def for_diagnosis(root: Path, diagnosis_id: str, mode: str = "agent_first") -> dict:
+    """과제 ID → 열린 챌린지 ID(같은 모드만: 60초 챌린지 agent_first, 첫 클릭 테스트 first_click)."""
     with _db(root) as conn:
-        rows = conn.execute("SELECT id, task_id FROM challenges WHERE diagnosis_id = ? AND status = 'open'", (diagnosis_id,)).fetchall()
+        rows = conn.execute("SELECT id, task_id FROM challenges WHERE diagnosis_id = ? AND status = 'open' AND mode = ?",
+                            (diagnosis_id, mode)).fetchall()
     return {r["task_id"]: r["id"] for r in rows}
 
 

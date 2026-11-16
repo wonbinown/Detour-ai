@@ -27,7 +27,9 @@ PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "healthz", "index", "
                     # 60초 챌린지: 로그인 없이 플레이(익명 공간 쿠키). 결과·이미지는 본인 시도만(D-055)
                     "challenges_page", "challenges_mine", "challenge_intro", "challenge_start", "challenge_play",
                     "challenge_image", "challenge_events", "challenge_result", "challenge_attempt_delete",
-                    "challenge_purge_task"}  # Cron: CRON_SECRET으로만 연다
+                    "challenge_purge_task",
+                    # D-059: 화면 이미지 분석·첫 클릭 테스트도 로그인 없이(익명 공간 쿠키). 결과는 본인만
+                    "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result"}  # Cron: CRON_SECRET으로만 연다
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}
 # 공간에 쓰는 요청: viewer 금지(계정·공간 전환·로그아웃·로컬 기록 연결은 각자 따로 검사)

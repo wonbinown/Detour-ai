@@ -829,3 +829,92 @@ a.cm-tag:hover { background: var(--mute-bg); }
 @media (max-width: 640px) { .ch-paths { grid-template-columns: minmax(0, 1fr); } .ch-timer { font-size: 22px; } }
 .ch-small-note { display: none; margin: 10px 0 0; font-size: 14px; color: var(--ink-2); }
 @media (max-width: 760px) { .ch-small-note { display: block; } }
+/* ── 빠른 UX 점검(D-059) ── */
+.qx { margin: 28px 0; padding: 22px 24px; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--paper); }
+.qx-head .cm-kind { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
+.qx-title { margin: 0 0 10px; font-size: 19px; line-height: 1.45; }
+.qx-good { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 4px; }
+.qx-good li { padding-left: 22px; position: relative; color: var(--ok); font-size: 14px; }
+.qx-good li::before { content: "✓"; position: absolute; left: 4px; }
+.qx-body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.qx-shot { position: relative; margin: 0; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--sheet); }
+.qx-shot img { display: block; width: 100%; height: auto; }
+.qx-shot figcaption { padding: 8px 10px; }
+.qx-box { position: absolute; border: 3px solid var(--no); border-radius: 4px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); pointer-events: none; }
+.qx-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.qx-item { border: 1px solid var(--rule); border-radius: 12px; padding: 12px 14px; }
+.qx-pick { all: unset; cursor: pointer; display: block; width: 100%; line-height: 1.5; }
+.qx-pick:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+.qx-item:has(.qx-pick[aria-pressed="true"]) { border-color: var(--ink); }
+.qx-level { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.qx-hi { background: var(--no-bg); color: var(--no); } .qx-mid { background: #FFF1D6; color: #8A5A00; } .qx-low { background: var(--mute-bg); color: var(--ink-2); }
+.qx-detail { margin: 10px 0 0; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 10px; font-size: 14px; }
+.qx-detail dt { color: var(--ink-2); } .qx-detail dd { margin: 0; overflow-wrap: anywhere; }
+.qx-ev { display: inline-flex; flex-wrap: wrap; gap: 4px; } .qx-ev code { padding: 0 6px; border-radius: 4px; background: var(--sheet); font-size: 12px; }
+.qx-cert { font-weight: 700; }
+.qx-code { margin-top: 10px; display: grid; gap: 6px; justify-items: start; }
+.qx-code pre { margin: 0; width: 100%; box-sizing: border-box; overflow-x: auto; padding: 10px 12px; border-radius: 8px; background: #16181A; color: #E8EAE6; font-size: 12.5px; }
+.qx-code .me-btn { height: 34px; font-size: 13px; }
+.qx-scope { margin-top: 14px; font-size: 14px; } .qx-scope summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 860px) { .qx-body { grid-template-columns: minmax(0, 1fr); } .qx-detail { grid-template-columns: minmax(0, 1fr); } .qx-detail dt { margin-top: 4px; } .qx { padding: 18px 16px; } }
+/* ── D-059 화면 이미지 분석·첫 클릭·UX 대시보드·홈 시작 방법 ── */
+:root { --vz-human: #A87200; --vz-ai: #2B6CC4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --vz-human: #BF8710; --vz-ai: #4C86D2; } }
+:root[data-theme="dark"] { --vz-human: #BF8710; --vz-ai: #4C86D2; }
+.hx-ways { list-style: none; margin: 18px auto 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px; max-width: 760px; text-align: left; }
+.hx-ways a { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; color: inherit; text-decoration: none; background: var(--paper); min-height: 44px; }
+.hx-ways a:hover { border-color: var(--ink-2); } .hx-ways a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.hx-ways span { font-size: 13px; color: var(--ink-2); }
+.ia-form { display: grid; gap: 12px; margin: 18px 0; }
+.ia-drop { position: relative; display: grid; place-items: center; min-height: 180px; padding: 16px; border: 2px dashed var(--field-line); border-radius: 14px; background: var(--sheet); cursor: pointer; text-align: center; }
+.ia-drop.is-over { border-color: var(--amber); }
+.ia-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ia-drop-text { font-size: 14px; color: var(--ink-2); line-height: 1.6; }
+.ia-preview { max-width: 100%; max-height: 320px; border-radius: 8px; }
+.ia-noimg { grid-template-columns: minmax(0, 1fr); }
+.ch-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0; }
+.ch-actions form { margin: 0; }
+.fc-new { display: grid; gap: 14px; }
+.fc-pick-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fc-els { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; display: grid; gap: 2px; }
+.fc-idx, .fc-num i { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+.fc-num { position: absolute; border: 1px dashed rgba(13,13,13,.45); pointer-events: none; }
+.fc-num i { position: absolute; left: -2px; top: -12px; transform: scale(.85); }
+.fc-num.is-on { border: 3px solid var(--no); }
+.fc-verdict { font-size: 20px; font-weight: 700; margin: 8px 0; }
+.fc-hit { color: var(--ok); } .fc-miss, .fc-timed_out, .fc-gave_up { color: var(--no); }
+.fc-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 12px 0; }
+.fc-facts div { padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; } .fc-facts dt { font-size: 13px; color: var(--ink-2); } .fc-facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.fc-answer { max-width: 900px; }
+.fc-me, .fc-ai { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 11px; font-weight: 800; color: #fff; box-shadow: 0 0 0 2px #fff; }
+.fc-me { background: var(--vz-human); } .fc-ai { background: var(--vz-ai); }
+.db-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.db-share { display: grid; gap: 6px; justify-items: end; max-width: 320px; }
+.db-cards { list-style: none; margin: 18px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.db-cards li { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); }
+.db-cards b { font-size: 24px; line-height: 1.2; } .db-k { font-size: 13px; color: var(--ink-2); }
+.db-cards-sm b { font-size: 19px; }
+.db-sec { margin: 30px 0; } .db-h3 { font-size: 17px; margin: 18px 0 8px; }
+.db-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .db-tasks li { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.db-tasks .result-kind { margin-right: 8px; font-size: 13px; font-weight: 700; }
+.db-test { margin: 14px 0; padding: 16px 18px; border: 1px solid var(--rule); border-radius: var(--r-card); }
+.db-test-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+.db-test-head .cm-kind, .db-test-head .db-h3 { grid-column: 1; margin: 0; }
+.db-test-head .me-btn { grid-column: 2; grid-row: 1 / span 2; }
+.db-chart { margin: 14px 0; } .db-chart-title { font-weight: 700; font-size: 14px; }
+.db-legend { margin: 6px 0 10px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.db-sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.db-sw-h { background: var(--vz-human); } .db-sw-a { background: var(--vz-ai); }
+.db-row { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 10px; align-items: center; margin: 8px 0; font-size: 13px; }
+.db-row-label { color: var(--ink-2); }
+.db-bars { display: grid; gap: 2px; }
+.db-bar { position: relative; height: 18px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.db-bar span { position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); white-space: nowrap; color: var(--ink); font-size: 12px; }
+.db-bar-h { background: var(--vz-human); } .db-bar-a { background: var(--vz-ai); }
+.db-bars { padding-right: 56px; }
+.db-heat { max-width: 760px; margin-top: 12px; }
+.db-dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: color-mix(in srgb, var(--vz-human) 70%, transparent); box-shadow: 0 0 0 2px #fff; }
+@media (max-width: 860px) { .fc-pick-body { grid-template-columns: minmax(0, 1fr); } .db-share { justify-items: start; } .db-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.qx-code pre code { color: inherit; font-size: inherit; } /* 전역 code 색(--ink-2)이 어두운 바탕에서 안 보이던 문제 */
+.qx-stage { position: relative; } /* 겹침 표시는 이미지 영역 기준(설명글 높이 제외) */
+.hx-ways { width: 100%; box-sizing: border-box; } /* 칸 최소 폭이 부모(가운데 정렬 그리드)를 밀어 375px에서 넘치던 문제 */

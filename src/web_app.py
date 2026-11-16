@@ -58,7 +58,10 @@ from . import (
     browser_safety,
     diagnosis,
     diagnosis_view,
+    first_click,
+    image_ux,
     observer,
+    quick_ux,
     outcome_judge,
     path_executor,
     platform_db,
@@ -70,6 +73,7 @@ from . import (
     task_discovery,
     task_validator,
 )
+from . import ux_dashboard as ux_dashboard_mod
 from .llm_client import LLMClientError
 
 APP_ROOT = Path(__file__).resolve().parents[1]  # 코드·templates·static
@@ -133,6 +137,7 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 # 챌린지 기록은 Neon에만 쓴다: 이벤트·결과·내 기록 요청은 Blob 목록 조회·올리기를 하지 않는다(무료 한도, D-055)
 _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challenges_mine", "challenge_attempt_delete",
             "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
+            "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
 
 
@@ -287,6 +292,18 @@ def _inject_diag_quota():
         from . import cloud_runner
         return cloud_runner.no_result(d)
     return {"diag_quota": diag_quota, "quota_refunded": quota_refunded}
+
+
+@app.context_processor
+def _inject_quick_ux():
+    """빠른 UX 점검(D-059): 진단 화면이 부를 때만 관찰 기록을 읽는다. 새 AI 호출·Sandbox 없음."""
+    def quick_ux_for(d: dict):
+        try:
+            return quick_ux.for_diagnosis(PROJECT_ROOT, d)
+        except Exception:  # noqa: BLE001 — 점검이 실패해도 진단 화면은 그대로
+            app.logger.exception("빠른 UX 점검을 만들지 못함")
+            return None
+    return {"quick_ux_for": quick_ux_for}
 
 
 def _quota_owner() -> str | None:
@@ -1350,9 +1367,13 @@ def _participant() -> str | None:
     return "local" if not access.enabled() else None
 
 
-def _challenge_or_404(cid: str) -> dict:
+def _challenge_or_404(cid: str, mode: str = "agent_first") -> dict:
     ch = challenge.get(PROJECT_ROOT, cid)
     if not ch:
+        abort(404)
+    if ch["mode"] != mode:  # 60초 챌린지와 첫 클릭 테스트(D-059)는 같은 표에 있지만 화면이 다르다
+        if ch["mode"] == first_click.MODE and request.endpoint == "challenge_intro":
+            abort(redirect(url_for("fc_intro", cid=cid)))
         abort(404)
     if ch["status"] == "open":  # 원본 진단 공개가 취소됐으면 여기서 닫는다(진행 중 시도는 무효). Neon 색인만 본다
         challenge.ensure_source_public(PROJECT_ROOT, ch)
@@ -1376,8 +1397,10 @@ def challenges_page():
     except Exception:  # noqa: BLE001
         app.logger.exception("챌린지 목록을 읽지 못함")
         items = None
-    return render_template("challenges.html", items=items, demos=[c for c in items or [] if c["origin_kind"] == "demo"],
-                           others=[c for c in items or [] if c["origin_kind"] != "demo"])
+    paths = [c for c in items or [] if c["mode"] != first_click.MODE]
+    return render_template("challenges.html", items=items, demos=[c for c in paths if c["origin_kind"] == "demo"],
+                           others=[c for c in paths if c["origin_kind"] != "demo"],
+                           first_clicks=[c for c in items or [] if c["mode"] == first_click.MODE] if feature_on("first_click") else [])
 
 
 @app.route("/challenges/mine")
@@ -1395,7 +1418,9 @@ def challenge_purge_task():
     secret = os.environ.get("CRON_SECRET")
     if not secret or request.headers.get("Authorization") != f"Bearer {secret}":
         abort(404)
-    return jsonify(deleted=challenge.purge(PROJECT_ROOT))
+    deleted = challenge.purge(PROJECT_ROOT)
+    images = image_ux.purge(PROJECT_ROOT)  # 30일 지난 화면 이미지 분석 결과(D-059)
+    return jsonify(deleted=deleted, image_analyses=images)
 
 
 @app.route("/challenges/attempts/<aid>/delete", methods=["POST"])
@@ -1440,9 +1465,7 @@ def challenge_start(cid):
     ch = _challenge_or_404(cid)
     try:
         aid = challenge.start_attempt(PROJECT_ROOT, ch, _participant(), request.form.get("persona", ""),
-                                      request.form.get("consent") == "yes",
-                                      {"w": request.form.get("vw", "")[:6], "h": request.form.get("vh", "")[:6],
-                                       "input": (request.form.get("input") or "")[:8]})
+                                      request.form.get("consent") == "yes", _client_info())
     except challenge.ChallengeError as e:
         flash(str(e))
         return redirect(url_for("challenge_intro", cid=cid), code=303)
@@ -1499,6 +1522,8 @@ def challenge_events(cid, aid):
 def challenge_result(cid, aid):
     challenge.purge_if_due(PROJECT_ROOT)
     ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    if ch["mode"] == first_click.MODE:  # 내 플레이 기록 목록에서 첫 클릭 테스트 결과로
+        return redirect(url_for("fc_result", cid=cid, aid=aid))
     a = _my_attempt_or_404(ch, aid)
     if a["status"] in ("finished", "expired") and not a.get("metrics"):
         a["metrics"] = challenge.finalize_metrics(PROJECT_ROOT, aid)
@@ -2715,6 +2740,212 @@ def group_contribution_decide(group_id, cid):
     except (community.CommunityError, contributions.ContributionError) as e:
         return group_contribution(group_id, cid, error=str(e)), 400
     return redirect(url_for("group_page", group_id=group_id), code=303)
+
+
+# ── D-059 사용성 분석 확장: 화면 이미지 분석 · 첫 클릭 테스트 · 공유형 UX 대시보드 ──
+# 새 수집 항목이 있는 기능(이미지 분석·첫 클릭)은 개인정보 처리방침 반영 전까지 운영(Vercel)에서 꺼 둔다:
+# DETOUR_FEATURES=image_analysis,first_click 처럼 켠 것만 열린다. 로컬 실행은 모두 켜져 있다.
+def feature_on(name: str) -> bool:
+    listed = {x.strip() for x in os.environ.get("DETOUR_FEATURES", "").split(",") if x.strip()}
+    return name in listed or not os.environ.get("VERCEL")
+
+
+@app.context_processor
+def _inject_features():
+    return {"feature_on": feature_on}
+
+
+def _feature_or_404(name: str) -> None:
+    if not feature_on(name):
+        abort(404)
+
+
+# 앱 전체 요청 상한은 1MB(server_config: 폼만 받음). 화면 이미지 분석만 4MB 이미지 + 폼 여유까지 받는다.
+# url_value_preprocessor는 before_request보다 먼저 돌아, 다른 전처리가 1MB 기준으로 본문을 읽기 전에 상한을 바꾼다.
+IMAGE_REQUEST_LIMIT = image_ux.MAX_BYTES + 256 * 1024
+
+
+@app.url_value_preprocessor
+def _image_upload_limit(endpoint, values):
+    if endpoint == "image_analyze":
+        request.max_content_length = IMAGE_REQUEST_LIMIT
+
+
+@app.errorhandler(413)
+def too_large(_e):
+    """요청이 상한보다 크다. 이미지 분석이면 그 화면에 안내(최대 크기), 아니면 일반 안내."""
+    if request.endpoint == "image_analyze" and feature_on("image_analysis"):
+        return render_template("image_analyze.html", error=f"이미지는 {image_ux.MAX_BYTES // (1024 * 1024)}MB 이하만 올릴 수 있습니다.",
+                               mine=image_ux.mine(PROJECT_ROOT, _image_owner()), max_mb=image_ux.MAX_BYTES // (1024 * 1024),
+                               daily=image_ux.DAILY_LIMIT, retention=image_ux.RETENTION_DAYS), 413
+    return render_template("error.html", stage="요청이 너무 큼", message="보낸 내용이 너무 큽니다. 내용을 줄여 다시 시도해 주세요."), 413
+
+
+def _image_owner() -> str | None:
+    return _quota_owner() or ("local" if not access.enabled() else None)
+
+
+@app.route("/analyze/image", methods=["GET", "POST"])
+def image_analyze():
+    """화면 이미지 한 장으로 시각적 사용성 분석. 이미지는 저장하지 않고 결과 글만 30일(본인만)."""
+    _feature_or_404("image_analysis")
+    owner = _image_owner()
+    error, status = None, 200
+    if request.method == "POST":
+        f = request.files.get("image")
+        data = f.read(image_ux.MAX_BYTES + 1) if f else b""
+        if not data:
+            error, status = "분석할 화면 이미지를 골라 주세요.", 400
+        elif request.form.get("consent") != "yes":
+            error, status = "이미지를 AI 분석에 보내는 데 동의해야 분석할 수 있습니다.", 400
+        else:
+            try:
+                out = image_ux.analyze(PROJECT_ROOT, owner, data, request.form.get("label", ""), request.form.get("device", "desktop"))
+            except image_ux.ImageError as e:
+                error, status = str(e), e.status
+            except LLMClientError as e:
+                app.logger.warning("이미지 분석 AI 오류: %s", str(e)[:200])
+                error, status = "AI 분석 서비스에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요. 하루 분석 횟수는 쓰지 않았습니다.", 502
+            else:
+                import base64
+                preview = f"data:{out['mime']};base64," + base64.b64encode(out["clean_bytes"]).decode("ascii")
+                return render_template("image_result.html", a={"id": out["id"], "result": out["result"], "label": out["label"],
+                                                               "device": out["device"], "width": out["width"], "height": out["height"],
+                                                               "engine": out["engine"]}, preview=preview)
+    return render_template("image_analyze.html", error=error, mine=image_ux.mine(PROJECT_ROOT, owner),
+                           max_mb=image_ux.MAX_BYTES // (1024 * 1024), daily=image_ux.DAILY_LIMIT,
+                           retention=image_ux.RETENTION_DAYS), status
+
+
+@app.route("/analyze/image/<aid>")
+def image_result(aid):
+    _feature_or_404("image_analysis")
+    a = image_ux.get(PROJECT_ROOT, aid, _image_owner()) or abort(404)
+    return render_template("image_result.html", a=a, preview=None)
+
+
+@app.route("/analyze/image/<aid>/delete", methods=["POST"])
+def image_delete(aid):
+    _feature_or_404("image_analysis")
+    if not image_ux.delete(PROJECT_ROOT, aid, _image_owner()):
+        abort(404)
+    flash("분석 결과를 지웠습니다.")
+    return redirect(url_for("image_analyze"), code=303)
+
+
+# 첫 클릭 테스트(챌린지 테이블의 mode='first_click')
+def _fc_or_404(cid: str) -> dict:
+    _feature_or_404("first_click")
+    return _challenge_or_404(cid, mode=first_click.MODE)
+
+
+@app.route("/d/<diagnosis_id>/first-click", methods=["GET", "POST"])
+def fc_new(diagnosis_id):
+    _feature_or_404("first_click")
+    store, _, diag = _load_diag_or_404(diagnosis_id, write=True)
+    if request.method == "POST":
+        try:
+            cid = first_click.create(PROJECT_ROOT, diag, request.form.get("task_id", ""), request.form.getlist("target"),
+                                     _participant() or "local")
+        except challenge.ChallengeError as e:
+            flash(str(e))
+            return redirect(url_for("fc_new", diagnosis_id=diagnosis_id), code=303)
+        flash("첫 클릭 테스트를 만들었습니다. 주소를 공유하면 누구나 참여할 수 있습니다.")
+        return redirect(url_for("fc_intro", cid=cid), code=303)
+    s = first_click.setup(PROJECT_ROOT, diag)
+    return render_template("fc_new.html", d=diag, s=s, existing=challenge.for_diagnosis(PROJECT_ROOT, diagnosis_id, first_click.MODE),
+                           reason_text=first_click.REASON_TEXT,
+                           shot_url=url_for("observation_screenshot", run_id=diag["observation_run_id"]) if diag.get("observation_run_id") else None)
+
+
+@app.route("/fc/<cid>")
+def fc_intro(cid):
+    challenge.purge_if_due(PROJECT_ROOT)
+    ch = _fc_or_404(cid)
+    return render_template("fc_intro.html", ch=ch, personas=challenge.PERSONAS, can_play=bool(_participant()),
+                           seconds=challenge.PLAY_SECONDS, retention=challenge.RETENTION_DAYS, min_people=first_click.MIN_PEOPLE)
+
+
+@app.route("/fc/<cid>/start", methods=["POST"])
+def fc_start(cid):
+    ch = _fc_or_404(cid)
+    try:
+        aid = first_click.start(PROJECT_ROOT, ch, _participant(), request.form.get("persona", ""), request.form.get("consent") == "yes",
+                                _client_info())
+    except challenge.ChallengeError as e:
+        flash(str(e))
+        return redirect(url_for("fc_intro", cid=cid), code=303)
+    return redirect(url_for("fc_play", cid=cid, aid=aid), code=303)
+
+
+@app.route("/fc/<cid>/play/<aid>")
+def fc_play(cid, aid):
+    ch = _fc_or_404(cid)
+    a = _my_attempt_or_404(ch, aid)
+    if a["status"] != "active":
+        return redirect(url_for("fc_result", cid=cid, aid=aid))
+    return render_template("fc_play.html", ch=ch, a=a, seconds=challenge.PLAY_SECONDS)
+
+
+@app.route("/fc/<cid>/img")
+def fc_image(cid):
+    """본인 시도(진행 중이거나 보존 기간 안에 끝난 것)만. 원본 관찰 화면을 복사하지 않고 내준다."""
+    ch = _fc_or_404(cid)
+    a = _my_attempt_or_404(ch, request.args.get("a", ""))
+    if ch["status"] != "open" or a["status"] not in ("active", "finished"):
+        abort(404)
+    directory = PROJECT_ROOT / "data" / "runs" / ch["snapshot"]["obs_run_id"]
+    if not (directory / "screenshot.png").exists():
+        cloud_store.pull(PROJECT_ROOT)  # 이 인스턴스에 아직 없을 때만
+    if not (directory / "screenshot.png").exists():
+        abort(404)
+    resp = send_from_directory(directory, "screenshot.png")
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@app.route("/fc/<cid>/a/<aid>/click", methods=["POST"])
+def fc_click(cid, aid):
+    ch = _fc_or_404(cid)
+    a = _my_attempt_or_404(ch, aid)
+    body = request.get_json(silent=True) or {}
+    try:
+        out = first_click.record_click(PROJECT_ROOT, ch, a, body.get("x"), body.get("y"), body.get("t_ms"),
+                                       give_up=body.get("give_up") is True)
+    except challenge.ChallengeError as e:
+        return jsonify(error=str(e), result_url=url_for("fc_result", cid=cid, aid=aid)), e.status
+    return jsonify(result=out["result"], result_url=url_for("fc_result", cid=cid, aid=aid))
+
+
+@app.route("/fc/<cid>/a/<aid>")
+def fc_result(cid, aid):
+    challenge.purge_if_due(PROJECT_ROOT)
+    _feature_or_404("first_click")
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    a = _my_attempt_or_404(ch, aid)
+    return render_template("fc_result.html", ch=ch, a=a, mine=first_click.my_result(PROJECT_ROOT, a), result_text=first_click.RESULT_TEXT,
+                           personas=challenge.PERSONAS, show_image=ch["status"] == "open" and a["status"] == "finished")
+
+
+def _client_info() -> dict:
+    """참여 시작 때 받는 값(화면 크기·입력 방식·익명 통계 동의). 통계 동의는 따로 고른 경우에만 true(D-059)."""
+    return {"w": request.form.get("vw", "")[:6], "h": request.form.get("vh", "")[:6], "input": (request.form.get("input") or "")[:8],
+            "share_stats": request.form.get("share_stats") == "yes"}
+
+
+@app.route("/d/<diagnosis_id>/dashboard")
+def ux_dashboard(diagnosis_id):
+    """공유형 UX 대시보드: 공개한 진단(또는 소유자)만. 공개를 취소하면 다른 사람에게는 없는 주소가 된다."""
+    store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
+    public = community_hub.is_public(PROJECT_ROOT, diagnosis_id)
+    if not public and not access.owns_diag(diag):
+        abort(404)
+    v = _diagnosis_view(diag, worker)
+    dash = ux_dashboard_mod.build(PROJECT_ROOT, diag)
+    for t in dash["tests"]:
+        t["compare"] = ux_dashboard_mod.compare_rows(t)
+    return render_template("ux_dashboard.html", d=diag, v=v, dash=dash, public=public, can_edit=access.owns_diag(diag),
+                           q=quick_ux.for_diagnosis(PROJECT_ROOT, diag))
 
 
 # 검색 등록(예전 Vercel 데모에서 옮김): 도메인을 이 서비스로 넘겨도 구글·네이버 서치콘솔 등록이 끊기지 않게 한다.

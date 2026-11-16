@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}첫 클릭 테스트 — DETOUR AI{% endblock %}
+{% block content %}
+{# 첫 클릭 테스트 안내·동의(D-059). 60초 챌린지 안내 화면과 같은 동의 항목 + 선택 항목(익명 통계) #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>첫 클릭 테스트</span></nav>
+<p class="cm-kind"><span class="cm-badge">첫 클릭</span><span class="cm-kind-chip">{{ ch.site_key }}</span></p>
+<h1 class="page-title">{{ ch.goal }}</h1>
+{% if ch.status != 'open' %}
+<div class="rl-empty" role="status" data-testid="challenge-closed"><p><b>닫힌 테스트입니다.</b> {{ '만든 사람이 원본 진단의 공개를 취소했습니다.' if ch.close_reason == 'source_withdrawn' else '' }}</p>
+  <a class="me-btn" href="{{ url_for('challenges_page') }}">다른 테스트 보기</a></div>
+{% else %}
+<p class="lede">이 목표를 이루려면 첫 화면에서 <b>어디를 먼저 누르겠어요?</b> 한 번만 누르면 됩니다. 제한 시간은 {{ seconds }}초입니다.</p>
+<aside class="ch-note" aria-label="방식 안내">
+  <b>저장된 첫 화면 한 장입니다.</b> 실제 사이트로 이동하지 않고, 스크롤·마우스 올리기 메뉴는 없습니다. 정답은 이 사이트의 진단을 만든 사람이 고른 요소이며, 다른 길이 틀렸다는 뜻은 아닙니다.
+</aside>
+<p class="ch-small-note">화면이 작은 기기에서는 저장된 화면(가로 1280px)이 작게 보입니다. 두 손가락으로 확대해서 누르거나 컴퓨터에서 해 보세요.</p>
+{% if not can_play %}
+<p class="notice">참여하려면 로그인하거나 브라우저 쿠키를 허용해 주세요.</p>
+{% else %}
+<form class="cm-card ch-consent" method="post" action="{{ url_for('fc_start', cid=ch.id) }}" data-testid="consent-form">
+  <fieldset class="cm-radios"><legend class="me-label">나는 이 사이트를</legend>
+    {% for k, v in personas.items() %}<label class="cm-radio"><input type="radio" name="persona" value="{{ k }}"{% if loop.first %} checked{% endif %}><span><b>{{ v }}</b></span></label>{% endfor %}
+  </fieldset>
+  <div class="ch-consent-text">
+    <p class="me-label">기록 수집 동의</p>
+    <ul>
+      <li>기록하는 것: 누른 위치(저장 화면 기준 좌표), 누른 요소, 누르기까지 걸린 시간, 정답 여부, 고른 항목(위)과 화면 크기·입력 방식.</li>
+      <li>기록하지 않는 것: 키보드 입력, IP 주소.</li>
+      <li>결과는 본인만 봅니다. 기록은 {{ retention }}일 뒤 지우며, ‘60초 챌린지 → 내 플레이 기록’에서 언제든 바로 지울 수 있습니다.</li>
+    </ul>
+    <label class="cm-check"><input type="checkbox" name="consent" value="yes" required> 위 내용에 동의하고 기록을 남깁니다.</label>
+    <label class="cm-check" data-testid="share-stats"><input type="checkbox" name="share_stats" value="yes"> (선택) 내 결과를 다른 참여자 결과와 합친 익명 통계에 포함합니다. 서로 다른 참여자가 {{ min_people }}명 이상일 때만 정답률·누른 위치 분포처럼 합친 값으로 공개되며, 내 개인 결과는 계속 나만 봅니다.</label>
+  </div>
+  <input type="hidden" name="vw" data-vw><input type="hidden" name="vh" data-vh><input type="hidden" name="input" data-input>
+  <button class="me-btn primary" type="submit">동의하고 시작</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var f = document.querySelector("[data-testid=consent-form]"); if (!f) return;
+  f.addEventListener("submit", function () {
+    f.querySelector("[data-vw]").value = window.innerWidth; f.querySelector("[data-vh]").value = window.innerHeight;
+    f.querySelector("[data-input]").value = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
+  });
+})();
+</script>
+{% endblock %}

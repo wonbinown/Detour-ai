@@ -1,0 +1,19 @@
+{# 공유 버튼(D-059): [data-share data-url data-text]. 휴대폰은 기기 공유 창, 아니면 글+주소를 복사. 실제 측정값만 문구에 넣는다 #}
+<script>
+(function () {
+  document.querySelectorAll("[data-share]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var url = b.dataset.url, text = b.dataset.text || "", st = document.querySelector("[data-share-status]");
+      function say(t) { if (st) st.textContent = t; }
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+        navigator.share({title: document.title, text: text, url: url}).catch(function () {});
+        return;
+      }
+      var all = (text ? text + " " : "") + url;
+      (navigator.clipboard ? navigator.clipboard.writeText(all) : Promise.reject()).then(
+        function () { say("공유할 글과 주소를 복사했습니다: " + all); },
+        function () { say("이 주소를 복사해 공유하세요: " + url); });
+    });
+  });
+})();
+</script>

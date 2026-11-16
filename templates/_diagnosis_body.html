@@ -40,6 +40,7 @@
   {% if d.error_label %}<p class="error-kind" data-testid="error-kind" data-kind="{{ d.error_kind }}">원인: <b>{{ d.error_label }}</b></p>{% endif %}
   <p>{{ d.error or '예상하지 못한 오류로 중단됐습니다.' }}</p>
   {% if quota_refunded(d) %}<p class="small" data-testid="quota-refunded">결과를 제공하지 못해 이 진단은 오늘 AI 진단 횟수에서 빼 드렸습니다.</p>{% endif %}
+  {% if d.error_kind == 'site_blocked' and feature_on('image_analysis') %}<p data-testid="try-image">이 사이트는 자동화된 접근을 허용하지 않아 주소로 진단할 수 없습니다. 화면을 캡처해 올리면 <a class="text-link" href="{{ url_for('image_analyze') }}">화면 이미지로 시각적 사용성 분석</a>을 받을 수 있습니다.</p>{% endif %}
   {% if editable %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
     <input type="hidden" name="url" value="{{ d.url }}">
@@ -67,6 +68,7 @@
   <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="review-main" id="task-review" data-max="{{ v.max_tasks }}">
     <h2 class="section-title" id="review-title">수행할 과제를 고르세요</h2>
     <p class="lede">첫 화면에서 찾은 근거로 짐작한 과제입니다. 사용자가 실제로 쓸 말로 고쳐도 되고, 직접 추가해도 됩니다. 한 번에 최대 {{ v.max_tasks }}개까지 수행합니다.</p>
+    {% set qtop = quick_ux_for(d) %}{% if qtop %}<p class="notice qx-jump" data-testid="quick-check-jump">AI가 과제를 수행하기 전에, 첫 화면 자동 점검 결과({% if qtop.findings %}개선할 점 {{ qtop.findings|length }}가지{% else %}찾은 문제 없음{% endif %})를 먼저 볼 수 있습니다. <a class="text-link" href="#quick-check">점검 결과 보기</a></p>{% endif %}
     {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
     {% if not v.rows %}
     <p class="notice">첫 화면에서 뚜렷한 과제 후보를 찾지 못했습니다. 아래에 과제를 직접 적어 시작할 수 있습니다.</p>
@@ -296,4 +298,6 @@
 
 {% endif %}
 
+{# 빠른 UX 점검(D-059): 과제 검토·리포트 단계에서, 저장된 첫 화면 관찰 기록만으로 #}
+{% if d.status in ('ready', 'completed', 'interrupted') %}{% set q = quick_ux_for(d) %}{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}{% endif %}
 {% if hub is defined and hub %}{% include "_community_panel.html" %}{% endif %}

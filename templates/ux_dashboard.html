@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ d.site }} UX 대시보드 — DETOUR AI{% endblock %}
+{% block content %}
+{# 공유형 UX 대시보드(D-059): 공개한 진단 하나의 AI 분석 + 사람 참여 집계. 실제 기록만, 점수·순위 없음.
+   참여자 집계는 익명 통계에 동의한 서로 다른 참여자가 dash.min_people명 이상일 때만 #}
+{% set rep = v.report %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.site }} 진단 리포트</a><span aria-hidden="true">›</span><span>UX 대시보드</span></nav>
+<header class="db-head">
+  <div>
+    <p class="cm-kind">{% if public %}<span class="chip chip-ok">커뮤니티 공개</span>{% else %}<span class="chip">비공개 · 나만 봄</span>{% endif %}
+      <span class="me-help">진단 {{ (d.created_at or '')[:10] }}{% if d.finished_at %} · 끝남 {{ d.finished_at[:10] }}{% endif %}</span></p>
+    <h1 class="page-title">{{ d.site }} UX 대시보드</h1>
+    <p class="lede">분석한 페이지: {{ d.start_title or d.url }} <span class="me-help">({{ d.start_url or d.url }})</span></p>
+  </div>
+  <div class="db-share">
+    {% if public %}<button class="me-btn primary" type="button" data-share data-url="{{ url_for('ux_dashboard', diagnosis_id=d.diagnosis_id, _external=True) }}" data-text="{{ d.site }}의 UX 진단 결과와 사람 참여 결과">대시보드 링크 복사</button>
+    {% elif can_edit %}<a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}#community">공개해야 공유할 수 있습니다</a>{% endif %}
+    {% if can_edit and public %}<a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}#community">공개 취소(공유 중단)</a>{% endif %}
+    <p class="me-help" role="status" aria-live="polite" data-share-status></p>
+  </div>
+</header>
+
+<ul class="db-cards" aria-label="핵심 지표">
+  <li><span class="db-k">AI 과제 수행</span><b>{% if rep %}{{ rep.judged }}개{% else %}—{% endif %}</b><span class="me-help">{% if rep %}판정까지 끝난 과제{% else %}아직 수행하지 않음{% endif %}</span></li>
+  <li><span class="db-k">AI 목표 도달</span><b>{% if rep and rep.judged %}{{ rep.counts.reached }}/{{ rep.judged }}{% else %}—{% endif %}</b><span class="me-help">과제마다 AI 1회 실행</span></li>
+  <li><span class="db-k">첫 화면 자동 점검</span><b>{% if q %}{{ q.findings|length }}개{% else %}—{% endif %}</b><span class="me-help">첫 화면 관찰 기록 기준</span></li>
+  <li><span class="db-k">사람 참여 테스트</span><b>{{ dash.tests|length }}개</b><span class="me-help">60초 챌린지·첫 클릭</span></li>
+</ul>
+
+<section class="db-sec" aria-labelledby="db-ai-h">
+  <h2 class="section-title" id="db-ai-h">AI가 발견한 문제</h2>
+  {% if rep and rep.top_issues %}
+  <ol class="issue-list">{% for f in rep.top_issues %}
+    <li class="issue basis-{{ f.basis }}"><a href="{{ f.url }}"><span class="issue-top"><span class="basis">{{ f.basis_text }}</span><span class="issue-title">{{ f.title }}</span></span>
+      <span class="issue-evidence">{{ f.evidence }}</span><span class="issue-task">과제: {{ f.goal }} · 화면 증거 보기 →</span></a></li>{% endfor %}</ol>
+  <p class="me-help">AI 에이전트 1회 실행 기록에서 나온 ‘문제 후보’입니다. 실제 사용자에게도 문제인지는 아래 사람 참여 결과와 함께 판단하세요.</p>
+  {% elif rep %}<p class="empty-state">AI 실행 기록에서 걸림돌 신호가 나오지 않았습니다. 1회 실행이라 사람에게도 쉽다고 단정할 수 없습니다.</p>
+  {% else %}<p class="empty-state">아직 AI 정밀 진단(과제 수행)을 하지 않았습니다. 아래 첫 화면 자동 점검은 첫 화면 기록만으로 만든 결과입니다.</p>{% endif %}
+  {% if rep %}
+  <h3 class="db-h3">과제별 AI 수행 결과</h3>
+  <ul class="db-tasks">{% for r in rep.rows if r.task.status not in ('off', 'rejected') %}{% set out = r.outcome %}
+    <li class="tone-{{ r.tone }}"><span class="result-kind">{{ r.kind_text or r.status_text }}</span>
+      {% if r.detail_url %}<a href="{{ r.detail_url }}">{{ r.task.goal }}</a>{% else %}{{ r.task.goal }}{% endif %}
+      {% if out and out.behavior %}<span class="me-help"> · 클릭 {{ out.behavior.clicks }}번, {{ out.behavior.steps }}단계</span>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+
+{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}
+
+<section class="db-sec" aria-labelledby="db-hu-h" data-testid="db-people">
+  <h2 class="section-title" id="db-hu-h">사람 vs AI</h2>
+  <p class="me-help">참여자 통계는 ‘익명 통계에 포함’에 동의한 서로 다른 참여자가 {{ dash.min_people }}명 이상일 때만 보여 줍니다. 사람마다 첫 시도 하나만 셉니다. 개인 결과는 본인만 봅니다.</p>
+  {% if not dash.tests %}
+  <div class="rl-empty"><p>아직 이 진단으로 만든 참여형 테스트가 없습니다.</p>{% if can_edit %}<a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}#community">챌린지·첫 클릭 테스트 만들기</a>{% endif %}</div>
+  {% endif %}
+  {% for t in dash.tests %}{% set st = t.stats %}{% set ch = t.ch %}
+  <article class="db-test" data-testid="db-test">
+    <header class="db-test-head">
+      <p class="cm-kind"><span class="cm-badge">{{ '60초 챌린지' if t.mode == 'agent_first' else '첫 클릭' }}</span></p>
+      <h3 class="db-h3">{{ ch.goal }}</h3>
+      <a class="me-btn primary" href="{{ url_for('challenge_intro', cid=ch.id) if t.mode == 'agent_first' else url_for('fc_intro', cid=ch.id) }}">직접 참여하기</a>
+    </header>
+    {% if not st.enough %}
+    <p class="empty-state" data-testid="db-not-enough">익명 통계에 동의한 참여자 {{ st.people }}명 · {{ st.min }}명 이상이면 집계를 공개합니다.</p>
+    {% else %}
+    <ul class="db-cards db-cards-sm">
+      <li><span class="db-k">참여자(동의)</span><b>{{ st.people }}명</b></li>
+      {% if t.mode == 'agent_first' %}
+      <li><span class="db-k">목적지 도달률</span><b>{{ st.reach_rate }}%</b></li>
+      <li><span class="db-k">첫 클릭(중앙값)</span><b>{{ '%.1f'|format(st.median_first_click_ms / 1000) if st.median_first_click_ms is not none else '—' }}초</b></li>
+      <li><span class="db-k">클릭 수(중앙값)</span><b>{{ st.median_clicks if st.median_clicks is not none else '—' }}번</b></li>
+      <li><span class="db-k">미관찰 경로 선택</span><b>{{ st.unobserved_rate if st.unobserved_rate is not none else '—' }}%</b></li>
+      {% else %}
+      <li><span class="db-k">정답 위치 첫 클릭</span><b>{{ st.hit_rate }}%</b></li>
+      <li><span class="db-k">첫 클릭(중앙값)</span><b>{{ '%.1f'|format(st.median_first_click_ms / 1000) if st.median_first_click_ms is not none else '—' }}초</b></li>
+      {% endif %}
+    </ul>
+    {% if t.compare %}
+    <figure class="db-chart" aria-labelledby="cmp-{{ ch.id }}">
+      <figcaption id="cmp-{{ ch.id }}" class="db-chart-title">걸린 시간: 사람(중앙값) vs AI(1회 실행)</figcaption>
+      <p class="db-legend"><span class="db-sw db-sw-h"></span>사람 · 동의한 {{ st.people }}명 중앙값 <span class="db-sw db-sw-a"></span>AI · 1회 실행</p>
+      {% for r in t.compare %}
+      <div class="db-row"><span class="db-row-label">{{ r.label }}</span>
+        <div class="db-bars">
+          <div class="db-bar db-bar-h" style="width: {{ r.human_pct }}%" title="사람 {{ r.label }} 중앙값 {{ r.human }}{{ r.unit }}"><span>{{ r.human }}{{ r.unit }}</span></div>
+          <div class="db-bar db-bar-a" style="width: {{ r.ai_pct }}%" title="AI {{ r.label }} {{ r.ai }}{{ r.unit }}(1회)"><span>{{ r.ai }}{{ r.unit }}</span></div>
+        </div></div>
+      {% endfor %}
+    </figure>
+    {% endif %}
+    {% if t.mode != 'agent_first' and st.points %}{% set snap = ch.snapshot %}
+    <figure class="qx-shot db-heat" aria-label="참여자가 처음 누른 위치"><div class="qx-stage">
+      <img src="{{ url_for('observation_screenshot', run_id=snap.obs_run_id) }}" alt="첫 화면과 참여자들이 처음 누른 위치" loading="lazy">
+      {% for p in st.points %}<span class="db-dot" style="left: {{ (p[0] / snap.viewport.width * 100)|round(2) }}%; top: {{ (p[1] / snap.viewport.height * 100)|round(2) }}%;"></span>{% endfor %}</div>
+      <figcaption class="me-help">점 하나가 동의한 참여자 한 명의 첫 클릭입니다({{ st.points|length }}명).</figcaption>
+    </figure>
+    {% endif %}
+    {% endif %}
+    {% if st.ai %}<p class="me-help">AI 기록(1회 실행): {% if t.mode == 'agent_first' %}행동 {{ st.ai.agent_action_count }}번 · 걸린 시간 {{ '%.1f'|format((st.ai.agent_execution_time or 0) / 1000) }}초{% else %}처음 누른 곳 ‘{{ st.ai.text or '이름 없음' }}’{% endif %}</p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+
+<aside class="ch-note" aria-label="측정 방법">
+  <b>측정 방법과 조건 차이</b>
+  <ul>
+    <li>AI 값은 과제마다 AI 에이전트 1회 실행 기록입니다. 여러 번 잰 평균이 아닙니다.</li>
+    <li>사람 시간은 화면을 본 뒤 누르기까지(화면 불러오는 시간 제외), AI 시간은 페이지 관찰·로딩·AI 판단을 포함합니다. 그래서 승부로 비교하지 않습니다.</li>
+    <li>60초 챌린지의 도달은 ‘저장된 목적지 화면에 도달’입니다. 실제 사이트에서의 과제 성공과 다를 수 있습니다.</li>
+    <li>점수와 사이트 순위는 만들지 않습니다.</li>
+  </ul>
+</aside>
+{% endblock %}
+{% block scripts %}{% include "_share_js.html" %}{% endblock %}
