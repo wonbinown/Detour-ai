@@ -41,7 +41,8 @@ WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "r
                    "contribution_withdraw", "site_import_tasks", "share_diagnosis", "unshare_diagnosis",
                    # viewer가 공간의 진단을 멈추거나 커뮤니티에 공개·공개 취소하고, 챌린지·문제 상태를 만들던 구멍(gstack 감사 2026-11-16,
                    # docs/audits/gstack/03-code-review.md H-3). 이 경로들은 공간 소유(owns_diag)만 보고 역할은 보지 않았다
-                   "cancel_diagnosis", "publish_diagnosis", "withdraw_diagnosis", "challenge_new", "issue_status_new"}
+                   "cancel_diagnosis", "publish_diagnosis", "withdraw_diagnosis", "challenge_new", "issue_status_new",
+                   "fc_new"}  # D-059 첫 클릭 테스트 만들기도 같은 이유(viewer 차단)
 
 
 def _auth_flag() -> str:
