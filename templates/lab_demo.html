@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ idea.title }} 데모 — DETOUR AI{% endblock %}
 {% block content %}
-{# LAB-01(D-061) 데모: 검증된 구조화 데이터(idea.demo)를 이 템플릿·스크립트가 그린다. 모델이 만든 HTML·JS는 쓰지 않는다(textContent만).
+{# LAB-01(D-063) 데모: 검증된 구조화 데이터(idea.demo)를 이 템플릿·스크립트가 그린다. 모델이 만든 HTML·JS는 쓰지 않는다(textContent만).
    mode=owner(진단 소유자) | shared(공유 링크: 로그인 없이, 리포트·관찰 원본 없음) #}
 {% set d = idea.demo %}{% set vp = ev.viewport or {'width': 1280, 'height': 800} %}
 {% set fact_by = {} %}{% for f in ev.facts %}{% set _ = fact_by.update({f.id: f}) %}{% endfor %}

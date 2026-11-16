@@ -32,7 +32,7 @@ PUBLIC_ENDPOINTS = {"job_upload", "job_commit", "static", "auth_login", "auth_si
                     "challenge_purge_task",
                     # D-059: 화면 이미지 분석·첫 클릭 테스트도 로그인 없이(익명 공간 쿠키). 결과는 본인만
                     "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
-                    # D-061: 기능 하나 더하기 공유 체험(소유자가 켠 링크)과 시작 화면
+                    # D-063: 기능 하나 더하기 공유 체험(소유자가 켠 링크)과 시작 화면
                     "lab_page", "lab_try", "lab_try_slot", "lab_try_shot", "lab_vote"}  # Cron: CRON_SECRET으로만 연다
 # 공간 소유를 기록하지 않는 예전 경로: 로그인 모드에서는 열지 않는다
 LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks_page"}

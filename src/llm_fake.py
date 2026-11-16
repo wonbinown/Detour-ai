@@ -172,7 +172,7 @@ def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
         return _judge(user_prompt)
     if "goal_candidates" in props:
         return _goal_target(user_prompt)
-    if "ideas" in props:  # 기능 하나 더하기(D-061): 관찰 근거로 정한 고정 제안 — 내용은 의미 없음
+    if "ideas" in props:  # 기능 하나 더하기(D-063): 관찰 근거로 정한 고정 제안 — 내용은 의미 없음
         return _lab_ideas(user_prompt)
     if "screen_findings" in props:  # 화면 이미지 UX 분석(D-059): 고정 응답 — 내용은 의미 없음
         return {"screen_summary": "[FAKE] 고정 응답입니다. 실제 이미지를 분석하지 않았습니다.",

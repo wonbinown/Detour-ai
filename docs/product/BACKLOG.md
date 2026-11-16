@@ -89,4 +89,4 @@ P1-8 Executor 행동 확장 → B-08, P2-10 Journey/Human Logger → B-13, P2-12
 
 ## 추가 항목
 
-- **B-23 이 사이트에 기능 하나 더하기(LAB-01, D-061)**: 관찰·수행 근거로 새 기능 2개 제안 → 데모 체험 → 공유·투표 → 구현 프롬프트. 명세 `docs/product/specs/LAB-01-add-a-feature.md`
+- **B-23 이 사이트에 기능 하나 더하기(LAB-01, D-063)**: 관찰·수행 근거로 새 기능 2개 제안 → 데모 체험 → 공유·투표 → 구현 프롬프트. 명세 `docs/product/specs/LAB-01-add-a-feature.md`

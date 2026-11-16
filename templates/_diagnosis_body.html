@@ -59,7 +59,7 @@
 {% elif d.status == 'ready' and not editable %}
 <section class="panel"><p>아직 과제를 검토하는 중인 진단입니다.</p></section>
 {% elif d.status == 'ready' %}
-{# 기능 하나 더하기(D-061): 과제 검토 폼 바깥(폼 중첩 금지)에 대표 과제 자동 수행 #}
+{# 기능 하나 더하기(D-063): 과제 검토 폼 바깥(폼 중첩 금지)에 대표 과제 자동 수행 #}
     {% if d.lab and editable and feature_on('lab') %}{% set rep = (d.tasks|rejectattr('status', 'equalto', 'rejected')|list)|first %}{% if rep %}
     <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="notice lab-auto" data-lab-auto data-testid="lab-auto">
       <input type="hidden" name="enabled" value="{{ rep.task_id }}">

@@ -1,4 +1,4 @@
-"""LAB-01(D-061) 이 사이트에 기능 하나 더하기 E2E: 실제 Flask + Chromium + 내장 Postgres + 로컬 fixture 사이트 + fake LLM.
+"""LAB-01(D-063) 이 사이트에 기능 하나 더하기 E2E: 실제 Flask + Chromium + 내장 Postgres + 로컬 fixture 사이트 + fake LLM.
 주소 입력 → 대표 과제 자동 수행 → 제안 두 개(근거 F·R, 가설 구분) → 필터·미션·예약 데모 → 공유(비로그인 체험·투표·다른 안·내 사이트에도)
 → 공유 취소. 불완전한 모델 응답·관찰 기록 없음·375px 화면도. 과금 없음."""
 import contextlib

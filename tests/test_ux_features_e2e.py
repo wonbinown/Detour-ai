@@ -239,7 +239,7 @@ class UxFeaturesE2E(base.UserScenarioE2E):  # 모듈로 가져와 상속(기존 
         page = self.context()
         page.goto(self.app_url + "/")
         ways = page.locator("[data-testid=home-ways] a")
-        self.assertEqual([ways.nth(i).get_attribute("data-way") for i in range(ways.count())], ["url", "image", "lab", "play"])  # D-061 기능 더하기
+        self.assertEqual([ways.nth(i).get_attribute("data-way") for i in range(ways.count())], ["url", "image", "lab", "play"])  # D-063 기능 더하기
         ways.nth(1).click()
         page.wait_for_url("**/analyze/image")
         self.assert_clean(page)

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}기능 제안 — {{ d.site }} — DETOUR AI{% endblock %}
 {% block content %}
-{# LAB-01(D-061): 근거(관찰 사실 F·수행 결과 R) → 제안 두 개(가설 구분) → 체험·프롬프트·공유. 진단 소유자만 #}
+{# LAB-01(D-063): 근거(관찰 사실 F·수행 결과 R) → 제안 두 개(가설 구분) → 체험·프롬프트·공유. 진단 소유자만 #}
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.site }} 진단 리포트</a><span aria-hidden="true">›</span><span>기능 하나 더하기</span></nav>
 <h1 class="page-title">{{ d.site }}에 기능 하나 더하기</h1>
 {% if not lab %}

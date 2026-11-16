@@ -141,7 +141,7 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challenges_mine", "challenge_attempt_delete",
             "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
-            "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-061)
+            "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-063)
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
             "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
@@ -780,7 +780,7 @@ def create_diagnosis():
         diag = store.create(url, access.workspace_for_new())
         if _quota_owner():  # 계정별로 센다(공간이 여러 개여도 한 사람은 한 한도, D-058)
             diag = store.update(diag["diagnosis_id"], lambda d: d.update(quota_owner=_quota_owner())) or diag
-        if request.form.get("lab") == "1" and feature_on("lab"):  # 기능 하나 더하기(D-061): 대표 과제 1개 자동 수행·가져온 아이디어
+        if request.form.get("lab") == "1" and feature_on("lab"):  # 기능 하나 더하기(D-063): 대표 과제 1개 자동 수행·가져온 아이디어
             seed = _lab_seed(request.form.get("seed_token"), request.form.get("seed_slot"))
             diag = store.update(diag["diagnosis_id"], lambda d: d.update(lab={"seed": seed})) or diag
     try:
@@ -3167,7 +3167,7 @@ def ux_dashboard(diagnosis_id):
                            q=quick_ux.for_diagnosis(PROJECT_ROOT, diag))
 
 
-# ── 이 사이트에 기능 하나 더하기(LAB-01, D-061) ──
+# ── 이 사이트에 기능 하나 더하기(LAB-01, D-063) ──
 # 운영(Vercel)에서는 DETOUR_FEATURES에 lab이 있을 때만(공유·투표 처리방침 반영 전). 로컬은 켜져 있다.
 def _lab_seed(token: str | None, slot: str | None) -> dict | None:
     """공유받은 아이디어를 내 사이트에 적용할 때 가져가는 것: 목적만(데이터·근거는 가져가지 않는다)."""

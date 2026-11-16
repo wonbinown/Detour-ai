@@ -919,7 +919,7 @@ a.cm-tag:hover { background: var(--mute-bg); }
 .qx-code pre code { color: inherit; font-size: inherit; } /* 전역 code 색(--ink-2)이 어두운 바탕에서 안 보이던 문제 */
 .qx-stage { position: relative; } /* 겹침 표시는 이미지 영역 기준(설명글 높이 제외) */
 .hx-ways { width: 100%; box-sizing: border-box; } /* 칸 최소 폭이 부모(가운데 정렬 그리드)를 밀어 375px에서 넘치던 문제 */
-/* ── 기능 하나 더하기(D-061) ── */
+/* ── 기능 하나 더하기(D-063) ── */
 .lab-form { display: grid; gap: 10px; margin: 16px 0; } .lab-url-row { display: flex; gap: 8px; flex-wrap: wrap; } .lab-url-row .me-input { flex: 1 1 260px; min-width: 0; }
 .lab-steps { list-style: none; margin: 18px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px; }
 .lab-steps li { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; } .lab-steps span { font-size: 13px; color: var(--ink-2); }
