@@ -85,8 +85,10 @@ def _monthly_limit() -> int:
 
 
 def _max_active() -> int:
-    """동시에 수행 중인 진단 수 상한(Sandbox 사용량·LLM 비용)."""
-    return int(os.environ.get("DETOUR_MAX_ACTIVE", "1"))
+    """동시에 수행 중인 진단 수 상한(서로 다른 사용자의 진단이 동시에 돈다, D-058). 자리는 Blob 원자적 쓰기(slot-n)로
+    모든 인스턴스가 함께 센다. 기본 3: Hobby Sandbox 동시 10개·vCPU 할당 분당 20개(기본 2 vCPU × 3 = 6) 안.
+    한 달 Active CPU(5시간)는 동시 수가 아니라 _monthly_limit가 지킨다."""
+    return int(os.environ.get("DETOUR_MAX_ACTIVE", "3"))
 
 
 def _daily_limit() -> int:
@@ -97,8 +99,18 @@ def _daily_limit() -> int:
 
 
 def _user_daily_limit() -> int:
-    """방문자(공간) 한 명이 하루에 새로 시작할 수 있는 진단 수. 0이면 제한 없음. Preview(개발자 시험)는 기본 없음."""
+    """로그인하지 않은 방문자(브라우저 쿠키) 한 명의 하루 진단 수. 0이면 제한 없음. Preview(개발자 시험)는 기본 없음."""
     return int(os.environ.get("DETOUR_USER_DAILY_LIMIT", "0" if _is_preview() else "3"))
+
+
+def _member_daily_limit() -> int:
+    """로그인한 계정 하나의 하루 진단 수(D-058). 0이면 제한 없음. 전체 예산(_daily_limit·_monthly_limit)이 먼저 닿으면 그날은 마감된다."""
+    return int(os.environ.get("DETOUR_MEMBER_DAILY_LIMIT", "0" if _is_preview() else "30"))
+
+
+def _attempt_cap(limit: int) -> int:
+    """결과를 못 받아 돌려준 횟수를 포함한 하루 시작 수 상한 — 실패를 되풀이하며 자원을 쓰는 것을 막는다(한도의 2배)."""
+    return limit * 2
 
 
 def _max_waiting() -> int:
@@ -112,6 +124,27 @@ def _min_interval() -> int:
 
 
 KST = timezone(timedelta(hours=9))
+
+
+def _system_failure() -> dict:
+    """준비 단계가 DETOUR 쪽 원인으로 실패했다는 표시(diagnosis.failure_record와 같은 키)."""
+    return {"error_kind": "service", "error_label": diagnosis.FAILURE_LABELS["service"], "error_retry": True}
+
+
+def no_result(d: dict) -> bool:
+    """유효한 결과 없이 끝난 진단(D-058): 준비 실패(사이트 접속 차단·브라우저·Sandbox·OpenAI·저장 오류 등 원인 무관),
+    또는 끝났거나 멈췄는데 판정까지 마친 과제가 하나도 없다. 이런 진단은 이용 횟수에서 빼 준다.
+    과제가 하나라도 끝났으면(성공·실패 무관) 정상 이용 1회다. 아직 진행·검토 중이면 쓰는 중으로 센다."""
+    if d.get("status") == "failed":
+        return True
+    if d.get("status") in ("completed", "interrupted"):
+        return not any(t.get("status") == "done" for t in d.get("tasks") or [])
+    return False
+
+
+def quota_owner(d: dict) -> str | None:
+    """이용 횟수를 세는 주인: 로그인했으면 계정(u:<id>), 아니면 브라우저의 익명 공간. 예전 기록은 공간으로 센다."""
+    return d.get("quota_owner") or d.get("workspace_id")
 QUEUE_TICK = 10.0      # 대기 화면이 열려 있을 때 이 인스턴스가 할당을 다시 시도하는 간격(초)
 LAUNCH_GRACE = 300     # 자리를 잡고 이만큼 지났는데 그 Sandbox가 돌고 있지 않으면 버려진 자리로 보고 회수한다
 
@@ -223,6 +256,14 @@ class CloudStore(diagnosis.DiagnosisStore):
             self.save(diag)
             return diag
 
+    def list_recorded(self, limit: int = 50) -> list:
+        """저장된 기록만 읽는 목록(Sandbox 진행 상황을 받아 오지 않는다). 누구나 여는 화면의 집계용."""
+        base = self.root / "data" / "diagnoses"
+        if not base.exists():
+            return []
+        names = sorted((p.name for p in base.iterdir() if p.is_dir() and diagnosis.valid_id(p.name)), reverse=True)[:limit]
+        return [d for d in (diagnosis.DiagnosisStore.load(self, n) for n in names) if d]
+
     def load(self, diagnosis_id: str) -> dict | None:
         diag = super().load(diagnosis_id)
         if diag and diag["status"] in diagnosis.ACTIVE and diag.get("cloud_job"):
@@ -291,6 +332,7 @@ class CloudStore(diagnosis.DiagnosisStore):
                 def mark(d):  # 비정상 종료: 결과 없이 Sandbox가 사라졌다 → 안전하게 실패·중단으로 두고 자리를 돌려준다
                     if d["status"] == "preparing":
                         d["status"], d["error"] = "failed", "진단 작업이 결과를 남기지 못하고 끝났습니다. 다시 시도해 주세요."
+                        d.update(_system_failure())
                     else:
                         diagnosis._mark_interrupted(d, "job_lost")
                     if d.get("job"):
@@ -370,12 +412,35 @@ class CloudWorker:
         month = datetime.now(KST).strftime("%Y-%m")
         return sum(1 for d in self.store.list(limit=2000) if str(d.get("cloud_started_day") or "").startswith(month))
 
-    def _started_today(self, workspace: str | None = None) -> int:
+    def _started_today(self, workspace: str | None = None, records: list | None = None) -> int:
+        """오늘 시작한 진단 수(실패 포함). 전체 자원 예산(_daily_limit)은 이 수로 센다 — 실패해도 Sandbox를 썼다."""
         today = datetime.now(KST).date().isoformat()
-        return sum(1 for d in self.store.list(limit=500) if d.get("cloud_started_day") == today
+        return sum(1 for d in (self.store.list(limit=500) if records is None else records) if d.get("cloud_started_day") == today
                    and (workspace is None or d.get("workspace_id") == workspace))
 
-    def start_blocked_reason(self, exclude: str = "", workspace: str | None = None) -> str | None:
+    @staticmethod
+    def _owner_today(records: list, owner: str) -> tuple[int, int]:
+        """(이용 횟수, 시작 수). 이용 횟수는 결과를 못 받은 진단을 뺀 수. 기록에서 매번 다시 계산하므로
+        복구가 두 번 일어나거나 다른 사람 횟수에 영향을 주지 않는다."""
+        today = datetime.now(KST).date().isoformat()
+        mine = [d for d in records if d.get("cloud_started_day") == today and quota_owner(d) == owner]
+        return sum(1 for d in mine if not no_result(d)), len(mine)
+
+    def quota_today(self, owner: str | None, member: bool = False) -> dict | None:
+        """새 진단 화면에 미리 보여 줄 하루 한도. 한도가 없거나 주인을 모르면 None. 홈 화면용: Sandbox 조회 없이 기록만 읽는다."""
+        limit = _member_daily_limit() if member else _user_daily_limit()
+        if not limit or not owner:
+            return None
+        records = self.store.list_recorded(limit=500)
+        used, _ = self._owner_today(records, owner)
+        today = datetime.now(KST).date().isoformat()
+        pending = sum(1 for d in records if d.get("cloud_started_day") == today and quota_owner(d) == owner
+                      and d.get("status") not in ("failed", "completed", "interrupted"))  # 결과 전: 1회를 맡아 둔다
+        return {"limit": limit, "used": min(used, limit), "left": max(0, limit - used), "member": member,
+                "member_limit": _member_daily_limit(), "pending": pending}
+
+    def start_blocked_reason(self, exclude: str = "", workspace: str | None = None, owner: str | None = None,
+                             member: bool = False) -> str | None:
         """새 진단을 받을 수 없으면 그 이유(화면에 그대로 보인다). 다른 진단이 돌고 있다는 이유로는 막지 않는다 — 대기열에 넣는다.
         전체 하루 한도·대기열 길이, 그리고 방문자(공간)별: 진행·대기 중 1건, 하루 한도, 연속 요청 간격."""
         monthly = _monthly_limit()
@@ -393,9 +458,15 @@ class CloudWorker:
             mine = [d for d in diags if d.get("workspace_id") == workspace]
             if any(d["status"] in diagnosis.ACTIVE for d in mine):
                 return "이미 진행 중이거나 차례를 기다리는 진단이 있습니다. 그 진단이 끝난 뒤 새 진단을 시작해 주세요."
-            ulimit = _user_daily_limit()
-            if ulimit and self._started_today(workspace) >= ulimit:
-                return f"한 사람이 하루에 시작할 수 있는 진단({ulimit}건)을 모두 사용했습니다. 내일 다시 시도해 주세요."
+            ulimit = _member_daily_limit() if member else _user_daily_limit()
+            if ulimit:
+                used, attempts = self._owner_today(diags, owner or workspace)
+                if used >= ulimit:
+                    return (f"오늘 AI 진단 {ulimit}회를 모두 사용했습니다. 한국 시간 0시에 다시 채워집니다."
+                            + ("" if member or not _member_daily_limit() else f" 로그인하면 하루 최대 {_member_daily_limit()}회 진단할 수 있습니다."))
+                if attempts >= _attempt_cap(ulimit):
+                    return (f"오늘 결과를 받지 못한 시도를 포함해 진단을 {attempts}번 시작했습니다. 서비스 자원을 지키기 위해 "
+                            "오늘은 더 시작할 수 없습니다. 내일 다시 시도해 주세요.")
             last = max((datetime.fromisoformat(d["created_at"]) for d in mine if d.get("created_at")), default=None)
             if last and (datetime.now(timezone.utc) - last).total_seconds() < _min_interval():
                 return "방금 진단을 만들었습니다. 잠시 뒤 다시 시도해 주세요."
@@ -507,7 +578,7 @@ class CloudWorker:
             self._launch(name, kind, fresh)
         except Exception as e:  # noqa: BLE001
             log.exception("Sandbox를 시작하지 못함: %s", did)
-            self._fail(did, kind, f"진단 작업 환경을 시작하지 못했습니다({type(e).__name__}). 잠시 뒤 다시 시도해 주세요.")
+            self._fail(did, kind, f"진단 작업 환경을 시작하지 못했습니다({type(e).__name__}). 잠시 뒤 다시 시도해 주세요.", system=True)
         return "launched"
 
     def _take_slot(self, body: bytes) -> tuple | None:
@@ -543,13 +614,15 @@ class CloudWorker:
         except Exception:  # noqa: BLE001 — 없다
             return True
 
-    def _fail(self, diagnosis_id: str, kind: str, message: str) -> None:
+    def _fail(self, diagnosis_id: str, kind: str, message: str, system: bool = False) -> None:
         def mark(d):
             release(d.pop("cloud_job", None))
             if d.get("job"):
                 d["job"]["state"] = "failed"
             if kind == "prepare":
                 d["status"], d["error"] = "failed", message
+                if system:
+                    d.update(_system_failure())
             else:
                 diagnosis._mark_interrupted(d, "launch_failed")
                 d["error"] = message

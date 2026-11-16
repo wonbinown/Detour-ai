@@ -39,6 +39,7 @@
   <h2>진단을 준비하지 못했습니다</h2>
   {% if d.error_label %}<p class="error-kind" data-testid="error-kind" data-kind="{{ d.error_kind }}">원인: <b>{{ d.error_label }}</b></p>{% endif %}
   <p>{{ d.error or '예상하지 못한 오류로 중단됐습니다.' }}</p>
+  {% if quota_refunded(d) %}<p class="small" data-testid="quota-refunded">결과를 제공하지 못해 이 진단은 오늘 AI 진단 횟수에서 빼 드렸습니다.</p>{% endif %}
   {% if editable %}
   <form method="post" action="{{ url_for('create_diagnosis') }}" class="inline-actions">
     <input type="hidden" name="url" value="{{ d.url }}">
@@ -156,6 +157,7 @@
 {% if d.status == 'interrupted' %}
 <section class="notice" role="status">
   <strong>진단이 중간에 멈췄습니다.</strong> {{ v.interrupt_text }} 끝난 과제 결과는 그대로 있습니다.
+  {% if quota_refunded(d) %}<span data-testid="quota-refunded">아직 결과가 나온 과제가 없어 오늘 AI 진단 횟수에서 빼 두었습니다. 이어서 수행해 결과가 나오면 1회로 셉니다.</span>{% endif %}
   {% if editable %}
   <form method="post" action="{{ url_for('resume_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="inline-actions">
     <button class="btn solid sm" type="submit">남은 과제 이어서 수행</button>

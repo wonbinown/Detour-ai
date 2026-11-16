@@ -77,6 +77,10 @@ class ChallengeFlowTest(PgLoginBase):
         self.assertIn("/c/", guest.post(f"/c/{cid}/start", data={"persona": "first_time"}).headers["Location"])
         r = guest.post(f"/c/{cid}/start", data={"persona": "first_time", "consent": "yes"})
         aid = r.headers["Location"].rsplit("/", 1)[1]
+        started = time.monotonic()
+
+        def at(ms):  # 사람처럼: 그 시각이 실제로 지난 뒤에 보낸다. 서버는 실제 경과보다 앞선 클라이언트 시각을 믿지 않는다(시간 검증)
+            time.sleep(max(0.0, ms / 1000 - (time.monotonic() - started)))
         self.assertEqual(guest.get(f"/c/{cid}/img/0?a={aid}").status_code, 200)
         self.assertEqual(other.get(f"/c/{cid}/img/0?a={aid}").status_code, 404)  # 남의 시도로는 화면을 못 받는다
         self.assertEqual(guest.get(f"/c/{cid}/img/9?a={aid}").status_code, 404)
@@ -84,6 +88,7 @@ class ChallengeFlowTest(PgLoginBase):
         pages = snap["pages"]
         un = next(e for e in pages[0]["elements"] if e["id"] != pages[0]["go"]["id"] and e["box"][2] > 20 and e["box"][3] > 10
                   and not (abs(center(e["box"])[0] - center(pages[0]["go"]["box"])[0]) < 30))
+        at(900)
         res = self.post_events(guest, cid, aid, {"seq": 1, "cid": "a1", "t_ms": 900, "kind": "click", "x": center(un["box"])[0], "y": center(un["box"])[1]}).get_json()
         self.assertEqual((res["relation"], res["page"]), ("unobserved", 0))  # 미관찰 경로: 실패 아님, 화면 그대로
         res = self.post_events(guest, cid, aid, {"seq": 1, "cid": "a1", "t_ms": 900, "kind": "click", "x": 1, "y": 1}).get_json()
@@ -94,6 +99,7 @@ class ChallengeFlowTest(PgLoginBase):
         for i, pg in enumerate(pages[:-1]):
             seq += 1
             x, y = center(pg["go"]["box"])
+            at(t)
             r = self.post_events(guest, cid, aid, {"seq": seq, "cid": f"c{seq}", "t_ms": t, "kind": "click", "x": x, "y": y})
             if r.status_code == 429:  # 초당 5회 제한(사람 속도로는 걸리지 않음): 1초 쉬고 같은 이벤트를 다시 보낸다
                 time.sleep(1.05)

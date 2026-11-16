@@ -29,7 +29,7 @@ class QueueTestBase(unittest.TestCase):
         self.launched = []
         self.patches = [
             patch.dict(os.environ, {"DETOUR_BLOB_DIR": str(self.tmp / "blob"), "DETOUR_SYNC_TTL": "0",
-                                    "DETOUR_CREATE_INTERVAL": "0"}),
+                                    "DETOUR_CREATE_INTERVAL": "0", "DETOUR_MAX_ACTIVE": "1"}),  # 이 파일은 자리 1개 전제(기본은 3, D-058)
             patch("src.web_app.PROJECT_ROOT", self.root),
             patch("src.web_app._unsafe_url_reason", lambda url: None),
             patch.object(cloud_runner, "QUEUE_TICK", 0),
@@ -37,7 +37,7 @@ class QueueTestBase(unittest.TestCase):
         ]
         for p in self.patches:
             p.start()
-        for k in ("DETOUR_DAILY_LIMIT", "DETOUR_MAX_ACTIVE", "DETOUR_USER_DAILY_LIMIT", "DETOUR_MAX_WAITING",
+        for k in ("DETOUR_DAILY_LIMIT", "DETOUR_USER_DAILY_LIMIT", "DETOUR_MAX_WAITING",
                   "DETOUR_MONTHLY_LIMIT", "VERCEL_ENV", "DETOUR_LLM_PROVIDER"):
             os.environ.pop(k, None)
         reset_instance()
@@ -95,13 +95,14 @@ class MultiVisitorQueueTest(QueueTestBase):
         busy, _ = self.create(a)
         self.assertEqual(busy.status_code, 429)
         self.assertIn("이미 진행 중이거나 차례를 기다리는", busy.get_data(as_text=True))
-        self.finish(d1)
+        done = [{"task_id": "T-001", "goal": "g", "status": "done", "enabled": True, "source": "ai"}]  # 결과가 나온 진단만 센다(D-058)
+        self.store().update(d1, lambda d: d.update(status="completed", tasks=done))
         r2, d2 = self.create(a)
         self.assertEqual(r2.status_code, 303)
-        self.finish(d2)
+        self.store().update(d2, lambda d: d.update(status="completed", tasks=done))
         over, _ = self.create(a)
         self.assertEqual(over.status_code, 429)
-        self.assertIn("한 사람이 하루에 시작할 수 있는 진단(2건)", over.get_data(as_text=True))
+        self.assertIn("오늘 AI 진단 2회를 모두 사용했습니다", over.get_data(as_text=True))
         self.assertEqual(len(diagnosis.DiagnosisStore(self.root).list()), 2)  # 막힌 요청은 진단을 만들지 않는다
 
     @patch.dict(os.environ, {"DETOUR_DAILY_LIMIT": "3"})

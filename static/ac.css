@@ -827,3 +827,5 @@ a.cm-tag:hover { background: var(--mute-bg); }
 .ch-path .r-unobserved { color: var(--amber-ink); }
 .ch-path .r-non_interactive, .ch-path .r-other { color: var(--ink-2); }
 @media (max-width: 640px) { .ch-paths { grid-template-columns: minmax(0, 1fr); } .ch-timer { font-size: 22px; } }
+.ch-small-note { display: none; margin: 10px 0 0; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 760px) { .ch-small-note { display: block; } }

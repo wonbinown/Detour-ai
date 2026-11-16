@@ -38,6 +38,7 @@ import json
 import logging
 import os
 import secrets
+import threading
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -261,6 +262,36 @@ def _inject_llm_mode():
         return {"llm_provider": current_provider()}
     except LLMClientError:
         return {"llm_provider": "invalid"}
+
+
+@app.context_processor
+def _inject_diag_quota():
+    """새 진단 폼에 오늘 남은 횟수를 미리 보여 준다(QA-01, D-058). 폼이 있는 화면에서 부를 때만 센다. 로컬 실행은 한도 없음(None).
+    로그인 혜택 안내는 운영에서 로그인·가입이 실제로 열려 있을 때(로그인 선택 모드)만 보인다."""
+    def diag_quota():
+        try:
+            fn = getattr(_diag_runtime()[1], "quota_today", None)
+            q = fn(_quota_owner(), member=bool(g.get("user"))) if fn else None
+        except Exception:  # noqa: BLE001 — 안내가 실패해도 폼은 보인다
+            app.logger.exception("남은 진단 수를 세지 못함")
+            return None
+        if q:
+            q["login_benefit"] = (not q["member"] and access.enabled() and access.login_optional()
+                                  and q["member_limit"] > q["limit"])
+        return q
+
+    def quota_refunded(d: dict) -> bool:
+        """이 진단이 결과 없이 끝나 이용 횟수에서 빠졌는지(한도를 세는 운영 기록만)."""
+        if not d.get("cloud_started_day"):
+            return False
+        from . import cloud_runner
+        return cloud_runner.no_result(d)
+    return {"diag_quota": diag_quota, "quota_refunded": quota_refunded}
+
+
+def _quota_owner() -> str | None:
+    """이용 횟수를 세는 주인: 로그인했으면 계정, 아니면 브라우저의 익명 공간(쿠키)."""
+    return ("u:" + g.user["id"]) if g.get("user") else access.workspace_for_new()
 
 
 @app.template_filter("score_or_dash")
@@ -674,6 +705,11 @@ def project_detail(project_id):
                            conditions_text=task_sets.conditions_text)
 
 
+# 같은 인스턴스에서 동시에 들어온 새 진단 요청(두 번 클릭 등)을 한 줄로 세운다: 한도 검사와 생성 사이에 끼어들어
+# 같은 사람이 두 건을 만들거나 횟수가 어긋나지 않게(D-058). 짧은 구간(기록 읽기·쓰기)만 잠근다.
+_CREATE_LOCK = threading.Lock()
+
+
 @app.route("/diagnoses", methods=["POST"])
 def create_diagnosis():
     """새 진단: 주소 확인 후 즉시 진단 화면으로 보낸다. 관찰·과제 찾기는 작업 스레드가 한다(AC-1)."""
@@ -687,12 +723,16 @@ def create_diagnosis():
         return page(UNSAFE_URL_MESSAGE, url, 400)
     store, worker = _diag_runtime()
     # Vercel: 하루 한도·대기열 길이·방문자별 한도(cloud_runner). 다른 진단이 돌고 있으면 막지 않고 대기열에 넣는다(D-044)
-    busy = getattr(worker, "start_blocked_reason", lambda **_: None)(workspace=access.workspace_for_new())
-    if busy:
-        return page(busy, url, 429)
-    if cloud_store.outage():  # 저장소 장애 중에는 만들지 않는다(만들어도 저장·실행되지 않는다)
-        return page(STORAGE_DOWN_MESSAGE, url, 503)
-    diag = store.create(url, access.workspace_for_new())
+    with _CREATE_LOCK:
+        busy = getattr(worker, "start_blocked_reason", lambda **_: None)(
+            workspace=access.workspace_for_new(), owner=_quota_owner(), member=bool(g.get("user")))
+        if busy:
+            return page(busy, url, 429)
+        if cloud_store.outage():  # 저장소 장애 중에는 만들지 않는다(만들어도 저장·실행되지 않는다)
+            return page(STORAGE_DOWN_MESSAGE, url, 503)
+        diag = store.create(url, access.workspace_for_new())
+        if _quota_owner():  # 계정별로 센다(공간이 여러 개여도 한 사람은 한 한도, D-058)
+            diag = store.update(diag["diagnosis_id"], lambda d: d.update(quota_owner=_quota_owner())) or diag
     try:
         worker.submit("prepare", diag["diagnosis_id"])
     except Exception as e:  # noqa: BLE001 — 저장소 장애만 처리하고 나머지는 그대로 올린다
