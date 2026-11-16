@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}{{ idea.title }} 데모 — DETOUR AI{% endblock %}
+{% block content %}
+{# LAB-01(D-061) 데모: 검증된 구조화 데이터(idea.demo)를 이 템플릿·스크립트가 그린다. 모델이 만든 HTML·JS는 쓰지 않는다(textContent만).
+   mode=owner(진단 소유자) | shared(공유 링크: 로그인 없이, 리포트·관찰 원본 없음) #}
+{% set d = idea.demo %}{% set vp = ev.viewport or {'width': 1280, 'height': 800} %}
+{% set fact_by = {} %}{% for f in ev.facts %}{% set _ = fact_by.update({f.id: f}) %}{% endfor %}
+<p class="cm-kind"><span class="cm-badge">데모</span><span class="cm-kind-chip">{{ lab.data.site }}</span><span class="cm-kind-chip">{{ slots[idea.slot] }} · {{ template_text[idea.template] }}</span></p>
+<h1 class="page-title">{{ idea.title }}</h1>
+<p class="lede">{{ idea.one_liner }}</p>
+<p class="lab-sim" role="note" data-testid="lab-sim">가상 데이터·시뮬레이션입니다. 실제 사이트에 붙어 있지 않고, 실제 주문·예약·저장은 일어나지 않습니다.{% if lab.engine == 'fake' %} (가짜 응답으로 만든 MOCK 데모){% endif %}</p>
+
+<section class="lab-stage cm-card" data-testid="lab-stage" data-template="{{ idea.template }}">
+  <script type="application/json" id="lab-data">{{ d|tojson }}</script>
+  {% if idea.template == 'filter' %}
+    <div class="lab-facets" data-facets></div>
+    <p class="me-help" data-count aria-live="polite"></p>
+    <ul class="lab-items" data-items></ul>
+    <p class="empty-state" data-empty hidden>조건에 맞는 항목이 없습니다. <button class="me-btn" type="button" data-clear>조건 지우기</button></p>
+  {% elif idea.template == 'booking' %}
+    <ol class="lab-wizard" data-steps><li data-step-label="1">품목</li><li data-step-label="2">시간·수량</li><li data-step-label="3">확인</li></ol>
+    <div data-step="1"><div class="lab-choice-grid" data-booking-items></div></div>
+    <div data-step="2" hidden><p class="me-label">시간</p><div class="lab-chips" data-slots></div>
+      <p class="me-label">수량</p><div class="lab-qty"><button class="me-btn" type="button" data-qty="-1" aria-label="수량 줄이기">−</button><b data-qty-value>1</b><button class="me-btn" type="button" data-qty="1" aria-label="수량 늘리기">+</button></div>
+      <div class="ch-actions"><button class="me-btn" type="button" data-back>이전</button><button class="me-btn primary" type="button" data-next disabled>확인으로</button></div></div>
+    <div data-step="3" hidden><div class="lab-confirm" data-confirm></div>
+      <div class="ch-actions"><button class="me-btn" type="button" data-back>이전</button><button class="me-btn primary" type="button" data-done>예약 확정(시뮬레이션)</button></div>
+      <p class="lab-done" data-done-msg hidden role="status"></p></div>
+  {% else %}
+    <p class="lab-mission"><b>미션</b> <span>{{ d.prompt }}</span></p>
+    {% if shot %}
+    <div class="qx-shot lab-mission-shot"><div class="qx-stage"><img src="{{ shot }}" alt="저장된 첫 화면. 미션의 답이라고 생각하는 곳을 누르세요." data-mission-img
+      data-vw="{{ vp.width }}" data-vh="{{ vp.height }}"><span class="qx-box" data-target-box hidden style="left: {{ (d.target.box[0] / vp.width * 100)|round(2) }}%; top: {{ (d.target.box[1] / vp.height * 100)|round(2) }}%; width: {{ ([d.target.box[2], 6]|max / vp.width * 100)|round(2) }}%; height: {{ ([d.target.box[3], 6]|max / vp.height * 100)|round(2) }}%;"></span></div></div>
+    {% else %}
+    <p class="me-help">첫 화면 캡처 없이 공유된 데모라, 첫 화면에 있던 메뉴·버튼 이름 중에서 고릅니다.</p>
+    <div class="lab-choice-grid" data-mission-list></div>
+    {% endif %}
+    <p class="lab-done" data-mission-result hidden role="status"></p>
+  {% endif %}
+</section>
+
+<section class="cm-card lab-attach" aria-labelledby="lab-attach-h">
+  <h2 class="cm-card-h" id="lab-attach-h">원래 사이트 어디에 붙나요?</h2>
+  <p>{{ idea.attach_screen }}</p>
+  <ul class="lab-facts">{% for r in idea.attach_evidence %}{% if fact_by.get(r) %}<li><span class="lab-ref">{{ r }}</span> 관찰한 {{ fact_by[r].kind }} ‘{{ fact_by[r].text }}’</li>{% endif %}{% endfor %}</ul>
+  <p class="me-help">관찰 사실(F)은 디투어가 화면에서 확인한 것이고, 이 기능이 효과가 있을지는 아직 가설입니다.{% if idea.hypotheses %} 가설: {{ idea.hypotheses|join(' / ') }}{% endif %}</p>
+</section>
+
+{% if mode == 'shared' and other %}
+<section class="cm-card lab-vote" data-testid="lab-vote" data-vote-url="{{ url_for('lab_vote', token=token) }}">
+  <h2 class="cm-card-h">이 사이트에 어느 기능이 더 어울리나요?</h2>
+  {% set pair = [idea, other]|sort(attribute='slot') %}
+  <div class="ch-actions">{% for i in pair %}<button class="me-btn" type="button" data-choice="{{ i.slot }}">{{ i.title }}<span class="me-help"> · {{ votes[i.slot] }}표</span></button>{% endfor %}</div>
+  <p class="me-help" data-vote-msg role="status" aria-live="polite">체험해 본 뒤 골라 주세요. 다른 안도 눌러 볼 수 있습니다.</p>
+</section>
+{% endif %}
+
+<div class="ch-actions">
+  {% if other %}<a class="me-btn primary" data-testid="lab-other" href="{{ url_for('lab_try_slot', token=token, slot=other.slot) if mode == 'shared' else url_for('lab_demo', sid=lab.id, slot=other.slot) }}">다른 안 체험하기: {{ other.title }}</a>{% endif %}
+  <a class="me-btn" data-testid="lab-apply" href="{{ url_for('lab_page', **({'from': token, 'slot': idea.slot} if mode == 'shared' else {})) }}">내 사이트에도 적용해보기</a>
+  <button class="me-btn" type="button" data-copy="p-impl">구현 프롬프트 복사</button>
+  <button class="me-btn" type="button" data-copy="p-recreate">비슷한 경험 새로 만들기 프롬프트</button>
+  {% if mode == 'owner' %}<a class="text-link" href="{{ url_for('lab_set', diagnosis_id=lab.diagnosis_id) }}">제안·공유 설정으로</a>{% endif %}
+</div>
+<p class="me-help" role="status" aria-live="polite" data-copy-status></p>
+<textarea id="p-impl" class="lab-prompt" readonly hidden>{{ prompts.implement }}</textarea>
+<textarea id="p-recreate" class="lab-prompt" readonly hidden>{{ prompts.recreate }}</textarea>
+{% if ev.run and ev.run.first_ms %}<p class="me-help" data-ai-first="{{ ev.run.first_ms }}">AI(1회 실행)는 이 사이트 첫 화면에서 첫 행동을 정하기까지 {{ '%.1f'|format(ev.run.first_ms / 1000) }}초가 걸렸습니다(페이지 관찰·AI 판단 포함, 사람과 측정 방식이 다름).</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% include "_lab_copy_js.html" %}
+<script>
+(function () {
+  var stage = document.querySelector("[data-testid=lab-stage]"); if (!stage) return;
+  var data = JSON.parse(document.getElementById("lab-data").textContent), kind = stage.dataset.template;
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  if (kind === "filter") {
+    var on = {}, box = stage.querySelector("[data-facets]"), list = stage.querySelector("[data-items]"), count = stage.querySelector("[data-count]"), empty = stage.querySelector("[data-empty]");
+    data.facets.forEach(function (f) {
+      var g = el("div", "lab-facet"); g.appendChild(el("p", "me-label", f.name)); var chips = el("div", "lab-chips");
+      f.options.forEach(function (o) { var b = el("button", "lab-chip", o); b.type = "button"; b.setAttribute("aria-pressed", "false");
+        b.addEventListener("click", function () { on[o] = !on[o]; b.setAttribute("aria-pressed", on[o] ? "true" : "false"); draw(); }); chips.appendChild(b); });
+      g.appendChild(chips); box.appendChild(g);
+    });
+    function draw() {
+      var picked = data.facets.map(function (f) { return f.options.filter(function (o) { return on[o]; }); });
+      list.textContent = ""; var n = 0;
+      data.items.forEach(function (it) {
+        var ok = picked.every(function (sel) { return !sel.length || sel.some(function (o) { return it.tags.indexOf(o) >= 0; }); });
+        if (!ok) return; n += 1;
+        var li = el("li", "lab-item"); li.appendChild(el("b", null, it.name)); li.appendChild(el("span", "me-help", it.desc));
+        var tags = el("span", "lab-tags"); it.tags.forEach(function (t) { tags.appendChild(el("span", "lab-tag", t)); }); li.appendChild(tags); list.appendChild(li);
+      });
+      count.textContent = "조건에 맞는 항목 " + n + "개 (가상 데이터)"; empty.hidden = n > 0;
+    }
+    stage.querySelector("[data-clear]").addEventListener("click", function () { on = {}; stage.querySelectorAll(".lab-chip").forEach(function (b) { b.setAttribute("aria-pressed", "false"); }); draw(); });
+    draw();
+  } else if (kind === "booking") {
+    var st = {item: null, slot: null, qty: 1};
+    function go(n) { stage.querySelectorAll("[data-step]").forEach(function (s) { s.hidden = s.dataset.step !== String(n); });
+      stage.querySelectorAll("[data-step-label]").forEach(function (l) { l.classList.toggle("is-on", l.dataset.stepLabel === String(n)); }); }
+    var grid = stage.querySelector("[data-booking-items]");
+    data.items.forEach(function (it, i) { var b = el("button", "lab-card"); b.type = "button"; b.appendChild(el("b", null, it.name));
+      b.appendChild(el("span", "me-help", it.desc)); if (it.price_text) b.appendChild(el("span", "lab-tag", it.price_text));
+      b.addEventListener("click", function () { st.item = i; go(2); }); grid.appendChild(b); });
+    var slots = stage.querySelector("[data-slots]"), next = stage.querySelector("[data-next]");
+    data.slots.forEach(function (s) { var b = el("button", "lab-chip", s); b.type = "button"; b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () { st.slot = s; slots.querySelectorAll(".lab-chip").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); next.disabled = false; });
+      slots.appendChild(b); });
+    stage.querySelectorAll("[data-qty]").forEach(function (b) { b.addEventListener("click", function () {
+      st.qty = Math.max(1, Math.min(data.qty_max, st.qty + Number(b.dataset.qty))); stage.querySelector("[data-qty-value]").textContent = st.qty; }); });
+    next.addEventListener("click", function () { var c = stage.querySelector("[data-confirm]"); c.textContent = "";
+      c.appendChild(el("p", null, "품목: " + data.items[st.item].name)); c.appendChild(el("p", null, "시간: " + st.slot)); c.appendChild(el("p", null, "수량: " + st.qty));
+      if (data.confirm_note) c.appendChild(el("p", "me-help", data.confirm_note)); go(3); });
+    stage.querySelectorAll("[data-back]").forEach(function (b) { b.addEventListener("click", function () { go(b.closest("[data-step]").dataset.step === "3" ? 2 : 1); }); });
+    stage.querySelector("[data-done]").addEventListener("click", function () { var m = stage.querySelector("[data-done-msg]");
+      m.textContent = "예약이 확정된 화면입니다(시뮬레이션 — 실제 예약은 되지 않았습니다). " + data.items[st.item].name + " · " + st.slot + " · " + st.qty + "개"; m.hidden = false; });
+    go(1);
+  } else {
+    var res = stage.querySelector("[data-mission-result]"), t0 = performance.now(), done = false;
+    function finish(ok, picked) { if (done) return; done = true; var sec = ((performance.now() - t0) / 1000).toFixed(1);
+      res.textContent = (ok ? "찾았습니다! " : "아쉬워요. 정답은 ‘" + data.target.text + "’입니다. ") + sec + "초 걸렸습니다" + (picked ? " (누른 곳: ‘" + picked + "’)" : "") + ".";
+      var ai = document.querySelector("[data-ai-first]"); if (ai) res.textContent += " AI 1회 실행의 첫 판단 " + (Number(ai.dataset.aiFirst) / 1000).toFixed(1) + "초와 비교해 보세요(측정 방식이 다름).";
+      res.hidden = false; var tb = stage.querySelector("[data-target-box]"); if (tb) tb.hidden = false; }
+    var img = stage.querySelector("[data-mission-img]");
+    if (img) {
+      img.addEventListener("load", function () { t0 = performance.now(); });
+      img.addEventListener("click", function (e) { var r = img.getBoundingClientRect(), x = (e.clientX - r.left) * img.dataset.vw / r.width, y = (e.clientY - r.top) * img.dataset.vh / r.height;
+        var b = data.target.box, pad = 4; finish(x >= b[0] - pad && x <= b[0] + b[2] + pad && y >= b[1] - pad && y <= b[1] + b[3] + pad); });
+    } else {
+      var lst = stage.querySelector("[data-mission-list]"), opts = data.choices.slice(0, 12);
+      if (!opts.some(function (c) { return c.text === data.target.text; })) opts[opts.length - 1] = data.target;
+      opts.sort(function (a, b) { return a.text < b.text ? -1 : 1; });
+      opts.forEach(function (c) { var b = el("button", "lab-card", c.text); b.type = "button"; b.addEventListener("click", function () { finish(c.text === data.target.text, c.text); }); lst.appendChild(b); });
+    }
+  }
+  var vote = document.querySelector("[data-testid=lab-vote]");
+  if (vote) vote.querySelectorAll("[data-choice]").forEach(function (b) { b.addEventListener("click", function () {
+    var fd = new FormData(); fd.append("choice", b.dataset.choice);
+    fetch(vote.dataset.voteUrl, {method: "POST", body: fd, credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      var m = vote.querySelector("[data-vote-msg]"); if (j.error) { m.textContent = j.error; return; }
+      vote.querySelectorAll("[data-choice]").forEach(function (x) { x.querySelector(".me-help").textContent = " · " + j.votes[x.dataset.choice] + "표"; x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      m.textContent = "골라 주셔서 고맙습니다. 다른 안도 체험해 보세요."; }); }); });
+})();
+</script>
+{% endblock %}

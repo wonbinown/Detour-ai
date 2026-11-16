@@ -59,6 +59,20 @@
 {% elif d.status == 'ready' and not editable %}
 <section class="panel"><p>아직 과제를 검토하는 중인 진단입니다.</p></section>
 {% elif d.status == 'ready' %}
+{# 기능 하나 더하기(D-061): 과제 검토 폼 바깥(폼 중첩 금지)에 대표 과제 자동 수행 #}
+    {% if d.lab and editable and feature_on('lab') %}{% set rep = (d.tasks|rejectattr('status', 'equalto', 'rejected')|list)|first %}{% if rep %}
+    <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="notice lab-auto" data-lab-auto data-testid="lab-auto">
+      <input type="hidden" name="enabled" value="{{ rep.task_id }}">
+      <p><b>기능 하나 더하기</b>: 대표 과제 ‘{{ rep.goal }}’ 하나를 에이전트가 바로 수행합니다(<span data-lab-count>3</span>초 뒤). 끝나면 이 기록으로 새 기능을 제안합니다.</p>
+      <button class="btn solid sm" type="submit">지금 수행</button> <button class="btn line sm" type="button" data-lab-cancel>직접 고를게요</button>
+    </form>
+    {% endif %}{% if not rep %}
+    <p class="notice lab-auto" data-testid="lab-no-task">기능 하나 더하기: 첫 화면에서 과제 후보를 찾지 못해 에이전트가 수행할 대표 과제가 없습니다. 아래에 과제를 직접 적어 수행하거나, <a class="text-link" href="{{ url_for('lab_set', diagnosis_id=d.diagnosis_id) }}">관찰한 첫 화면만으로 제안 보기</a>를 누르세요.</p>
+    {% endif %}{% if rep %}
+    <script>(function () { var f = document.querySelector("[data-lab-auto]"); if (!f) return; var n = 3, c = f.querySelector("[data-lab-count]");
+      var t = setInterval(function () { n -= 1; c.textContent = n; if (n <= 0) { clearInterval(t); f.submit(); } }, 1000);
+      f.querySelector("[data-lab-cancel]").addEventListener("click", function () { clearInterval(t); f.hidden = true; }); })();</script>
+    {% endif %}{% endif %}
 <section class="review-layout" aria-labelledby="review-title">
   <div class="review-side">
     {% if v.observation_url %}
@@ -299,5 +313,10 @@
 {% endif %}
 
 {# 빠른 UX 점검(D-059): 과제 검토·리포트 단계에서, 저장된 첫 화면 관찰 기록만으로 #}
+{% if editable and feature_on('lab') and d.status in ('completed', 'interrupted') %}
+<section class="lab-cta" data-testid="lab-cta"><p class="cm-kind"><span class="cm-kind-chip">기능 하나 더하기</span></p>
+  <p>이 진단의 관찰·수행 기록으로 이 사이트에 어울리는 새 기능 두 개를 제안하고, 바로 눌러 볼 수 있는 데모로 만듭니다.</p>
+  <a class="btn solid sm" href="{{ url_for('lab_set', diagnosis_id=d.diagnosis_id) }}">기능 제안 보기</a></section>
+{% endif %}
 {% if d.status in ('ready', 'completed', 'interrupted') %}{% set q = quick_ux_for(d) %}{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}{% endif %}
 {% if hub is defined and hub %}{% include "_community_panel.html" %}{% endif %}

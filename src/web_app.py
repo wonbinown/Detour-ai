@@ -60,6 +60,7 @@ from . import (
     browser_safety,
     diagnosis,
     diagnosis_view,
+    feature_lab,
     first_click,
     image_ux,
     observer,
@@ -140,6 +141,7 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challenges_mine", "challenge_attempt_delete",
             "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
+            "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-061)
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
             "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
@@ -778,6 +780,9 @@ def create_diagnosis():
         diag = store.create(url, access.workspace_for_new())
         if _quota_owner():  # 계정별로 센다(공간이 여러 개여도 한 사람은 한 한도, D-058)
             diag = store.update(diag["diagnosis_id"], lambda d: d.update(quota_owner=_quota_owner())) or diag
+        if request.form.get("lab") == "1" and feature_on("lab"):  # 기능 하나 더하기(D-061): 대표 과제 1개 자동 수행·가져온 아이디어
+            seed = _lab_seed(request.form.get("seed_token"), request.form.get("seed_slot"))
+            diag = store.update(diag["diagnosis_id"], lambda d: d.update(lab={"seed": seed})) or diag
     try:
         worker.submit("prepare", diag["diagnosis_id"])
     except Exception as e:  # noqa: BLE001 — 저장소 장애만 처리하고 나머지는 그대로 올린다
@@ -3160,6 +3165,138 @@ def ux_dashboard(diagnosis_id):
         t["compare"] = ux_dashboard_mod.compare_rows(t)
     return render_template("ux_dashboard.html", d=diag, v=v, dash=dash, public=public, can_edit=access.owns_diag(diag),
                            q=quick_ux.for_diagnosis(PROJECT_ROOT, diag))
+
+
+# ── 이 사이트에 기능 하나 더하기(LAB-01, D-061) ──
+# 운영(Vercel)에서는 DETOUR_FEATURES에 lab이 있을 때만(공유·투표 처리방침 반영 전). 로컬은 켜져 있다.
+def _lab_seed(token: str | None, slot: str | None) -> dict | None:
+    """공유받은 아이디어를 내 사이트에 적용할 때 가져가는 것: 목적만(데이터·근거는 가져가지 않는다)."""
+    lab = feature_lab.by_token(PROJECT_ROOT, token or "")
+    if not lab:
+        return None
+    idea = next((i for i in lab["data"]["result"]["ideas"] if i["slot"] == slot), None) or \
+        (lab["data"]["result"]["ideas"] or [None])[0]
+    return {"title": idea["title"], "purpose": idea["one_liner"], "template": idea["template"], "from_site": lab["data"].get("site")} \
+        if idea else None
+
+
+def _lab_owned(sid: str) -> tuple:
+    _feature_or_404("lab")
+    lab = feature_lab.get(PROJECT_ROOT, sid) or abort(404)
+    _, _, diag = _load_diag_or_404(lab["diagnosis_id"], write=True)
+    return lab, diag
+
+
+@app.route("/lab")
+def lab_page():
+    _feature_or_404("lab")
+    token, slot = request.args.get("from"), request.args.get("slot")
+    return render_template("lab.html", seed=_lab_seed(token, slot), seed_token=token if token else "", seed_slot=slot or "")
+
+
+@app.route("/d/<diagnosis_id>/lab", methods=["GET", "POST"])
+def lab_set(diagnosis_id):
+    _feature_or_404("lab")
+    store, _, diag = _load_diag_or_404(diagnosis_id, write=True)
+    if request.method == "POST":
+        try:
+            sid = feature_lab.generate(PROJECT_ROOT, diag, _participant() or "local", (diag.get("lab") or {}).get("seed"))
+        except feature_lab.LabError as e:
+            flash(str(e))
+            return redirect(url_for("lab_set", diagnosis_id=diagnosis_id), code=303)
+        except LLMClientError as e:
+            app.logger.warning("기능 제안 AI 오류: %s", str(e)[:200])
+            flash("AI에 연결하지 못해 제안을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.")
+            return redirect(url_for("lab_set", diagnosis_id=diagnosis_id), code=303)
+        return redirect(url_for("lab_set", diagnosis_id=diagnosis_id), code=303)
+    lab = feature_lab.latest(PROJECT_ROOT, diagnosis_id)
+    ev = lab["data"]["evidence"] if lab else feature_lab.evidence(PROJECT_ROOT, diag)
+    prompts = {i["slot"]: {"implement": feature_lab.prompt(lab, i), "recreate": feature_lab.prompt(lab, i, "recreate")}
+               for i in lab["data"]["result"]["ideas"]} if lab else {}
+    return render_template("lab_set.html", d=diag, lab=lab, ev=ev, prompts=prompts, slots=feature_lab.SLOTS,
+                           template_text=feature_lab.TEMPLATE_TEXT,
+                           share_url=url_for("lab_try", token=lab["share_token"], _external=True) if lab and lab["share_token"] else None)
+
+
+def _lab_render(lab, slot, mode, token=None):
+    ideas = lab["data"]["result"]["ideas"]
+    idea = next((i for i in ideas if i["slot"] == slot), None) or abort(404)
+    other = next((i for i in ideas if i["slot"] != slot), None)
+    ev = lab["data"]["evidence"]
+    if mode == "owner":
+        _, _, diag = _load_diag_or_404(lab["diagnosis_id"], write=True)
+        shot = url_for("observation_screenshot", run_id=diag["observation_run_id"]) if ev.get("shot") else None
+    else:
+        shot = url_for("lab_try_shot", token=token) if lab["share_shot"] and ev.get("shot") else None
+    return render_template("lab_demo.html", lab=lab, idea=idea, other=other, ev=ev, mode=mode, token=token, shot=shot,
+                           slots=feature_lab.SLOTS, template_text=feature_lab.TEMPLATE_TEXT,
+                           votes=feature_lab.votes(PROJECT_ROOT, lab["id"]) if mode == "shared" else None,
+                           prompts={"implement": feature_lab.prompt(lab, idea), "recreate": feature_lab.prompt(lab, idea, "recreate")})
+
+
+@app.route("/lab/<sid>/demo/<slot>")
+def lab_demo(sid, slot):
+    lab, _ = _lab_owned(sid)
+    return _lab_render(lab, slot, "owner")
+
+
+@app.route("/lab/<sid>/share", methods=["POST"])
+def lab_share(sid):
+    lab, _ = _lab_owned(sid)
+    if request.form.get("off") == "1":
+        feature_lab.unshare(PROJECT_ROOT, lab["id"])
+        flash("공유를 취소했습니다. 이전 링크로는 더 이상 열 수 없습니다.")
+    else:
+        feature_lab.share(PROJECT_ROOT, lab["id"], request.form.get("with_shot") == "yes")
+        flash("공유 링크를 만들었습니다.")
+    return redirect(url_for("lab_set", diagnosis_id=lab["diagnosis_id"]), code=303)
+
+
+def _lab_shared(token: str) -> dict:
+    _feature_or_404("lab")
+    lab = feature_lab.by_token(PROJECT_ROOT, token) or abort(404)
+    if not lab["data"]["result"]["ideas"]:
+        abort(404)
+    return lab
+
+
+@app.route("/t/<token>")
+def lab_try(token):
+    lab = _lab_shared(token)
+    return redirect(url_for("lab_try_slot", token=token, slot=lab["data"]["result"]["ideas"][0]["slot"]))
+
+
+@app.route("/t/<token>/<slot>")
+def lab_try_slot(token, slot):
+    return _lab_render(_lab_shared(token), slot, "shared", token)
+
+
+@app.route("/t/<token>/shot.png")
+def lab_try_shot(token):
+    """공유할 때 '첫 화면 캡처 포함'을 고른 경우에만. 원본 관찰 화면을 복사하지 않고 내준다."""
+    lab = _lab_shared(token)
+    run_id = (diagnosis.DiagnosisStore(PROJECT_ROOT).load(lab["diagnosis_id"]) or {}).get("observation_run_id")
+    if not lab["share_shot"] or not run_id or not _SAFE_ID_RE.fullmatch(run_id):
+        abort(404)
+    directory = PROJECT_ROOT / "data" / "runs" / run_id
+    if not (directory / "screenshot.png").exists():
+        cloud_store.pull(PROJECT_ROOT)
+    if not (directory / "screenshot.png").exists():
+        abort(404)
+    return send_from_directory(directory, "screenshot.png")
+
+
+@app.route("/t/<token>/vote", methods=["POST"])
+def lab_vote(token):
+    lab = _lab_shared(token)
+    voter = _participant()
+    if not voter:
+        return jsonify(error="쿠키를 허용해야 고를 수 있습니다."), 403
+    try:
+        counts = feature_lab.vote(PROJECT_ROOT, lab["id"], voter, request.form.get("choice") or (request.get_json(silent=True) or {}).get("choice"))
+    except feature_lab.LabError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(votes=counts)
 
 
 # 검색 등록(예전 Vercel 데모에서 옮김): 도메인을 이 서비스로 넘겨도 구글·네이버 서치콘솔 등록이 끊기지 않게 한다.

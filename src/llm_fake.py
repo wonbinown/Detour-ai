@@ -138,6 +138,28 @@ def _goal_target(user: str) -> dict:
             "primary_target_element_id": pick["element_id"], "primary_target_reason": "[FAKE] 규칙 선택"}
 
 
+def _lab_ideas(user: str) -> dict:
+    import json as _json
+    m = re.search(r"<<FACTS_JSON>>\n(.*?)\n<</FACTS_JSON>>", user, re.S)
+    facts = (_json.loads(m.group(1)) if m else {}).get("facts") or []
+    els = [f for f in facts if f.get("kind") not in ("제목", "제목글")]
+    if not els:
+        return {"ideas": []}
+    names = [f["text"] for f in els[:8]]
+    ev = [els[0]["id"]]
+    return {"ideas": [
+        {"slot": "practical", "title": "[FAKE] 조건으로 고르기", "one_liner": "[FAKE] 고정 응답", "user_can": ["[FAKE] 조건 선택"],
+         "attach_screen": "첫 화면", "attach_evidence": ev, "why": [{"text": "[FAKE] 첫 화면에 메뉴가 있다", "evidence": ev}],
+         "hypotheses": ["[FAKE] 가설"], "template": "filter",
+         "demo": {"filter": {"facets": [{"name": "종류", "options": ["가", "나"]}],
+                             "items": [{"name": n, "desc": "[FAKE]", "tags": ["가" if i % 2 else "나"]} for i, n in enumerate(names[:6])]},
+                  "mission": None, "booking": None}},
+        {"slot": "playful", "title": "[FAKE] AI보다 먼저 찾기", "one_liner": "[FAKE] 고정 응답", "user_can": ["[FAKE] 찾기"],
+         "attach_screen": "첫 화면", "attach_evidence": ev, "why": [{"text": "[FAKE] 찾을 곳이 있다", "evidence": ev}],
+         "hypotheses": [], "template": "mission",
+         "demo": {"mission": {"prompt": f"[FAKE] ‘{names[0]}’을 찾아 누르세요", "target_text": names[0]}, "filter": None, "booking": None}}]}
+
+
 def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
     props = set((schema or {}).get("properties", {}).keys())
     if "task_candidates" in props:
@@ -150,6 +172,8 @@ def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
         return _judge(user_prompt)
     if "goal_candidates" in props:
         return _goal_target(user_prompt)
+    if "ideas" in props:  # 기능 하나 더하기(D-061): 관찰 근거로 정한 고정 제안 — 내용은 의미 없음
+        return _lab_ideas(user_prompt)
     if "screen_findings" in props:  # 화면 이미지 UX 분석(D-059): 고정 응답 — 내용은 의미 없음
         return {"screen_summary": "[FAKE] 고정 응답입니다. 실제 이미지를 분석하지 않았습니다.",
                 "strengths": ["[FAKE] 제목이 화면 위쪽에 있습니다"],

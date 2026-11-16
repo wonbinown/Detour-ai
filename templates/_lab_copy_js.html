@@ -1,0 +1,14 @@
+<script>
+(function () {
+  var st = document.querySelector("[data-copy-status]");
+  function copy(t, label) {
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(
+      function () { if (st) st.textContent = label + "을 복사했습니다."; },
+      function () { if (st) st.textContent = "복사하지 못했습니다. 직접 선택해 복사하세요."; });
+  }
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () { var ta = document.getElementById(b.dataset.copy); ta.hidden = false; copy(ta.value, b.textContent.trim()); });
+  });
+  document.querySelectorAll("[data-copy-text]").forEach(function (b) { b.addEventListener("click", function () { copy(b.dataset.copyText, "링크"); }); });
+})();
+</script>

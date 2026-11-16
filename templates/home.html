@@ -18,6 +18,7 @@
   <ul class="hx-ways" aria-label="시작 방법" data-testid="home-ways">
     <li><a href="#new" data-way="url"><b>주소로 진단</b><span>첫 화면 자동 점검과 과제 후보를 먼저 보고, 원하면 AI가 과제를 직접 수행</span></a></li>
     {% if feature_on('image_analysis') %}<li><a href="{{ url_for('image_analyze') }}" data-way="image"><b>화면 이미지로 분석</b><span>자동 접속이 막힌 사이트도 캡처 한 장으로</span></a></li>{% endif %}
+    {% if feature_on('lab') %}<li><a href="{{ url_for('lab_page') }}" data-way="lab"><b>사이트에 기능 더하기</b><span>관찰한 기록으로 새 기능을 제안하고 데모로 체험</span></a></li>{% endif %}
     <li><a href="{{ url_for('challenges_page') }}" data-way="play"><b>직접 참여하기</b><span>60초 챌린지{% if feature_on('first_click') %}·첫 클릭 테스트{% endif %}로 AI와 비교</span></a></li>
   </ul>
   {% else %}

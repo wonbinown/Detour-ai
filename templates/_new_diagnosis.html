@@ -20,6 +20,7 @@
     사이트 접속 차단이나 시스템 오류로 결과를 제공하지 못하면 횟수가 다시 채워집니다.
   </p>{% endif %}
   <p class="field-note">{% if auth_on and not current_user and not login_optional %}진단을 시작하려면 로그인이 필요합니다. 로그인하면 넣은 주소로 이어서 시작합니다.{% else %}첫 화면 주소를 넣으면 과제 후보부터 보여 드립니다. 과제당 1~2분 걸립니다.{% endif %}</p>
+  {% if in_app and feature_on('lab') %}<p class="field-note" data-testid="lab-entry"><a class="text-link" href="{{ url_for('lab_page') }}">이 사이트에 기능 하나 더하기</a> — 관찰·수행 기록으로 새 기능을 제안받고 데모로 체험합니다.</p>{% endif %}
   {# 기술 설명은 접어 둔다(Phase 1 홈 밀도). 원리를 몰라도 주소만 넣으면 시작할 수 있게 #}
   <details class="hero-more" data-testid="home-how">
     <summary>{{ '무엇을 하지 않고, 무엇을 보내나요?' if not in_app else '어떻게 진행되고, 무엇을 하지 않나요?' }}</summary>

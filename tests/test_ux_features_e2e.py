@@ -239,13 +239,13 @@ class UxFeaturesE2E(base.UserScenarioE2E):  # 모듈로 가져와 상속(기존 
         page = self.context()
         page.goto(self.app_url + "/")
         ways = page.locator("[data-testid=home-ways] a")
-        self.assertEqual([ways.nth(i).get_attribute("data-way") for i in range(ways.count())], ["url", "image", "play"])
+        self.assertEqual([ways.nth(i).get_attribute("data-way") for i in range(ways.count())], ["url", "image", "lab", "play"])  # D-061 기능 더하기
         ways.nth(1).click()
         page.wait_for_url("**/analyze/image")
         self.assert_clean(page)
         mob = self.context(mobile=True)  # 휴대폰 폭에서도 첫 화면이 넘치지 않는다(시작 방법 목록이 부모를 밀던 문제 회귀 방지)
         mob.goto(self.app_url + "/")
-        self.assertEqual(mob.locator("[data-testid=home-ways] a").count(), 3)
+        self.assertEqual(mob.locator("[data-testid=home-ways] a").count(), 4)
         self.assert_clean(mob)
 
     def test_url_flow_finds_quick_check_then_precise_run(self):

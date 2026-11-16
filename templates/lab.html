@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}이 사이트에 기능 하나 더하기 — DETOUR AI{% endblock %}
+{% block content %}
+{# LAB-01(D-061): 시작 화면. 일반 진단을 만들되 lab 표시를 붙여 대표 과제 1개를 자동 수행한다 #}
+<header class="cm-head">
+  <div>
+    <p class="ac-eyebrow">기능 하나 더하기</p>
+    <h1 class="page-title">이 사이트에 어떤 기능이 어울릴까?</h1>
+    <p class="lede">공개 사이트 주소를 넣으면 디투어가 화면을 살펴보고 대표 과제 하나를 직접 해 본 뒤, 그 기록을 근거로 새 기능 두 개를 제안합니다. 제안은 바로 눌러 볼 수 있는 데모로 만들어집니다.</p>
+  </div>
+</header>
+{% if seed %}
+<aside class="ch-note" data-testid="lab-seed"><b>가져온 아이디어: {{ seed.title }}</b> — {{ seed.purpose }}
+  <br><span class="me-help">{{ seed.from_site }}에서 체험한 아이디어의 목적만 가져갑니다. 새 사이트를 관찰한 뒤 그 사이트에 맞게 다시 만듭니다.</span></aside>
+{% endif %}
+<form class="cm-card lab-form" method="post" action="{{ url_for('create_diagnosis') }}" data-testid="lab-form">
+  <input type="hidden" name="lab" value="1"><input type="hidden" name="src" value="app">
+  {% if seed %}<input type="hidden" name="seed_token" value="{{ seed_token }}"><input type="hidden" name="seed_slot" value="{{ seed_slot }}">{% endif %}
+  <label class="me-label" for="lab-url">공개 사이트 주소</label>
+  <div class="lab-url-row"><input class="me-input" id="lab-url" name="url" type="url" required placeholder="https://www.example.com/" inputmode="url">
+    <button class="me-btn primary" type="submit">살펴보고 제안받기</button></div>
+  <p class="me-help">AI 진단 1회를 씁니다(관찰 → 과제 후보 → 대표 과제 1개 수행 → 제안). 로그인한 화면·개인정보가 보이는 페이지는 넣지 마세요.</p>
+</form>
+<ol class="lab-steps">
+  <li><b>관찰</b><span>첫 화면의 메뉴·버튼·글자를 기록합니다(관찰 사실).</span></li>
+  <li><b>수행</b><span>에이전트가 대표 과제 하나를 실제로 해 봅니다(수행 결과).</span></li>
+  <li><b>제안</b><span>당장 쓸 만한 기능과 한번 눌러보고 싶은 기능을 하나씩(가설).</span></li>
+  <li><b>체험·공유</b><span>데모를 눌러 보고, 링크로 공유하거나 구현 프롬프트로 가져갑니다.</span></li>
+</ol>
+{% endblock %}

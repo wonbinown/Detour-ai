@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}기능 제안 — {{ d.site }} — DETOUR AI{% endblock %}
+{% block content %}
+{# LAB-01(D-061): 근거(관찰 사실 F·수행 결과 R) → 제안 두 개(가설 구분) → 체험·프롬프트·공유. 진단 소유자만 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.site }} 진단 리포트</a><span aria-hidden="true">›</span><span>기능 하나 더하기</span></nav>
+<h1 class="page-title">{{ d.site }}에 기능 하나 더하기</h1>
+{% if not lab %}
+  {% if not ev.observed %}
+  <div class="rl-empty" role="status" data-testid="lab-no-evidence"><p><b>첫 화면 관찰 기록이 없어 제안할 수 없습니다.</b> 사이트에 접속하지 못했거나 진단이 아직 끝나지 않았습니다.</p></div>
+  {% else %}
+  <form class="cm-card" method="post" data-testid="lab-generate">
+    <p>이 진단의 관찰 사실 {{ ev.facts|length }}개{% if ev.run %}와 에이전트 수행 기록(과제 ‘{{ ev.run.goal }}’){% else %}(에이전트 수행 기록은 없음){% endif %}로 새 기능 두 개를 제안합니다. AI 호출 1회를 씁니다.</p>
+    {% if d.lab and d.lab.seed %}<p class="me-help">가져온 아이디어 ‘{{ d.lab.seed.title }}’의 목적을 이 사이트에 맞게 바꿉니다.</p>{% endif %}
+    <button class="me-btn primary" type="submit">제안 만들기</button>
+  </form>
+  {% endif %}
+{% else %}
+  {% set res = lab.data.result %}
+  {% if res.status == 'failed' %}<div class="rl-empty" role="alert" data-testid="lab-failed"><p><b>제안을 만들지 못했습니다.</b> AI 응답이 불완전해 근거를 확인할 수 있는 제안이 없었습니다.</p>
+    <form method="post"><button class="me-btn" type="submit">다시 만들기</button></form></div>
+  {% elif res.status == 'partial' %}<p class="notice" role="status" data-testid="lab-partial">AI 응답 일부가 검증을 통과하지 못해 제안 {{ res.ideas|length }}개만 보여 드립니다.</p>{% endif %}
+  {% if lab.engine == 'fake' %}<p class="notice">가짜 응답(MOCK)으로 만든 제안입니다. 내용은 의미가 없습니다.</p>{% endif %}
+
+  <section class="lab-ideas" data-testid="lab-ideas">
+    {% for i in res.ideas %}
+    <article class="lab-idea" data-slot="{{ i.slot }}">
+      <p class="cm-kind"><span class="cm-badge">{{ slots[i.slot] }}</span><span class="cm-kind-chip">{{ template_text[i.template] }}</span></p>
+      <h2 class="lab-idea-title">{{ i.title }}</h2>
+      <p>{{ i.one_liner }}</p>
+      {% if i.user_can %}<ul class="lab-can">{% for x in i.user_can %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+      <dl class="lab-dl">
+        <dt>붙는 화면</dt><dd>{{ i.attach_screen }} <span class="lab-ref">{{ i.attach_evidence|join(' ') }}</span></dd>
+        <dt>어울리는 이유</dt><dd><ul>{% for w in i.why %}<li>{{ w.text }} <span class="lab-ref">{{ w.evidence|join(' ') }}</span></li>{% endfor %}</ul></dd>
+        {% if i.hypotheses %}<dt><span class="lab-hyp">가설</span></dt><dd><ul>{% for h in i.hypotheses %}<li>{{ h }}</li>{% endfor %}</ul></dd>{% endif %}
+      </dl>
+      <div class="ch-actions">
+        <a class="me-btn primary" href="{{ url_for('lab_demo', sid=lab.id, slot=i.slot) }}" data-testid="lab-try-{{ i.slot }}">체험하기</a>
+        <button class="me-btn" type="button" data-copy="pi-{{ i.slot }}">구현 프롬프트 복사</button>
+        <button class="me-btn" type="button" data-copy="pr-{{ i.slot }}">비슷한 경험 새로 만들기 프롬프트</button>
+      </div>
+      <textarea id="pi-{{ i.slot }}" class="lab-prompt" readonly hidden>{{ prompts[i.slot].implement }}</textarea>
+      <textarea id="pr-{{ i.slot }}" class="lab-prompt" readonly hidden>{{ prompts[i.slot].recreate }}</textarea>
+    </article>
+    {% endfor %}
+  </section>
+  <p class="me-help" role="status" aria-live="polite" data-copy-status></p>
+
+  {% if res.ideas %}
+  <section class="cm-card lab-share" data-testid="lab-share">
+    <h2 class="cm-card-h">공유</h2>
+    {% if share_url %}
+      <p>링크를 받은 사람은 로그인 없이 데모부터 체험하고, 두 안 중 어느 쪽이 더 어울리는지 고를 수 있습니다.</p>
+      <p class="lab-link"><code data-testid="lab-share-url">{{ share_url }}</code> <button class="me-btn" type="button" data-copy-text="{{ share_url }}">링크 복사</button></p>
+      <form method="post" action="{{ url_for('lab_share', sid=lab.id) }}"><input type="hidden" name="off" value="1"><button class="me-btn" type="submit" data-testid="lab-unshare">공유 취소</button></form>
+    {% else %}
+      <form method="post" action="{{ url_for('lab_share', sid=lab.id) }}">
+        <p>공유하면 제안·데모와 근거로 쓴 화면 글자(메뉴·버튼 이름, 제목)가 링크를 받은 사람에게 보입니다. 진단 리포트·과제 기록·관찰 원본은 공개되지 않습니다.</p>
+        <label class="cm-check"><input type="checkbox" name="with_shot" value="yes"> 첫 화면 캡처도 함께 공유(미션형 데모를 화면 위에서 체험)</label>
+        <button class="me-btn primary" type="submit" data-testid="lab-share-on">공유 링크 만들기</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+{% endif %}
+
+<section class="lab-evidence" aria-labelledby="lab-ev-h">
+  <h2 class="section-title" id="lab-ev-h">근거</h2>
+  <div class="lab-ev-grid">
+    <div><h3 class="db-h3">관찰 사실 <span class="me-help">디투어가 화면에서 확인함</span></h3>
+      {% if ev.facts %}<ul class="lab-facts">{% for f in ev.facts %}<li><span class="lab-ref">{{ f.id }}</span> {{ f.kind }} ‘{{ f.text }}’</li>{% endfor %}</ul>
+      {% else %}<p class="empty-state">관찰 기록이 없습니다.</p>{% endif %}</div>
+    <div><h3 class="db-h3">에이전트 수행 결과 <span class="me-help">1회 실행</span></h3>
+      {% if ev.run %}<p>과제 ‘{{ ev.run.goal }}’ · 판정 {{ ev.run.verdict }}</p><ul class="lab-facts">{% for s in ev.run.steps %}<li><span class="lab-ref">{{ s.id }}</span> {{ s.text }}</li>{% endfor %}</ul>
+      {% else %}<p class="empty-state" data-testid="lab-no-run">에이전트가 과제를 수행한 기록이 없습니다. 제안은 관찰 사실만으로 만듭니다.</p>{% endif %}</div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}{% include "_lab_copy_js.html" %}{% endblock %}
