@@ -264,3 +264,51 @@ class UxFeaturesE2E(base.UserScenarioE2E):  # 모듈로 가져와 상속(기존 
             self.shot(page, "u5_review_" + ("mob" if mobile else "desk"))
             self.assert_clean(page)
 
+    def test_image_limits_cannot_be_bypassed_and_responses_stay_small(self):
+        """리뷰 H-2: 쿠키 없이 보내 매번 새 방문자가 되거나, 동시에 보내 하루 한도를 넘지 못한다. M-1: 큰 이미지 결과 응답은 4.5MB 아래."""
+        import threading
+        import urllib.error
+        import urllib.request
+        data = png()
+        boundary = "----detourtest"
+        body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"consent\"\r\n\r\nyes\r\n"
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"s.png\"\r\nContent-Type: image/png\r\n\r\n").encode() \
+            + data + f"\r\n--{boundary}--\r\n".encode()
+        def post(cookie=None):
+            h = {"Content-Type": f"multipart/form-data; boundary={boundary}", "Origin": self.app_url}
+            if cookie:
+                h["Cookie"] = cookie
+            try:
+                with urllib.request.urlopen(urllib.request.Request(self.app_url + "/analyze/image", data=body, method="POST", headers=h)) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+        self.assertEqual(post(), 403)  # 쿠키 없는 요청은 분석하지 않는다
+
+        page = self.context()
+        page.goto(self.app_url + "/analyze/image")  # 쿠키를 받는다
+        cookie = "; ".join(f"{c['name']}={c['value']}" for c in page.context.cookies())
+        codes = []
+        ts = [threading.Thread(target=lambda: codes.append(post(cookie))) for _ in range(image_ux.DAILY_LIMIT + 5)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(codes.count(200), image_ux.DAILY_LIMIT)  # 동시에 보내도 하루 한도만큼만
+        self.assertEqual(codes.count(429), 5)
+
+        import os as _os
+        w, h = 1100, 800  # 무작위 화소: 압축되지 않아 메타데이터를 지워도 큰 화면 이미지
+        raw = b"".join(b"\x00" + _os.urandom(w * 3) for _ in range(h))
+
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        big = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        self.assertGreater(len(image_ux.strip_metadata(big, "image/png")), image_ux.PREVIEW_MAX)
+        self.assertLess(len(big), image_ux.MAX_BYTES)
+        other = self.context()
+        other.goto(self.app_url + "/analyze/image")
+        r = other.request.post(self.app_url + "/analyze/image", headers={"Origin": self.app_url},
+                               multipart={"image": {"name": "big.png", "mimeType": "image/png", "buffer": big}, "consent": "yes"})
+        self.assertEqual(r.status, 200)
+        self.assertLess(len(r.body()), 4_500_000)  # Vercel 응답 한도 안
+        self.assertNotIn("data:image/png;base64,", r.text())  # 큰 이미지는 미리보기 생략

@@ -3006,6 +3006,8 @@ def image_analyze():
             error, status = "분석할 화면 이미지를 골라 주세요.", 400
         elif request.form.get("consent") != "yes":
             error, status = "이미지를 AI 분석에 보내는 데 동의해야 분석할 수 있습니다.", 400
+        elif g.get("new_guest_token"):  # 쿠키 없이 온 요청: 매번 새 방문자로 보여 하루 한도를 우회할 수 있다(리뷰 H-2)
+            error, status = "브라우저 쿠키를 허용한 뒤 이 화면을 새로 고쳐 다시 시도해 주세요.", 403
         else:
             try:
                 out = image_ux.analyze(PROJECT_ROOT, owner, data, request.form.get("label", ""), request.form.get("device", "desktop"))
@@ -3016,7 +3018,8 @@ def image_analyze():
                 error, status = "AI 분석 서비스에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요. 하루 분석 횟수는 쓰지 않았습니다.", 502
             else:
                 import base64
-                preview = f"data:{out['mime']};base64," + base64.b64encode(out["clean_bytes"]).decode("ascii")
+                preview = (f"data:{out['mime']};base64," + base64.b64encode(out["clean_bytes"]).decode("ascii")
+                           if len(out["clean_bytes"]) <= image_ux.PREVIEW_MAX else None)  # 응답이 Vercel 4.5MB를 넘지 않게(리뷰 M-1)
                 return render_template("image_result.html", a={"id": out["id"], "result": out["result"], "label": out["label"],
                                                                "device": out["device"], "width": out["width"], "height": out["height"],
                                                                "engine": out["engine"]}, preview=preview)
