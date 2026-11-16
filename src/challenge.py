@@ -128,6 +128,9 @@ def _effect(step: dict) -> str | None:
 
 
 def _step_elements(root: Path, run_id: str, step_no: int) -> list | None:
+    from . import cloud_store
+
+    cloud_store.ensure_run(root, run_id)  # neon 모드: 단계 기록은 필요할 때만 받는다(INFRA-01)
     f = root / "data" / "path_runs" / run_id / "steps" / f"step_{step_no:03d}.json"
     try:
         return json.loads(f.read_text(encoding="utf-8")).get("elements") or []
@@ -138,6 +141,10 @@ def _step_elements(root: Path, run_id: str, step_no: int) -> list | None:
 def _shot(root: Path, run_id: str, path: str | None) -> str | None:
     """실행 폴더 안의 스크린샷 파일 이름(존재할 때만)."""
     name = Path(path or "").name
+    if name:
+        from . import cloud_store
+
+        cloud_store.ensure_run(root, run_id)
     return name if name and (root / "data" / "path_runs" / run_id / name).exists() else None
 
 

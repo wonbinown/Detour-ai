@@ -104,6 +104,9 @@ def load_run(project_root: Path, path_run_id: str) -> dict | None:
     """저장된 실행 하나. path_result가 없으면 None. judgement/friction은 없을 수 있다(이전 버전 실행)."""
     if not _SAFE_ID_RE.fullmatch(path_run_id or ""):
         return None
+    from . import cloud_store
+
+    cloud_store.ensure_run(project_root, path_run_id)  # neon 모드: 이 실행의 큰 기록·스크린샷을 받아 둔다(INFRA-01)
     data = project_root / "data"
     path_result = _load_json(data / "path_runs" / path_run_id / "path_result.json")
     if path_result is None:

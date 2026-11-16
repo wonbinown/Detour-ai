@@ -50,11 +50,25 @@ OUTAGE_ERRORS = ("BlobStoreSuspendedError", "BlobAccessError", "BlobServiceNotAv
 OUTAGE_HOLD = 300.0
 
 
+OUTAGE_ERRORS += ("ObjectStoreError", "StorageEnvMismatch")  # INFRA-01: 객체 저장소·DB 환경 불일치
+
+
+def storage_mode() -> str:
+    """기록 저장소: 'neon'(INFRA-01, Neon Postgres + 객체 저장소, Blob을 부르지 않음) 또는 'blob'(예전 방식)."""
+    return "neon" if os.environ.get("DETOUR_STORAGE", "").strip().lower() == "neon" else "blob"
+
+
+def neon_mode() -> bool:
+    return storage_mode() == "neon"
+
+
 def is_outage_error(e: BaseException | None) -> bool:
-    """예외(또는 그 원인 사슬)에 저장소 장애가 있는가."""
+    """예외(또는 그 원인 사슬)에 저장소 장애가 있는가. Neon 연결 실패(psycopg의 연결·작업 오류)도 장애로 본다."""
     seen = 0
     while e is not None and seen < 5:
         if type(e).__name__ in OUTAGE_ERRORS:
+            return True
+        if (type(e).__module__ or "").startswith("psycopg") and type(e).__name__ in ("OperationalError", "InterfaceError"):
             return True
         e, seen = e.__cause__ or e.__context__, seen + 1
     return False
@@ -81,14 +95,25 @@ def outage() -> bool:
 PROBE_OK_FOR = 600.0
 
 
-def healthy() -> bool:
+def healthy(root: Path | None = None) -> bool:
     """새 진단을 만들기 직전 확인: 장애면 False. 페이지 조회는 Blob을 거의 부르지 않아(Neon 색인) 장애를 늦게 알 수 있으므로
-    작은 읽기 한 번(단순 작업, 고급 작업 아님)으로 확인하고 PROBE_OK_FOR초 기억한다. 없는 파일이면 저장소는 정상이다."""
+    작은 읽기 한 번(단순 작업, 고급 작업 아님)으로 확인하고 PROBE_OK_FOR초 기억한다. 없는 파일이면 저장소는 정상이다.
+    neon 모드: Neon에 작은 읽기 한 번(Blob을 부르지 않는다)."""
     if not enabled():
         return True
     if outage():
         return False
     if time.time() - _state.get("probe_ok_at", 0.0) < PROBE_OK_FOR:
+        return True
+    if neon_mode():
+        from . import neon_store
+        try:
+            neon_store.health(root or Path("."))
+        except Exception as e:  # noqa: BLE001
+            note_error(e)
+            _state["outage_at"] = time.time()  # 모르는 오류여도 Neon에 닿지 못하면 받지 않는다
+            return False
+        _state["probe_ok_at"] = time.time()
         return True
     try:
         _blob().get_blob(f"{_root_prefix()}health.txt", access="private")
@@ -102,6 +127,9 @@ def healthy() -> bool:
 
 
 def enabled() -> bool:
+    """클라우드 모드(Sandbox 실행 + 인스턴스 사이 기록 동기화)인가. neon 모드면 Blob 설정이 없어도 켜진다."""
+    if neon_mode():
+        return os.environ.get("DETOUR_CLOUD", "auto") != "off"
     # Vercel에서 저장소를 연결하면 BLOB_STORE_ID(+요청의 OIDC 토큰)가, 예전 방식이면 읽기·쓰기 토큰이 들어온다
     has_store = (os.environ.get("BLOB_STORE_ID") or os.environ.get("BLOB_READ_WRITE_TOKEN")
                  or os.environ.get("DETOUR_BLOB_DIR"))
@@ -123,6 +151,8 @@ RECONCILE_EVERY = 6 * 3600   # 색인이 놓친 묶음이 있을 수 있어, 인
 def _db_on(kind: str) -> bool:
     """Neon(DATABASE_URL)이 있으면 쓴다. 로컬 폴더 Blob(시험)에서는 DETOUR_SYNC_INDEX·DETOUR_QUEUE_KV=db로만 켠다."""
     from . import platform_db
+    if neon_mode():
+        return kind == "kv"  # neon 모드: 대기열은 DB(Neon, 로컬은 SQLite). Blob 묶음 색인은 쓰지 않는다
     if not platform_db.database_url():
         return False
     if os.environ.get("DETOUR_BLOB_DIR"):
@@ -132,8 +162,9 @@ def _db_on(kind: str) -> bool:
 
 def _db(root: Path | None = None):
     from . import platform_db
-    conn = platform_db.account_db(root or Path("."))
-    key = platform_db.database_url()
+    base = root or _state.get("root") or Path(".")
+    conn = platform_db.account_db(base)
+    key = platform_db.database_url() or f"sqlite:{platform_db.db_path(base)}"  # DATABASE_URL이 없을 때(로컬)도 표를 만든다
     if _state.get("db_ready") != key:
         for statement in _DB_SCHEMA:
             conn.execute(statement)
@@ -426,6 +457,8 @@ def pull(root: Path, force: bool = False, blob: bool = False) -> int:
     인스턴스당 RECONCILE_EVERY초에 한 번만 본다(D-060). 저장소가 멈춰 있으면 아무것도 부르지 않는다."""
     if not enabled() or outage():  # 장애·명시적 중단 중에는 Blob을 부르지 않는다
         return 0
+    if neon_mode():
+        return _neon_pull(root, force=force)
     with _lock:
         if not force and time.time() - _state["listed_at"] < _list_ttl():
             return 0
@@ -473,6 +506,15 @@ def push(root: Path, before: dict) -> str | None:
     """before(snapshot) 이후 바뀐 파일을 묶음 하나로 올린다. 올린 묶음 이름(없으면 None)."""
     if not enabled() or outage():
         return None
+    if neon_mode():
+        from . import neon_store
+        _state["root"] = root
+        try:
+            written = neon_store.push(root, before)
+        except Exception as e:
+            note_error(e)
+            raise
+        return f"neon:{len(written)}" if written else None
     after = snapshot(root)
     synced = _state["synced"]
     changed = [rel for rel, sig in after.items() if before.get(rel) != sig and synced.get(rel) != sig]
@@ -493,8 +535,82 @@ def push(root: Path, before: dict) -> str | None:
     return name
 
 
+def _neon_pull(root: Path, force: bool = False, once: bool = False) -> int:
+    from . import neon_store
+    _state["root"] = root
+    try:
+        return neon_store.pull(root, force=force, once=once, ttl=_neon_ttl())
+    except Exception as e:
+        note_error(e)
+        raise
+
+
+def _neon_ttl() -> float:
+    return float(os.environ.get("DETOUR_NEON_SYNC_TTL", "60"))
+
+
+def pull_page(root: Path, own_records: bool) -> int:
+    """페이지 조회(GET) 때: 자기 기록이 있을 수 있는 방문자는 TTL마다, 크롤러·첫 방문자는 인스턴스가 처음 뜰 때 한 번만.
+    neon 모드에서만 나눈다(blob 모드는 예전 그대로 pull)."""
+    if not enabled() or outage():
+        return 0
+    if neon_mode():
+        return _neon_pull(root, once=not own_records)
+    return pull(root)
+
+
+MISS_GAP = 30.0
+
+
+def pull_missing(root: Path) -> int:
+    """찾는 진단이 이 인스턴스에 없을 때(neon 모드): 바로 받되 MISS_GAP초에 한 번까지(없는 주소를 반복해 불러도 DB를 두드리지 않게)."""
+    if not neon_mode() or not enabled() or outage():
+        return 0
+    from . import neon_store
+    if time.time() - neon_store._state["pulled_at"] < MISS_GAP:
+        return 0
+    return _neon_pull(root, force=True)
+
+
+def ensure(root: Path, prefixes) -> int:
+    """화면을 열기 전에 그 실행의 큰 기록·스크린샷을 받아 둔다(neon 모드). 그 밖에는 아무것도 하지 않는다."""
+    if not neon_mode() or not enabled():
+        return 0
+    from . import neon_store
+    try:
+        return neon_store.ensure(root, prefixes)
+    except Exception as e:
+        note_error(e)
+        raise
+
+
+def ensure_run(root: Path, path_run_id: str | None) -> int:
+    if not path_run_id:
+        return 0
+    return ensure(root, [f"path_runs/{path_run_id}/", f"judgements/{path_run_id}/", f"friction_analysis/{path_run_id}/"])
+
+
+def ensure_observation(root: Path, run_id: str | None) -> int:
+    if not run_id:
+        return 0
+    return ensure(root, [f"runs/{run_id}/", f"task_candidates/{run_id}/", f"task_specs/{run_id}/"])
+
+
+def ensure_diag(root: Path, diag: dict | None) -> int:
+    """진단 하나의 관찰·과제 실행 기록 전부."""
+    if not diag or not neon_mode():
+        return 0
+    n = ensure_observation(root, diag.get("observation_run_id"))
+    for t in diag.get("tasks") or []:
+        if isinstance(t, dict) and t.get("path_run_id"):
+            n += ensure_run(root, t["path_run_id"])
+    return n
+
+
 def compact(root: Path) -> bool:
     """압축본 이후 묶음이 COMPACT_AFTER개를 넘으면, 충분히 오래된 묶음까지를 압축본 하나로 합친다."""
+    if neon_mode():
+        return False  # neon 모드에는 묶음이 없다
     with _lock:
         bases, deltas = _listing()
         marker = bases[-1] if bases else ""

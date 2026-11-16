@@ -185,7 +185,12 @@ _pg_ready: set = set()
 
 
 def database_url() -> str | None:
-    return os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or None
+    """Production·로컬: DATABASE_URL(Neon). Preview: DETOUR_DATABASE_URL(Preview 전용 브랜치)만 쓴다(INFRA-01 §8).
+    Vercel의 Neon 연동 변수(DATABASE_URL 등)는 Preview와 Production이 같은 값(운영 DB)을 가리키므로, Preview가 운영 계정·기록에
+    쓰지 않도록 Preview에서는 읽지 않는다. Preview 전용 값이 없으면 None(인스턴스마다의 SQLite)."""
+    if os.environ.get("VERCEL_ENV") == "preview":
+        return os.environ.get("DETOUR_DATABASE_URL") or None
+    return os.environ.get("DETOUR_DATABASE_URL") or os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or None
 
 
 class _PgRow(dict):

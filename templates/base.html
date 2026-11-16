@@ -145,6 +145,7 @@
   <main id="main">
     {% block bleed %}{% endblock %}
     <div class="page">
+    {% if storage_alert %}<div class="notice" role="status" data-testid="storage-alert"><p>운영자 알림: 저장소 사용량이 {{ '위험' if storage_alert == 'critical' else '주의' }} 수준입니다. <a href="{{ url_for('admin_storage') }}">사용량 보기</a></p></div>{% endif %}
     {% if storage_outage %}<div class="notice" role="status" data-testid="storage-outage"><p>진단 기록 저장소를 일시적으로 사용할 수 없어 새 진단과 과제 수행을 잠시 받지 않습니다. 저장된 기록은 지워지지 않았으며, 복구되면 다시 보입니다.</p></div>{% endif %}
     {% with msgs = get_flashed_messages() %}{% if msgs %}<div class="notice" role="status" data-testid="flash">{% for m in msgs %}<p>{{ m }}</p>{% endfor %}</div>{% endif %}{% endwith %}
     {% if flow_step %}

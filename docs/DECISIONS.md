@@ -711,3 +711,25 @@ SDK timeout은 바이트 사이 대기 한도라 전체 시간을 막지 못했�
   - 웹 쪽 고급 작업은 진단 1건당 8회 이하(시험 측정). Sandbox 결과 올리기 2회를 더해 약 10회.
   - 페이지 조회와 POST는 0회.
 - **복구**: 정지가 풀렸는지 운영자가 확인한 뒤 `DETOUR_STORAGE_PAUSED`를 지운다. 기존 Blob 데이터는 지우지 않는다.
+
+## D-061 (2026-11-16) Vercel Blob 제거: Neon Postgres + Neon Object Storage(INFRA-01)
+- **상황**: Blob 정지(D-060)가 30일 동안 풀리지 않는다. 사용자가 Blob을 아예 쓰지 않는 구조를 승인했다. 설계는 `docs/product/specs/INFRA-01-blob-free-storage.md`.
+- **결정**:
+  - `DETOUR_STORAGE=neon`이면 Blob을 부르지 않는다. 기본값은 지금 방식(blob)이고, 기능 플래그로 전환하고 되돌린다.
+  - 진단 엔진은 그대로 data/ JSON 파일로 일한다. 저장 계층만 바꾼다(`neon_store`, `object_store`).
+  - 작은 JSON은 `storage_files`에 두고 바뀐 것만 받는다. 순서는 seq 커서다.
+  - 큰 JSON(단계 기록·관찰 원본·마찰 분석)과 스크린샷은 화면을 열 때만 받는다(`ensure`). 권한 확인이 먼저다.
+  - 스크린샷은 Neon Object Storage(S3 호환, path-style, SigV4)에 둔다. 설정이 없으면 DB(`storage_objects`)에 둔다.
+  - 진단 상태는 revision이 작은 쓰기를 거절한다. 저장에 실패하면 POST에 503을 내고, 실패한 파일은 다음 저장 때 다시 올린다.
+- **Sandbox 결과**: Sandbox에 DB·저장소·OIDC·Blob 자격 증명을 주지 않는다.
+  - 작업마다 1회용 토큰을 쓴다. 기록에는 해시만 두고, 만료 = 제한 시간 + 여유다.
+  - 결과는 tar.gz로 나눠 올리고(upload) 목록으로 한 번에 반영한다(commit). 반영 뒤에는 그 토큰을 다시 쓸 수 없다.
+  - 경로는 그 진단의 ID 아래만 받는다. 크기·해시를 검사하고, 소유·공개·공유·이용 횟수 값은 웹의 것을 지킨다.
+  - 보내지 못하면 웹이 작업 끝을 볼 때 Sandbox 파일(result.tar.gz)에서 같은 검사로 가져온다.
+- **Preview 격리**:
+  - Preview 코드는 `DATABASE_URL`을 읽지 않고 `DETOUR_DATABASE_URL`만 쓴다.
+  - Neon `preview` 브랜치는 스키마만 복제하고 데이터는 0행이다. role 비밀번호를 다시 정해 운영 자격 증명과 다르다. 운영 엔드포인트 접속이 거절되는 것을 확인했다.
+  - DB에 `storage_env`를 적어 두고, 다른 환경에서 쓰려 하면 거절한다.
+  - 참고: Vercel–Neon 연동이 Preview 배포마다 운영 데이터를 복사한 브랜치(`preview/<git 브랜치>`)를 자동으로 만든다. 그 복사본은 앱이 쓰지 않는다. 연동 설정을 끌지는 사용자가 정한다.
+- **이전 기록**: Blob에 있는 기록은 지우지 않는다. 접근이 풀리면 `/admin/legacy-import`로 옮긴다(시험 실행이 기본, sha256 기록, 덮어쓰지 않음). 그 전에는 전환 전 ID를 503(복구 대기)으로, 없는 기록을 404로 구분한다(`DETOUR_LEGACY_UNTIL`).
+- **무료 한도 보호**: `storage_guard`(관리자 화면 `/admin/storage`, Cron 경고)를 둔다. 자동 차단은 DB·객체 저장소 95%에서만 하고, 전송량만으로는 막지 않는다.

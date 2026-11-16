@@ -17,6 +17,9 @@ DENSE_FIRST_SCREEN = 60  # 첫 화면에 누를 곳이 이보다 많으면 '선�
 def load_evidence(root: Path, run_id: str | None) -> dict | None:
     if not run_id or not re.fullmatch(r"[0-9A-Za-z_]+", run_id):
         return None
+    from . import cloud_store
+
+    cloud_store.ensure_observation(root, run_id)  # neon 모드: 관찰 원본은 필요할 때만 받는다(INFRA-01)
     try:
         return json.loads((root / "data" / "runs" / run_id / "evidence.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

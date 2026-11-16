@@ -136,6 +136,9 @@ def latest_step_png(project_root: Path, path_run_id: str | None) -> str | None:
     """실행 중 과제의 가장 최근 단계 화면 파일 이름(실제로 저장된 파일만)."""
     if not path_run_id:
         return None
+    from . import cloud_store
+
+    cloud_store.ensure_run(project_root, path_run_id)
     d = Path(project_root) / "data" / "path_runs" / path_run_id
     if not d.exists():
         return None
@@ -144,6 +147,9 @@ def latest_step_png(project_root: Path, path_run_id: str | None) -> str | None:
 
 
 def observation_screenshot_exists(project_root: Path, run_id: str | None) -> bool:
+    from . import cloud_store
+
+    cloud_store.ensure_observation(project_root, run_id)
     return bool(run_id) and (Path(project_root) / "data" / "runs" / run_id / "screenshot.png").exists()
 
 
@@ -153,6 +159,9 @@ def observation_boxes(project_root: Path, run_id: str | None) -> dict:
     import struct
     if not run_id:
         return {}
+    from . import cloud_store
+
+    cloud_store.ensure_observation(project_root, run_id)
     d = Path(project_root) / "data" / "runs" / run_id
     try:
         with open(d / "screenshot.png", "rb") as f:

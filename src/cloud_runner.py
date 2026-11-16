@@ -205,6 +205,14 @@ def related_files(root: Path, diag: dict) -> list:
 
 def _env_file(extra: dict | None = None) -> bytes:
     env = {k: v for k, v in os.environ.items() if PASS_ENV.match(k)}
+    if cloud_store.neon_mode():
+        # INFRA-01: Sandbox(외부 사이트를 여는 브라우저가 도는 곳)에는 저장소 자격 증명을 주지 않는다.
+        # Blob 설정·OIDC 토큰을 넘기지 않고, 결과는 작업별 1회용 토큰으로 웹에 보낸다
+        env = {k: v for k, v in env.items() if not k.startswith("BLOB_")}
+        env["DETOUR_STORAGE"] = "neon"
+        env.update(extra or {})
+        lines = [f"{k}={shlex.quote(v)}" for k, v in sorted(env.items())]
+        return ("\n".join(lines) + "\n").encode()
     env.update(extra or {})
     if env.get("BLOB_STORE_ID"):
         # Blob은 OIDC로 인증한다. Sandbox에는 요청 헤더가 없으니 지금 요청의 토큰을 넘긴다
@@ -312,13 +320,16 @@ class CloudStore(diagnosis.DiagnosisStore):
             if not done:
                 remote = f"{SBX_WORK}/data/diagnoses/{did}/diagnosis.json"
                 if fs.exists(remote):
-                    text = fs.read_text(remote)
-                    live = json.loads(text)
-                    # 끝난 상태는 결과를 Blob에 다 올린 뒤(done)에 Blob에서 받는다 — 그 전에는 진행 중으로 둔다
+                    from . import neon_store
+                    # Sandbox가 쓴 진행 상황을 받되 소유·공개·공유·이용 횟수·대기열 값은 웹의 것을 지킨다(INFRA-01)
+                    live = neon_store.merge_job_diag(diag, json.loads(fs.read_text(remote)))
+                    # 끝난 상태는 결과를 다 올린 뒤(done)에 저장소에서 받는다 — 그 전에는 진행 중으로 둔다
                     if live.get("status") in diagnosis.ACTIVE and int(live.get("revision") or 0) > int(diag.get("revision") or 0):
-                        self._write_synced(did, text)
+                        self._write_synced(did, json.dumps(live, ensure_ascii=False, indent=2))
                         return live
                 return None
+            if cloud_store.neon_mode():
+                self._ingest_from_sandbox(did, sb)  # 결과 전송이 실패했으면 웹이 Sandbox 파일에서 직접 가져온다
             try:
                 sb.stop()  # 끝났으면 바로 정리(남은 시간만큼 메모리를 쓰지 않게)
             except Exception:  # noqa: BLE001
@@ -343,6 +354,67 @@ class CloudStore(diagnosis.DiagnosisStore):
         self._finished(job)
         return fresh
 
+    def _ingest_from_sandbox(self, did: str, sb) -> bool:
+        """neon 모드 예비 경로: Sandbox가 남긴 result.tar.gz·result.json을 웹이 읽어 반영한다(같은 검사를 거친다).
+        이미 반영됐으면(committed_at) 아무것도 하지 않는다. 반영했으면 True."""
+        from . import neon_store
+
+        raw = neon_store.load_record(self.root, f"diagnoses/{did}/diagnosis.json")
+        current = json.loads(raw) if raw else None
+        job = (current or {}).get("cloud_job") or {}
+        if not current or job.get("committed_at") or not job.get("token_hash"):
+            return False
+        fs = sb.fs
+        try:
+            if not fs.exists(f"{SBX_HOME}/result.json"):
+                log.warning("작업 결과 파일이 없음: %s", did)
+                return False
+            manifest = json.loads(fs.read_text(f"{SBX_HOME}/result.json"))
+            blob = fs.read_bytes(f"{SBX_HOME}/result.tar.gz")
+            neon_store.stage_upload(self.root, job["token_hash"], blob)
+            neon_store.commit_job(self.root, did, current, job["token_hash"], manifest)
+        except neon_store.JobRejected as e:
+            log.warning("Sandbox 결과를 받지 않음: %s %s", did, e)
+            return False
+        except Exception as e:  # noqa: BLE001
+            cloud_store.note_error(e)
+            log.exception("Sandbox 결과를 가져오지 못함: %s", did)
+            return False
+        log.info("Sandbox 결과를 웹이 직접 가져옴: %s", did)
+        return True
+
+
+def callback_base() -> str:
+    """Sandbox가 결과를 보낼 웹 주소. DETOUR_CALLBACK_BASE > 운영 도메인(VERCEL_PROJECT_PRODUCTION_URL) > 지금 요청의 주소 > 배포 주소.
+    비어 있으면 Sandbox는 보내지 않고 파일로만 남긴다(웹이 작업 끝을 볼 때 직접 가져온다)."""
+    explicit = os.environ.get("DETOUR_CALLBACK_BASE")
+    if explicit is not None:
+        return explicit.rstrip("/")
+    if os.environ.get("VERCEL_ENV") == "production" and os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"):
+        return "https://" + os.environ["VERCEL_PROJECT_PRODUCTION_URL"].strip("/")
+    try:
+        from flask import has_request_context, request
+
+        if has_request_context() and os.environ.get("VERCEL"):
+            return request.url_root.rstrip("/").replace("http://", "https://", 1)
+    except Exception:  # noqa: BLE001
+        pass
+    if os.environ.get("VERCEL_URL"):
+        return "https://" + os.environ["VERCEL_URL"]
+    return ""
+
+
+def stop_sandbox(name: str | None) -> None:
+    """작업이 끝난 Sandbox를 멈춘다(neon 모드에는 Sandbox에 자격 증명이 없어 스스로 멈추지 못한다). 실패해도 제한 시간에 꺼진다."""
+    if not name:
+        return
+    try:
+        sb = _sandbox_api().get_sandbox(name=name)
+        if str(getattr(sb.status, "value", sb.status)).lower() in ("pending", "running"):
+            sb.stop()
+    except Exception:  # noqa: BLE001
+        log.warning("Sandbox를 멈추지 못함: %s", name, exc_info=True)
+
 
 class CloudWorker:
     """diagnosis.Worker와 같은 모양(submit·request_cancel·cancel_requested·position). 작업마다 Sandbox 하나.
@@ -355,6 +427,7 @@ class CloudWorker:
         self._lock = threading.Lock()
         self._dispatch_lock = threading.Lock()
         self._last_tick = 0.0
+        self._tokens: dict = {}  # Sandbox 이름 → 결과 전송 토큰 원문(_assign에서 만들어 _launch에서 job.env로만 넘기고 지운다)
         store.on_finished = self.dispatch
 
     def position(self, diagnosis_id: str) -> int:
@@ -560,6 +633,13 @@ class CloudWorker:
             return "no_slot"
         slot_path, slot_etag = slot
         record = {"sandbox": name, "kind": kind, "started_at": _now(), "slot": slot_path, "slot_etag": slot_etag}
+        if cloud_store.neon_mode():
+            # 결과 전송용 1회용 토큰: 기록에는 해시만, 원문은 이 Sandbox의 job.env로만(_launch). 만료 = 제한 시간 + 여유
+            from . import neon_store
+            token = secrets.token_urlsafe(32)
+            self._tokens[name] = token
+            record.update(token_hash=neon_store.token_hash(token),
+                          token_expires_at=(now + timedelta(seconds=_timeout(kind) + LAUNCH_GRACE)).isoformat())
 
         def mark(d):
             if (d.get("job") or {}).get("seq") != seq or not _waiting(d):
@@ -641,8 +721,19 @@ class CloudWorker:
         sb.run_command("mkdir", ["-p", SBX_HOME])  # 비영구 Sandbox에는 이 폴더가 처음에 없다
         fs = sb.fs
         fs.write_bytes(f"{SBX_HOME}/app.tar.gz", code_tarball())
+        extra = {"DETOUR_SANDBOX_NAME": name}  # blob 모드: 끝나면 스스로 멈추려고
+        if cloud_store.neon_mode():
+            # 작업에 필요한 기록(관찰·과제 후보·성공 기준·과제 세트)을 이 인스턴스로 먼저 받는다(필요할 때만 받는 기록 포함)
+            cloud_store.ensure_observation(root, diag.get("observation_run_id"))
+            set_id = (diag.get("task_set") or {}).get("set_id")
+            if set_id:
+                cloud_store.ensure(root, [f"task_sets/{set_id}/"])
+            extra.update(DETOUR_JOB_TOKEN=self._tokens.pop(name, ""), DETOUR_CALLBACK_BASE=callback_base())
+            bypass = os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET")
+            if bypass and os.environ.get("VERCEL_ENV") == "preview":  # 보호된 Preview 배포에만(운영 도메인은 공개)
+                extra["DETOUR_CALLBACK_BYPASS"] = bypass
         fs.write_bytes(f"{SBX_HOME}/data.tar.gz", cloud_store.tar_files(root, related_files(root, diag)))
-        fs.write_bytes(f"{SBX_HOME}/job.env", _env_file({"DETOUR_SANDBOX_NAME": name}), mode=0o600)  # 끝나면 스스로 멈추려고
+        fs.write_bytes(f"{SBX_HOME}/job.env", _env_file(extra), mode=0o600)
         fs.write_bytes(f"{SBX_HOME}/job.sh", JOB_SH.encode(), mode=0o755)
         sb.create_command("bash", [f"{SBX_HOME}/job.sh", kind, diag["diagnosis_id"]], sudo=True)
 

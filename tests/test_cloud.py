@@ -131,6 +131,9 @@ class FakeSandbox:
     def read_text(self, path):
         return self._p(path).read_text(encoding="utf-8")
 
+    def read_bytes(self, path):
+        return self._p(path).read_bytes()
+
     def exists(self, path):
         return self._p(path).exists()
 

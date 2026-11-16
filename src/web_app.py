@@ -35,6 +35,8 @@ open_v0.1.json(task_discovery_compare.py 전용 파일명)과는 다른 파일�
 from __future__ import annotations
 
 import json
+import tarfile
+from datetime import datetime, timezone
 import logging
 import os
 import secrets
@@ -138,7 +140,8 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challenges_mine", "challenge_attempt_delete",
             "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
-            "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page"}
+            "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
+            "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
 
 @app.before_request
@@ -152,13 +155,23 @@ def _cloud_sync_in():
     try:
         # 진단 상태 폴링(2초마다)은 Blob 목록을 보지 않는다 — 진행 상황은 Sandbox에서, 끝난 결과는 끝을 안 순간 받는다.
         # Blob 목록 조회는 Hobby 고급 작업(월 2,000회)이라 폴링마다 하면 한도를 넘는다(D-045)
-        if request.endpoint != "diagnosis_api":
-            cloud_store.pull(PROJECT_ROOT, force=request.method == "POST")
+        if request.endpoint == "diagnosis_api":
+            pass
+        elif request.method == "POST":
+            cloud_store.pull(PROJECT_ROOT, force=True)  # 기록을 바꾸는 요청: 오래된 사본 위에 쓰지 않게 바로 받는다
+        else:
+            # neon 모드: 자기 기록이 있을 수 있는 방문자만 TTL마다, 크롤러·첫 방문자는 인스턴스당 한 번(INFRA-01)
+            cloud_store.pull_page(PROJECT_ROOT, _may_own_records())
     except Exception as e:  # noqa: BLE001 — 받지 못해도 지금 기록으로 응답한다
         cloud_store.note_error(e)
         app.logger.exception("기록을 받지 못함")
     g._sync_before = cloud_store.snapshot(PROJECT_ROOT)
     return None
+
+
+def _may_own_records() -> bool:
+    """로그인했거나 익명 공간·공유 링크 쿠키가 있는 방문자(자기 기록을 볼 수 있다). 크롤러·처음 온 방문자는 아니다."""
+    return bool(session.get("uid") or request.cookies.get(access.GUEST_COOKIE) or request.cookies.get(access.SHARED_COOKIE))
 
 
 @app.after_request
@@ -182,7 +195,14 @@ def _cloud_sync_out(response):
         except Exception as e:  # noqa: BLE001
             cloud_store.note_error(e)
             app.logger.exception("기록을 올리지 못함")
+            if cloud_store.neon_mode() and request.method == "POST" and response.status_code < 400:
+                # 저장하지 못했는데 성공처럼 보이지 않게(INFRA-01). 바뀐 파일은 다음에 저장이 될 때 함께 다시 올린다
+                return app.make_response((render_template("error.html", stage="저장 실패", message=SAVE_FAILED_MESSAGE), 503))
     return response
+
+
+SAVE_FAILED_MESSAGE = ("방금 바꾼 내용을 진단 기록 저장소에 저장하지 못했습니다. 저장소가 복구되면 자동으로 다시 저장하지만, "
+                       "그 전까지 다른 화면이나 다른 기기에서는 바뀌기 전 상태로 보일 수 있습니다. 잠시 뒤 다시 확인해 주세요.")
 
 
 # 저장소 장애(cloud_store.outage) 때 보이는 안내. 내부 원인·서비스 이름은 넣지 않는다
@@ -228,13 +248,13 @@ def _auth_gate():
         if g.get("guest"):  # 공개 배포의 비로그인 방문자: 공간 소유를 남기지 않는 예전 경로를 닫고, 쓰기는 같은 출처만
             if (request.endpoint or "") in access.LEGACY_ENDPOINTS:
                 abort(404)
-            if request.method == "POST" and not access.same_origin():
+            if request.method == "POST" and not access.same_origin() and (request.endpoint or "") not in access.TOKEN_ENDPOINTS:
                 abort(403)
         return None
     endpoint = request.endpoint or ""
     if endpoint in access.LEGACY_ENDPOINTS:
         abort(404)
-    if request.method == "POST" and not access.same_origin():
+    if request.method == "POST" and not access.same_origin() and endpoint not in access.TOKEN_ENDPOINTS:
         abort(403)
     if endpoint in access.PUBLIC_ENDPOINTS or not request.endpoint:  # 없는 경로는 그대로 404(로그인으로 보내지 않는다)
         return None
@@ -747,8 +767,14 @@ def create_diagnosis():
             workspace=access.workspace_for_new(), owner=_quota_owner(), member=bool(g.get("user")))
         if busy:
             return page(busy, url, 429)
-        if not cloud_store.healthy():  # 저장소 장애·명시적 중단 중에는 만들지 않는다(D-060: 만들기 직전 작은 읽기로 확인)
+        if not cloud_store.healthy(PROJECT_ROOT):  # 저장소 장애·명시적 중단 중에는 만들지 않는다(D-060: 만들기 직전 작은 읽기로 확인)
             return page(STORAGE_DOWN_MESSAGE, url, 503)
+        if cloud_store.neon_mode():  # 저장 공간이 거의 찼으면 받지 않는다(INFRA-01 §7, 전송량만으로는 막지 않는다)
+            from . import storage_guard
+
+            full = storage_guard.blocked_reason(PROJECT_ROOT)
+            if full:
+                return page(full, url, 503)
         diag = store.create(url, access.workspace_for_new())
         if _quota_owner():  # 계정별로 센다(공간이 여러 개여도 한 사람은 한 한도, D-058)
             diag = store.update(diag["diagnosis_id"], lambda d: d.update(quota_owner=_quota_owner())) or diag
@@ -764,10 +790,47 @@ def create_diagnosis():
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
 
 
+_ID_TIME_RE = re.compile(r"^D?(\d{8})T(\d{6})")
+
+
+def _legacy_pending(record_id: str | None = None) -> bool:
+    """예전 저장소(Vercel Blob)의 기록을 아직 옮기지 못했는가(INFRA-01 §6). record_id가 있으면 그 ID가 전환 전에 만들어졌는지도 본다.
+    DETOUR_LEGACY_UNTIL(전환 시각, ISO)이 있고 DETOUR_LEGACY_MIGRATED가 1이 아닐 때만."""
+    until = os.environ.get("DETOUR_LEGACY_UNTIL", "").strip()
+    if not until or os.environ.get("DETOUR_LEGACY_MIGRATED", "").strip() == "1":
+        return False
+    if record_id is None:
+        return True
+    m = _ID_TIME_RE.match(record_id)
+    if not m:
+        return False
+    try:
+        made = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+        return made < datetime.fromisoformat(until.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+
+
+LEGACY_MESSAGE = ("이 기록은 이전 저장소에 보관돼 있어 지금은 볼 수 없습니다. 기록은 지워지지 않았고, 이전 저장소의 접근 제한이 풀리면 "
+                  "새 저장소로 옮겨 다시 볼 수 있게 됩니다(예상: 2026년 12월 중순). 새 진단은 지금 바로 할 수 있습니다.")
+
+
+def _abort_legacy():
+    """'없음(404)'과 구분: 예전 저장소에 있어 일시적으로 볼 수 없는 기록(503)."""
+    from flask import make_response
+
+    abort(make_response(render_template("error.html", stage="이전 기록 복구 대기", message=LEGACY_MESSAGE), 503))
+
+
 def _load_diag_or_404(diagnosis_id, write=True):
     """write=False(보기)면 공유 링크로 연 진단도 연다. 바꾸는 요청은 소유자만."""
     store, worker = _diag_runtime()
     diag = store.load(diagnosis_id)
+    if diag is None and cloud_store.neon_mode() and diagnosis.valid_id(diagnosis_id):
+        cloud_store.pull_missing(PROJECT_ROOT)  # 이 인스턴스가 아직 받지 못한 새 진단일 수 있다(30초에 한 번까지)
+        diag = store.load(diagnosis_id)
+        if diag is None and _legacy_pending(diagnosis_id):
+            _abort_legacy()
     allowed = access.owns_diag(diag) if write else access.can_view_diag(diag)
     if diag is None or not allowed:  # 다른 공간의 진단은 없는 것처럼(AC-4)
         abort(404)
@@ -1429,7 +1492,81 @@ def challenge_purge_task():
         except Exception as e:  # noqa: BLE001
             cloud_store.note_error(e)
             app.logger.exception("묶음을 합치지 못함")
-    return jsonify(deleted=deleted, image_analyses=images, compacted=compacted)
+    usage = None
+    if cloud_store.neon_mode():  # 무료 한도 점검(하루 한 번): 넘을 듯하면 로그에 경고를 남긴다(관리자 화면에도 보인다)
+        try:
+            from . import storage_guard
+
+            usage = storage_guard.check(PROJECT_ROOT, log=app.logger)
+        except Exception as e:  # noqa: BLE001
+            cloud_store.note_error(e)
+            app.logger.exception("저장소 사용량을 확인하지 못함")
+    return jsonify(deleted=deleted, image_analyses=images, compacted=compacted, storage=usage)
+
+
+# ── Sandbox 결과 받기(INFRA-01, neon 모드) ──
+# Sandbox에는 저장소 자격 증명이 없다. 작업마다 만든 1회용 토큰(기록에는 해시만, 만료 = 제한 시간 + 여유)으로만 받는다.
+# 경로·크기·해시·소유 필드는 neon_store가 검사한다. 로그인·같은 출처 검사 대상이 아니다(토큰이 권한). 사유는 로그에만.
+JOB_UPLOAD_LIMIT = 4 * 1024 * 1024 + 256 * 1024
+
+
+def _job_context(diagnosis_id):
+    from . import neon_store
+
+    if not cloud_store.neon_mode() or not diagnosis.valid_id(diagnosis_id):
+        abort(404)
+    auth = request.headers.get("Authorization", "")
+    token = auth[7:] if auth.startswith("Bearer ") else ""
+    raw = neon_store.load_record(PROJECT_ROOT, f"diagnoses/{diagnosis_id}/diagnosis.json")  # 저장소의 원본 기준
+    current = json.loads(raw) if raw else None
+    th = neon_store.check_token(current, token, request.headers.get("X-Detour-Sandbox", ""))
+    return current, th
+
+
+@app.route("/internal/jobs/<diagnosis_id>/upload", methods=["POST"])
+def job_upload(diagnosis_id):
+    from . import neon_store
+
+    try:
+        _current, th = _job_context(diagnosis_id)
+        n = neon_store.stage_upload(PROJECT_ROOT, th, request.get_data(cache=False))
+    except neon_store.JobRejected as e:
+        app.logger.warning("작업 결과 전송 거절: %s %s", diagnosis_id, e)
+        return jsonify(ok=False), e.status
+    except (tarfile.TarError, EOFError, OSError) as e:
+        app.logger.warning("작업 결과 묶음을 읽지 못함: %s %s", diagnosis_id, type(e).__name__)
+        return jsonify(ok=False), 400
+    return jsonify(ok=True, files=n)
+
+
+@app.route("/internal/jobs/<diagnosis_id>/commit", methods=["POST"])
+def job_commit(diagnosis_id):
+    from . import cloud_runner, neon_store
+
+    try:
+        current, th = _job_context(diagnosis_id)
+        manifest = (request.get_json(silent=True) or {}).get("files")
+        merged = neon_store.commit_job(PROJECT_ROOT, diagnosis_id, current, th, manifest)
+    except neon_store.JobRejected as e:
+        app.logger.warning("작업 결과 반영 거절: %s %s", diagnosis_id, e)
+        return jsonify(ok=False), e.status
+    except neon_store.StorageConflict:
+        app.logger.warning("작업 결과 반영 충돌(더 새 상태가 있음): %s", diagnosis_id)
+        return jsonify(ok=False), 409
+    # 결과를 반영했으니 Sandbox를 멈추고 실행 자리를 돌려준 뒤 다음 대기 작업을 시작한다(웹의 OIDC 토큰으로)
+    from vercel.headers import set_headers
+
+    set_headers(dict(request.headers))
+    job = merged.get("cloud_job") or {}
+    cloud_runner.stop_sandbox(job.get("sandbox"))
+    store, _worker = _diag_runtime()
+    finished = getattr(store, "_finished", None)
+    if finished:
+        try:
+            finished(job)
+        except Exception:  # noqa: BLE001 — 자리는 만료 시각에도 회수된다
+            app.logger.exception("실행 자리를 돌려주지 못함: %s", diagnosis_id)
+    return jsonify(ok=True)
 
 
 @app.route("/challenges/attempts/<aid>/delete", methods=["POST"])
@@ -1505,7 +1642,10 @@ def challenge_image(cid, page):
     if not (directory / pages[page]["shot"]).exists():
         # 이 인스턴스가 아직 원본 실행 파일을 받지 못했을 때만 Blob에서 받는다(목록 조회는 동기화 TTL에 한 번).
         # 챌린지 요청은 매번 동기화하지 않는다(_NO_SYNC) — 파일이 이미 있으면 Blob 작업 0회
-        cloud_store.pull(PROJECT_ROOT)
+        if cloud_store.neon_mode():
+            cloud_store.ensure_run(PROJECT_ROOT, ch["source_path_run_id"])
+        else:
+            cloud_store.pull(PROJECT_ROOT)
     if not (directory / pages[page]["shot"]).exists():
         abort(404)
     resp = send_from_directory(directory, pages[page]["shot"])
@@ -1584,6 +1724,46 @@ def profile_password():
     return redirect(url_for("profile_page", tab="settings") + "#security", code=303)
 
 
+@app.route("/admin/storage")
+def admin_storage():
+    """운영자: 저장소 사용량과 무료 한도(INFRA-01 §7). 앱이 잴 수 없는 컴퓨트·정확한 전송량은 Neon 콘솔 안내."""
+    if not g.get("user") or not catalog.is_admin(g.user):
+        abort(404)
+    if not cloud_store.neon_mode():
+        abort(404)
+    from . import storage_guard
+
+    return render_template("admin_storage.html", r=storage_guard.report(PROJECT_ROOT))
+
+
+@app.route("/admin/legacy-import", methods=["POST"])
+def admin_legacy_import():
+    """운영자: 예전 Blob 기록을 새 저장소로 옮긴다(INFRA-01 §6). 기본은 시험 실행(apply=1일 때만 쓴다). Blob은 읽기만 한다.
+    Blob 정지가 풀린 것을 확인한 뒤에만 쓴다(정지 중이면 저장소 오류로 끝난다)."""
+    if not g.get("user") or not catalog.is_admin(g.user) or not cloud_store.neon_mode():
+        abort(404)
+    from . import legacy_import
+
+    apply = request.form.get("apply") == "1"
+    report = legacy_import.run(PROJECT_ROOT, dry_run=not apply)
+    if apply:
+        report["verify"] = legacy_import.verify(PROJECT_ROOT, report)
+    platform_db.record_event(PROJECT_ROOT, "legacy_import", "applied" if apply else "dry_run", session.get("uid"),
+                             f"files={report['files']} imported={report['imported']} conflicts={len(report['conflicts'])}")
+    return jsonify(report)
+
+
+@app.context_processor
+def _inject_storage_alert():
+    """운영자에게만: 저장소 사용량이 경고 수준이면 한 줄 알림(인스턴스마다 10분에 한 번 잰다)."""
+    if not cloud_store.neon_mode() or not g.get("user") or not catalog.is_admin(g.get("user")):
+        return {}
+    from . import storage_guard
+
+    r = storage_guard.cached(PROJECT_ROOT)
+    return {"storage_alert": r["level"] if r and r["level"] != "ok" else None}
+
+
 @app.route("/admin/flags")
 def admin_flags():
     if (r := _login_required()):
@@ -1631,6 +1811,17 @@ def shared_link(token):
     store, _ = _diag_runtime()
     diag = next((d for d in store.list(limit=100000) if access.share_token(d) and
                  secrets.compare_digest(access.share_token(d), token)), None) if 32 <= len(token) <= 128 else None
+    if diag is None and cloud_store.neon_mode() and 32 <= len(token) <= 128:
+        cloud_store.pull_missing(PROJECT_ROOT)
+        diag = next((d for d in store.list(limit=100000) if access.share_token(d) and
+                     secrets.compare_digest(access.share_token(d), token)), None)
+        if diag is None and _legacy_pending():  # 공유 링크에는 만든 시각이 없다: 예전 기록일 수 있음을 알린다
+            from flask import make_response
+
+            abort(make_response(render_template(
+                "error.html", stage="찾을 수 없음 또는 복구 대기",
+                message="이 공유 링크의 기록을 찾지 못했습니다. 이전 저장소에 보관된 기록이라면 접근 제한이 풀린 뒤(예상: 2026년 12월 중순) "
+                        "다시 열 수 있습니다. 링크가 정확한지도 확인해 주세요."), 404))
     if diag is None:
         abort(404)
     tokens = [t for t in (request.cookies.get(access.SHARED_COOKIE) or "").split(".") if t and t != token][-19:] + [token]
@@ -1658,6 +1849,8 @@ def observation_screenshot(run_id):
     if not _SAFE_ID_RE.fullmatch(run_id) or not access.can_view_observation(PROJECT_ROOT, run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "runs" / run_id
+    if not (directory / "screenshot.png").exists():  # 권한을 확인한 뒤에만 저장소에서 받는다
+        cloud_store.ensure_observation(PROJECT_ROOT, run_id)
     if not (directory / "screenshot.png").exists():
         abort(404)
     return send_from_directory(directory, "screenshot.png")
@@ -1943,6 +2136,8 @@ def runs():
 @app.route("/runs/<path_run_id>")
 def run_detail(path_run_id):
     run = result_view.load_run(PROJECT_ROOT, path_run_id)
+    if run is None and cloud_store.neon_mode() and _legacy_pending(path_run_id):
+        _abort_legacy()
     if run is None or not access.owns_run(PROJECT_ROOT, path_run_id):
         abort(404)
     return _render_result(run)
@@ -2137,6 +2332,8 @@ def screenshot(path_run_id, filename):
             or not access.can_view_run(PROJECT_ROOT, path_run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "path_runs" / path_run_id
+    if not (directory / filename).exists():  # 권한을 확인한 뒤에만 저장소에서 받는다(INFRA-01)
+        cloud_store.ensure_run(PROJECT_ROOT, path_run_id)
     if not directory.exists():
         abort(404)
     return send_from_directory(directory, filename)
@@ -2778,6 +2975,8 @@ IMAGE_REQUEST_LIMIT = image_ux.MAX_BYTES + 256 * 1024
 def _image_upload_limit(endpoint, values):
     if endpoint == "image_analyze":
         request.max_content_length = IMAGE_REQUEST_LIMIT
+    elif endpoint == "job_upload":
+        request.max_content_length = JOB_UPLOAD_LIMIT
 
 
 @app.errorhandler(413)
@@ -2904,8 +3103,11 @@ def fc_image(cid):
     if ch["status"] != "open" or a["status"] not in ("active", "finished"):
         abort(404)
     directory = PROJECT_ROOT / "data" / "runs" / ch["snapshot"]["obs_run_id"]
-    if not (directory / "screenshot.png").exists():
-        cloud_store.pull(PROJECT_ROOT)  # 이 인스턴스에 아직 없을 때만
+    if not (directory / "screenshot.png").exists():  # 이 인스턴스에 아직 없을 때만
+        if cloud_store.neon_mode():
+            cloud_store.ensure_observation(PROJECT_ROOT, ch["snapshot"]["obs_run_id"])
+        else:
+            cloud_store.pull(PROJECT_ROOT)
     if not (directory / "screenshot.png").exists():
         abort(404)
     resp = send_from_directory(directory, "screenshot.png")

@@ -49,6 +49,10 @@ def main(kind: str, diagnosis_id: str) -> int:
                                                   d.update(error_detail=detail[-800:])))
         except Exception:  # noqa: BLE001
             pass
+    if cloud_store.neon_mode():
+        # INFRA-01: 이 Sandbox에는 저장소 자격 증명이 없다. 결과를 파일로 남기고(웹의 예비 경로) 1회용 토큰으로 웹에 보낸다.
+        # 실행 자리 반환·Sandbox 멈추기는 웹이 결과를 반영한 뒤에 한다
+        return code if deliver_results(root, before, diagnosis_id) else 2
     for attempt in range(5):
         try:
             print("uploaded:", cloud_store.push(root, before))
@@ -64,6 +68,54 @@ def main(kind: str, diagnosis_id: str) -> int:
     cloud_runner.release((store.load(diagnosis_id) or {}).get("cloud_job"))
     _stop_self()
     return code
+
+
+def deliver_results(root: Path, before: dict, did: str) -> bool:
+    """neon 모드: 바뀐 파일을 result.tar.gz·result.json(경로별 sha256)으로 남기고, DETOUR_CALLBACK_BASE가 있으면
+    나눠 올린 뒤(upload) 목록으로 반영을 요청한다(commit). 반영됐으면 True. 보내지 못해도 파일은 남아 웹이 가져갈 수 있다."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    from . import neon_store
+
+    blob, manifest = neon_store.result_bundle(root, before)
+    home = root.parent
+    (home / "result.tar.gz").write_bytes(blob)
+    (home / "result.json").write_text(json.dumps(manifest), encoding="utf-8")  # 마지막에 쓴다: 있으면 묶음도 완성된 것
+    print(f"result files: {len(manifest)}", flush=True)
+    base = os.environ.get("DETOUR_CALLBACK_BASE", "").rstrip("/")
+    token = os.environ.get("DETOUR_JOB_TOKEN", "")
+    if not base or not token or not manifest:
+        return False  # 보낼 곳이 없다: 웹이 작업 끝을 볼 때 파일에서 가져간다
+    headers ={"Authorization": f"Bearer {token}", "X-Detour-Sandbox": os.environ.get("DETOUR_SANDBOX_NAME", "")}
+    if os.environ.get("DETOUR_CALLBACK_BYPASS"):
+        headers["x-vercel-protection-bypass"] = os.environ["DETOUR_CALLBACK_BYPASS"]
+
+    def post(path: str, body: bytes, ctype: str) -> int:
+        req = urllib.request.Request(f"{base}/internal/jobs/{did}/{path}", data=body, method="POST",
+                                     headers={**headers, "Content-Type": ctype})
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 — 웹 주소(https)
+                    return r.status
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 401, 403, 404, 409, 413):
+                    return e.code  # 다시 보내도 같은 결과
+                print(f"upload retry {path}: HTTP {e.code}", flush=True)
+            except (urllib.error.URLError, OSError) as e:
+                print(f"upload retry {path}: {type(e).__name__}", flush=True)
+            time.sleep(2 * (attempt + 1))
+        return 0
+
+    for part in neon_store.split_bundle(blob):
+        status = post("upload", part, "application/gzip")
+        if status != 200:
+            print(f"upload failed: {status}", flush=True)
+            return False
+    status = post("commit", json.dumps({"files": manifest}).encode("utf-8"), "application/json")
+    print(f"commit: {status}", flush=True)
+    return status in (200, 409)  # 409: 이미 반영됨(재시도 중 앞 요청이 성공)
 
 
 def _stop_self() -> None:

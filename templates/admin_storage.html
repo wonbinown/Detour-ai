@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}저장소 사용량 — DETOUR AI{% endblock %}
+{% block content %}
+{# 플랫폼 관리자만(INFRA-01 §7). 자동 차단은 하지 않고 실제 사용량·예상 월 사용량으로 판단한다 #}
+<h1 class="page-title">저장소 사용량</h1>
+<p class="lede">Neon 무료 한도 기준입니다. 상태: <b data-testid="storage-level">{{ {'ok': '정상', 'warn': '주의', 'critical': '위험'}[r.level] }}</b> · 측정 {{ r.at }}</p>
+<div class="legal-table">
+<table data-testid="storage-usage">
+  <thead><tr><th>항목</th><th>사용</th><th>한도</th><th>비율</th><th>예상 월 사용</th><th>상태</th><th>비고</th></tr></thead>
+  <tbody>
+  {% for it in r["items"] %}
+    <tr>
+      <td>{{ it.label }}</td>
+      <td>{% if it.used is none %}-{% else %}{{ '%.1f' % (it.used / 1048576) }} MB{% endif %}</td>
+      <td>{{ '%.0f' % (it.limit / 1048576) }} MB</td>
+      <td>{% if it.ratio is none %}-{% else %}{{ '%.0f' % (it.ratio * 100) }}%{% endif %}</td>
+      <td>{% if it.projected is defined and it.projected is not none %}{{ '%.1f' % (it.projected / 1048576) }} MB{% else %}-{% endif %}</td>
+      <td>{{ {'ok': '정상', 'warn': '주의', 'critical': '위험'}[it.level] }}</td>
+      <td class="small">{{ it.note }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small">저장한 파일: {% for k, v in r.files.items() %}{{ k }} {{ v.count }}개({{ '%.1f' % (v.bytes / 1048576) }} MB){% if not loop.last %} · {% endif %}{% endfor %}</p>
+<p class="small">{{ r.unmeasured }}. 새 진단은 DB·객체 저장소가 95%를 넘을 때만 막고, 전송량만으로는 막지 않습니다.</p>
+{% endblock %}

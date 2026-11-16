@@ -21,7 +21,9 @@ from . import diagnosis, platform_db
 LOCAL = platform_db.LOCAL_WORKSPACE
 # 로그인하지 않아도 보는 화면(D-041·D-042): 소개 홈과 승인된 사이트 목록·사이트 개요·공개 사례.
 # 진단·프로젝트·과제 기록(내 정보)과 공동 연구·데이터 제공(게시판)은 로그인 뒤에만.
-PUBLIC_ENDPOINTS = {"static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page",
+# 토큰으로만 여는 내부 주소(INFRA-01 Sandbox 결과 받기): 로그인·같은 출처 검사 대신 작업별 1회용 토큰을 검사한다
+TOKEN_ENDPOINTS = {"job_upload", "job_commit"}
+PUBLIC_ENDPOINTS = {"job_upload", "job_commit", "static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page",
                     "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
                     "explore_page", "explore_site", "community_page", "community_post",
                     # 60초 챌린지: 로그인 없이 플레이(익명 공간 쿠키). 결과·이미지는 본인 시도만(D-055)
