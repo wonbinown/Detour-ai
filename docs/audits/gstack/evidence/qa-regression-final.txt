@@ -1,0 +1,40 @@
+## routes (desktop)
+[browse] Starting server...
+/ (200) -> / jsErrors=0
+/explore (200) -> /explore jsErrors=0
+/community (200) -> /community jsErrors=0
+/projects (200) -> /projects jsErrors=0
+/runs (200) -> /runs jsErrors=0
+/diagnoses (200) -> /diagnoses jsErrors=0
+/auth/login (200) -> /auth/login jsErrors=0
+/auth/signup (200) -> /auth/signup jsErrors=0
+/challenges (200) -> /challenges jsErrors=0
+/privacy (200) -> /privacy jsErrors=0
+/terms (200) -> /terms jsErrors=0
+/contact (200) -> /contact jsErrors=0
+/me (200) -> /auth/login jsErrors=0
+/admin/flags (200) -> /auth/login jsErrors=0
+/sites (200) -> /sites jsErrors=0
+/nonexistent-page (404) -> /nonexistent-page jsErrors=0
+/d/doesnotexist (404) -> /d/doesnotexist jsErrors=0
+/s/invalidtoken (404) -> /s/invalidtoken jsErrors=0
+/c/invalid (404) -> /c/invalid jsErrors=0
+/community/p/no-such-post (404) -> /community/p/no-such-post jsErrors=0
+/explore/no-such-host.example (404) -> /explore/no-such-host.example jsErrors=0
+## mobile
+/ sw=375
+/community sw=375
+/explore sw=375
+/auth/login sw=375
+/challenges sw=375
+/diagnoses sw=375
+## form validity (home, no submit)
+text | :false | abc:true | www.naver.com:true | https://www.gov.kr/:true
+## resources (home mobile, cold)
+{"fonts":3,"fontKB":2104,"allKB":2427,"names":["BarlowCondensed-Bold.ttf","IBMPlexMono-Regular.ttf","PretendardVariable.woff2"],"pretStatus":1,"plex":true}
+## CLS (iPhone 13)
+[]
+## design metrics
+{"fonts":{"Pretendard":138,"\"Barlow Condensed\"":7},"sizes":{"16px":27,"23px":1,"14px":36,"38px":2,"17.28px":1,"13px":8,"12px":1,"24px":3,"26px":4},"colorCount":13,"heads":["H1 38px/680 사용자는 당신의 화면에서 무엇을 ","H2 24px/680 주소 하나로 이렇게 진행됩니다","H2 24px/680 자주 묻는 질문","H2 24px/680 사이트 주소 하나로 시작해 보세요"],"smallTargetsCount":20,"smallTargets":["A:본문으로 건너뛰기 137x42","A:DETOUR AI 122x23","A:사이트 탐색 63x23","A:UX 커뮤니티 69x23","A:내 프로젝트 63x23","A:과제 기록 51x23","A:새 진단 65x34","A:로그인 62x34","A:회원가입 74x34","A:정부24 64x32","A:K-MOOC 78x32","A:GitHub Docs 100x32","A:로그인 36x16","SUMMARY:무엇을 하지 않고, 무엇을 205x35"],"tinyText":[],"reducedMotionCSS":true,"focus":"solid 3px none"}
+## links
+     62 200
