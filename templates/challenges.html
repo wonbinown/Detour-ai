@@ -42,7 +42,7 @@
   </ol>
   <form class="rl-search" method="post" action="{{ url_for('create_diagnosis') }}">
     <label class="sr" for="ch-url">사이트 주소</label>
-    <input class="me-input" type="url" id="ch-url" name="url" required placeholder="https://www.example.com/" inputmode="url">
+    <input class="me-input" type="text" id="ch-url" name="url" required placeholder="https://www.example.com/" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false">
     <button class="me-btn primary" type="submit">진단 시작</button>
   </form>
   <p class="me-help">모든 주소가 챌린지가 되지는 않습니다. 자동 접속을 막는 사이트, AI가 끝내지 못한 과제, 화면이 다 저장되지 않은 과제는 만들 수 없습니다.</p>

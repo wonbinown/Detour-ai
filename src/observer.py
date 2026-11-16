@@ -114,9 +114,34 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+_BARE_HOST_LABEL = re.compile(r"[\w-]+")
+
+
+def _is_bare_host_url(s: str) -> bool:
+    """`naver.com`, `www.naver.com/path`, `localhost:8000`처럼 스킴만 빠진 주소인가.
+    `javascript:alert(1)`·`mailto:a@b.c`·`data:...`처럼 다른 스킴이거나, 공백·사용자 정보(@)가 있거나,
+    점이 없는 한 단어(`abc`)면 아니다 — 그런 입력은 지금처럼 거부한다."""
+    if not s or "://" in s or any(c.isspace() for c in s):
+        return False
+    host, _, port = re.split(r"[/?#]", s, maxsplit=1)[0].partition(":")
+    if port and not port.isdigit():
+        return False
+    if not host or "@" in host:
+        return False
+    labels = host.rstrip(".").split(".")
+    return (len(labels) > 1 or host.lower() == "localhost") and all(_BARE_HOST_LABEL.fullmatch(p) for p in labels)
+
+
 def validate_url(raw_url: str) -> str:
     """형식 검사(스킴·호스트)만 한다. 실제로 열어도 되는 주소인지(SSRF)는
-    browser_safety.NetworkPolicy가 run_observer 안에서 따로 검사한다."""
+    browser_safety.NetworkPolicy가 run_observer 안에서 따로 검사한다.
+    사람들이 흔히 넣는 `naver.com`·`www.naver.com`·`//naver.com`은 https://를 붙여 돌려준다(gstack 감사 2026-11-16:
+    예전에는 입력란이 type=url이라 브라우저가 "URL을 입력하세요."로만 막았다). 호출하는 쪽은 돌려준 값을 써야 한다."""
+    raw_url = (raw_url or "").strip()
+    if raw_url.startswith("//"):
+        raw_url = "https:" + raw_url
+    elif _is_bare_host_url(raw_url):
+        raw_url = "https://" + raw_url
     parsed = urlparse(raw_url)
     if parsed.scheme not in ("http", "https"):
         raise ObserverError(

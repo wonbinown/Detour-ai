@@ -4,8 +4,9 @@
   {% if in_app %}<input type="hidden" name="src" value="app">{% endif %}
   <label class="field-label" for="url">진단할 사이트 주소</label>
   <div class="field">
-    <input type="url" id="url" name="url" placeholder="https://www.python.org/" required
-      inputmode="url" autocomplete="url" spellcheck="false" value="{{ prefill_url or '' }}">
+    {# type=text: `naver.com`처럼 https:// 없이 넣어도 브라우저가 막지 않게. 서버(observer.validate_url)가 https://를 붙인다 #}
+    <input type="text" id="url" name="url" placeholder="https://www.python.org/" required
+      inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" value="{{ prefill_url or '' }}">
     <button class="btn solid" type="submit">진단 시작</button>
   </div>
   {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
