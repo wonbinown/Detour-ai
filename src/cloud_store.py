@@ -40,7 +40,37 @@ COMPACT_AFTER = 40              # 압축본 이후 묶음이 이만큼 쌓이면
 COMPACT_MIN_AGE = 300           # 이보다 최근 묶음은 합치지 않는다(올리는 중인 묶음을 빠뜨리지 않게)
 
 _lock = threading.RLock()
-_state: dict = {"applied": set(), "listed_at": 0.0, "synced": {}}  # synced: 받아 온 파일의 (시각, 크기) — 다시 올리지 않는다
+_state: dict = {"applied": set(), "listed_at": 0.0, "synced": {}, "outage_at": 0.0}  # synced: 받아 온 파일의 (시각, 크기) — 다시 올리지 않는다
+
+# 저장소 장애: 사용 한도 초과로 정지(BlobStoreSuspendedError, 읽기는 HTTP 403), 서비스 불가·요청 제한 등.
+# 2026-11-16 운영에서 Hobby 한도 초과로 저장소가 정지돼 새 진단 요청이 HTTP 500으로 끝났다. 감지하면 OUTAGE_HOLD초 동안
+# 새 진단·수행 시작을 받지 않고 안내한다(기록은 저장소에 남아 있고, 정지가 풀리면 다시 받는다).
+OUTAGE_ERRORS = ("BlobStoreSuspendedError", "BlobAccessError", "BlobServiceNotAvailable", "BlobServiceRateLimited",
+                 "BlobStoreNotFoundError", "BlobCredentialsError")
+OUTAGE_HOLD = 300.0
+
+
+def is_outage_error(e: BaseException | None) -> bool:
+    """예외(또는 그 원인 사슬)에 저장소 장애가 있는가."""
+    seen = 0
+    while e is not None and seen < 5:
+        if type(e).__name__ in OUTAGE_ERRORS:
+            return True
+        e, seen = e.__cause__ or e.__context__, seen + 1
+    return False
+
+
+def note_error(e: BaseException) -> bool:
+    """저장소 장애면 시각을 남긴다. 장애였으면 True."""
+    if is_outage_error(e):
+        _state["outage_at"] = time.time()
+        return True
+    return False
+
+
+def outage() -> bool:
+    """최근 OUTAGE_HOLD초 안에 저장소 장애를 봤는가(이 인스턴스 기준)."""
+    return enabled() and time.time() - _state.get("outage_at", 0.0) < OUTAGE_HOLD
 
 
 def enabled() -> bool:
@@ -261,7 +291,9 @@ def _listing() -> tuple:
 
 
 def _get(pathname: str) -> bytes:
-    return _blob().get_blob(pathname, access="private").body
+    body = _blob().get_blob(pathname, access="private").body
+    _state["outage_at"] = 0.0  # 받아졌으면 장애가 풀린 것
+    return body
 
 
 def pull(root: Path, force: bool = False) -> int:
@@ -304,6 +336,7 @@ def push(root: Path, before: dict) -> str | None:
         _blob().put_blob(f"{_dp()}{name}.tar.gz", tar_files(root, changed), access="private",
                          content_type="application/gzip")
         _state["applied"].add(name)
+        _state["outage_at"] = 0.0
     try:
         compact(root)
     except Exception:  # noqa: BLE001 — 압축은 다음 기회에 다시 한다

@@ -148,7 +148,8 @@ def _cloud_sync_in():
         # Blob 목록 조회는 Hobby 고급 작업(월 2,000회)이라 폴링마다 하면 한도를 넘는다(D-045)
         if request.endpoint != "diagnosis_api":
             cloud_store.pull(PROJECT_ROOT, force=request.method == "POST")
-    except Exception:  # noqa: BLE001 — 받지 못해도 지금 기록으로 응답한다
+    except Exception as e:  # noqa: BLE001 — 받지 못해도 지금 기록으로 응답한다
+        cloud_store.note_error(e)
         app.logger.exception("기록을 받지 못함")
     g._sync_before = cloud_store.snapshot(PROJECT_ROOT)
     return None
@@ -172,9 +173,33 @@ def _cloud_sync_out(response):
     if before is not None:
         try:
             cloud_store.push(PROJECT_ROOT, before)
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            cloud_store.note_error(e)
             app.logger.exception("기록을 올리지 못함")
     return response
+
+
+# 저장소 장애(cloud_store.outage) 때 보이는 안내. 내부 원인·서비스 이름은 넣지 않는다
+STORAGE_DOWN_MESSAGE = ("진단 기록 저장소를 일시적으로 사용할 수 없어 새 진단과 과제 수행을 잠시 받지 않습니다. "
+                        "이미 저장된 기록은 지워지지 않았고, 저장소가 복구되면 다시 보입니다. 잠시 뒤 다시 시도해 주세요.")
+
+
+@app.context_processor
+def _inject_storage_outage():
+    return {"storage_outage": cloud_store.outage()}
+
+
+@app.errorhandler(Exception)
+def _storage_outage_error(e):
+    """저장소 장애로 요청을 끝내지 못했으면 HTTP 500 대신 503과 안내(원인은 로그에만). 그 밖의 오류는 그대로 둔다."""
+    from werkzeug.exceptions import HTTPException
+
+    if isinstance(e, HTTPException):
+        return e  # 404·405 등은 원래 응답 그대로(다시 올리면 500이 된다)
+    if not cloud_store.note_error(e):
+        raise e
+    app.logger.exception("저장소 장애로 요청을 끝내지 못함: %s %s", request.method, request.path)
+    return render_template("error.html", stage="저장소 일시 중단", message=STORAGE_DOWN_MESSAGE), 503
 
 
 @app.before_request
@@ -665,8 +690,18 @@ def create_diagnosis():
     busy = getattr(worker, "start_blocked_reason", lambda **_: None)(workspace=access.workspace_for_new())
     if busy:
         return page(busy, url, 429)
+    if cloud_store.outage():  # 저장소 장애 중에는 만들지 않는다(만들어도 저장·실행되지 않는다)
+        return page(STORAGE_DOWN_MESSAGE, url, 503)
     diag = store.create(url, access.workspace_for_new())
-    worker.submit("prepare", diag["diagnosis_id"])
+    try:
+        worker.submit("prepare", diag["diagnosis_id"])
+    except Exception as e:  # noqa: BLE001 — 저장소 장애만 처리하고 나머지는 그대로 올린다
+        if not cloud_store.note_error(e):
+            raise
+        app.logger.exception("저장소 장애로 새 진단을 접수하지 못함: %s", diag["diagnosis_id"])
+        store.update(diag["diagnosis_id"], lambda d: d.update(status="failed", error=STORAGE_DOWN_MESSAGE,
+                                                              error_kind="service", error_label="DETOUR AI 오류"))
+        return page(STORAGE_DOWN_MESSAGE, url, 503)
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
 
 
@@ -731,6 +766,8 @@ def diagnosis_api(diagnosis_id):
 @app.route("/d/<diagnosis_id>/start", methods=["POST"])
 def start_diagnosis(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if cloud_store.outage():
+        return render_template("error.html", stage="저장소 일시 중단", message=STORAGE_DOWN_MESSAGE), 503
     form = {
         "enabled": request.form.getlist("enabled"),
         "goal": {t["task_id"]: request.form.get(f"goal_{t['task_id']}", t["goal"]) for t in diag["tasks"]},
@@ -760,6 +797,8 @@ def cancel_diagnosis(diagnosis_id):
 @app.route("/d/<diagnosis_id>/resume", methods=["POST"])
 def resume_diagnosis(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if cloud_store.outage():
+        return render_template("error.html", stage="저장소 일시 중단", message=STORAGE_DOWN_MESSAGE), 503
     try:
         store.update(diagnosis_id, diagnosis.resume)
     except diagnosis.ReviewError:

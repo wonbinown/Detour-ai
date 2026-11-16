@@ -30,7 +30,7 @@ RUNNER = Path(__file__).resolve().parent / "cloud_job_local.py"
 
 def reset_instance():
     """새 함수 인스턴스처럼: 모듈 상태와 진단 싱글턴을 비운다."""
-    cloud_store._state.update(applied=set(), listed_at=0.0, synced={})
+    cloud_store._state.update(applied=set(), listed_at=0.0, synced={}, outage_at=0.0)
     diagnosis._singleton.clear()
 
 
