@@ -86,6 +86,8 @@ class StoreSyncTest(unittest.TestCase):
                 self.write(self.a, f"runs/R{i}/evidence.json", str(i))
                 cloud_store.push(self.a, before)
                 time.sleep(0.01)
+            self.assertFalse(cloud_store._listing()[0])  # 올릴 때는 합치지 않는다(목록 조회를 줄이려고, D-060)
+            self.assertTrue(cloud_store.compact(self.a))  # 하루 한 번 Cron이 합친다
         bases, deltas = cloud_store._listing()
         self.assertTrue(bases)
         self.assertLess(len(deltas), 6)

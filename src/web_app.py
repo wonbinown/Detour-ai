@@ -274,6 +274,8 @@ def _inject_diag_quota():
     """새 진단 폼에 오늘 남은 횟수를 미리 보여 준다(QA-01, D-058). 폼이 있는 화면에서 부를 때만 센다. 로컬 실행은 한도 없음(None).
     로그인 혜택 안내는 운영에서 로그인·가입이 실제로 열려 있을 때(로그인 선택 모드)만 보인다."""
     def diag_quota():
+        if cloud_store.outage():  # 저장소가 멈춘 동안에는 '남은 횟수'로 새 진단이 되는 것처럼 보이지 않게(D-060)
+            return None
         try:
             fn = getattr(_diag_runtime()[1], "quota_today", None)
             q = fn(_quota_owner(), member=bool(g.get("user"))) if fn else None
@@ -745,7 +747,7 @@ def create_diagnosis():
             workspace=access.workspace_for_new(), owner=_quota_owner(), member=bool(g.get("user")))
         if busy:
             return page(busy, url, 429)
-        if cloud_store.outage():  # 저장소 장애 중에는 만들지 않는다(만들어도 저장·실행되지 않는다)
+        if not cloud_store.healthy():  # 저장소 장애·명시적 중단 중에는 만들지 않는다(D-060: 만들기 직전 작은 읽기로 확인)
             return page(STORAGE_DOWN_MESSAGE, url, 503)
         diag = store.create(url, access.workspace_for_new())
         if _quota_owner():  # 계정별로 센다(공간이 여러 개여도 한 사람은 한 한도, D-058)
@@ -1420,7 +1422,14 @@ def challenge_purge_task():
         abort(404)
     deleted = challenge.purge(PROJECT_ROOT)
     images = image_ux.purge(PROJECT_ROOT)  # 30일 지난 화면 이미지 분석 결과(D-059)
-    return jsonify(deleted=deleted, image_analyses=images)
+    compacted = False
+    if cloud_store.enabled() and not cloud_store.outage():  # 묶음 합치기는 하루 한 번 여기서만(D-060)
+        try:
+            compacted = cloud_store.compact(PROJECT_ROOT)
+        except Exception as e:  # noqa: BLE001
+            cloud_store.note_error(e)
+            app.logger.exception("묶음을 합치지 못함")
+    return jsonify(deleted=deleted, image_analyses=images, compacted=compacted)
 
 
 @app.route("/challenges/attempts/<aid>/delete", methods=["POST"])

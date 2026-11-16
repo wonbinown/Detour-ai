@@ -69,8 +69,36 @@ def note_error(e: BaseException) -> bool:
 
 
 def outage() -> bool:
-    """최근 OUTAGE_HOLD초 안에 저장소 장애를 봤는가(이 인스턴스 기준)."""
-    return enabled() and time.time() - _state.get("outage_at", 0.0) < OUTAGE_HOLD
+    """최근 OUTAGE_HOLD초 안에 저장소 장애를 봤거나, DETOUR_STORAGE_PAUSED=1로 명시적으로 멈췄는가(D-060).
+    명시적 중단은 정지(Hobby 한도 초과는 30일)가 풀렸는지 운영자가 확인하기 전까지 Blob을 부르지 않고 새 진단을 받지 않는다."""
+    if not enabled():
+        return False
+    if os.environ.get("DETOUR_STORAGE_PAUSED", "").strip().lower() in ("1", "true", "yes", "on"):
+        return True
+    return time.time() - _state.get("outage_at", 0.0) < OUTAGE_HOLD
+
+
+PROBE_OK_FOR = 600.0
+
+
+def healthy() -> bool:
+    """새 진단을 만들기 직전 확인: 장애면 False. 페이지 조회는 Blob을 거의 부르지 않아(Neon 색인) 장애를 늦게 알 수 있으므로
+    작은 읽기 한 번(단순 작업, 고급 작업 아님)으로 확인하고 PROBE_OK_FOR초 기억한다. 없는 파일이면 저장소는 정상이다."""
+    if not enabled():
+        return True
+    if outage():
+        return False
+    if time.time() - _state.get("probe_ok_at", 0.0) < PROBE_OK_FOR:
+        return True
+    try:
+        _blob().get_blob(f"{_root_prefix()}health.txt", access="private")
+    except Exception as e:  # noqa: BLE001
+        if note_error(e):
+            return False
+        if type(e).__name__ not in ("BlobNotFoundError", "FileNotFoundError"):
+            return False  # 모르는 오류: 안전하게 받지 않는다(다음 요청에서 다시 확인)
+    _state["probe_ok_at"] = time.time()
+    return True
 
 
 def enabled() -> bool:
@@ -78,6 +106,96 @@ def enabled() -> bool:
     has_store = (os.environ.get("BLOB_STORE_ID") or os.environ.get("BLOB_READ_WRITE_TOKEN")
                  or os.environ.get("DETOUR_BLOB_DIR"))
     return bool(has_store) and os.environ.get("DETOUR_CLOUD", "auto") != "off"
+
+
+# ── Neon 색인(D-060): Blob 목록 조회(고급 작업)를 대신한다 ──
+# 웹 인스턴스가 올린 묶음 이름은 Neon에 바로 적는다. Sandbox가 올린 묶음은 웹이 작업 끝을 확인할 때 한 번 Blob 목록을 보고 채운다.
+# 그래서 페이지 요청·POST의 동기화는 Neon만 읽고, Blob 목록은 작업 끝·하루 압축·인스턴스당 몇 시간에 한 번만 본다.
+# 대기열의 원자적 기록(한도표·작업표·실행 자리)도 Neon에 둔다(INSERT ... ON CONFLICT, 조건부 DELETE).
+_DB_SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS blob_sync_index (env TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, added_at TEXT NOT NULL, "
+    "PRIMARY KEY (env, kind, name))",
+    "CREATE TABLE IF NOT EXISTS queue_kv (path TEXT PRIMARY KEY, body TEXT NOT NULL, etag TEXT NOT NULL, created_at TEXT NOT NULL)",
+)
+RECONCILE_EVERY = 6 * 3600   # 색인이 놓친 묶음이 있을 수 있어, 인스턴스당 이 간격에 한 번은 Blob 목록으로 맞춘다
+
+
+def _db_on(kind: str) -> bool:
+    """Neon(DATABASE_URL)이 있으면 쓴다. 로컬 폴더 Blob(시험)에서는 DETOUR_SYNC_INDEX·DETOUR_QUEUE_KV=db로만 켠다."""
+    from . import platform_db
+    if not platform_db.database_url():
+        return False
+    if os.environ.get("DETOUR_BLOB_DIR"):
+        return os.environ.get("DETOUR_SYNC_INDEX" if kind == "index" else "DETOUR_QUEUE_KV", "") in ("on", "db")
+    return True
+
+
+def _db(root: Path | None = None):
+    from . import platform_db
+    conn = platform_db.account_db(root or Path("."))
+    key = platform_db.database_url()
+    if _state.get("db_ready") != key:
+        for statement in _DB_SCHEMA:
+            conn.execute(statement)
+        conn.commit()
+        _state["db_ready"] = key
+    return conn
+
+
+def _env() -> str:
+    return os.environ.get("VERCEL_ENV") or "local"
+
+
+def _index_listing(root: Path) -> tuple | None:
+    import contextlib
+    with contextlib.closing(_db(root)) as conn:
+        rows = conn.execute("SELECT kind, name FROM blob_sync_index WHERE env = ?", (_env(),)).fetchall()
+    if not rows:
+        return None  # 아직 채우지 않았다: Blob 목록으로 한 번 채운다
+    return sorted(r["name"] for r in rows if r["kind"] == "b"), sorted(r["name"] for r in rows if r["kind"] == "d")
+
+
+def _index_add(root: Path, kind: str, names) -> None:
+    import contextlib
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with contextlib.closing(_db(root)) as conn:
+        for n in names:
+            conn.execute("INSERT INTO blob_sync_index (env, kind, name, added_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                         (_env(), kind, n, now))
+        conn.commit()
+
+
+def _index_remove(root: Path, kind: str, names) -> None:
+    import contextlib
+    with contextlib.closing(_db(root)) as conn:
+        for n in names:
+            conn.execute("DELETE FROM blob_sync_index WHERE env = ? AND kind = ? AND name = ?", (_env(), kind, n))
+        conn.commit()
+
+
+def _kv_create(pathname: str, body: bytes) -> str | None:
+    import contextlib
+    etag = secrets.token_hex(8)
+    with contextlib.closing(_db()) as conn:
+        row = conn.execute("INSERT INTO queue_kv (path, body, etag, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING etag",
+                           (pathname, body.decode("utf-8"), etag, datetime.now(timezone.utc).isoformat(timespec="seconds"))).fetchone()
+        conn.commit()
+    return row["etag"] if row else None
+
+
+def _kv_read(pathname: str) -> tuple | None:
+    import contextlib
+    with contextlib.closing(_db()) as conn:
+        row = conn.execute("SELECT body, etag FROM queue_kv WHERE path = ?", (pathname,)).fetchone()
+    return (row["body"].encode("utf-8"), row["etag"]) if row else None
+
+
+def _kv_delete(pathname: str, etag: str) -> bool:
+    import contextlib
+    with contextlib.closing(_db()) as conn:
+        n = conn.execute("DELETE FROM queue_kv WHERE path = ? AND etag = ?", (pathname, etag)).rowcount
+        conn.commit()
+    return bool(n)
 
 
 def _list_ttl() -> float:
@@ -230,7 +348,9 @@ class _PreconditionFailed(Exception):
 
 
 def create_exclusive(pathname: str, body: bytes) -> str | None:
-    """없을 때만 만든다. 만들었으면 ETag, 이미 있으면 None."""
+    """없을 때만 만든다. 만들었으면 ETag, 이미 있으면 None. Neon이 있으면 Neon에(Blob 고급 작업 0회, D-060)."""
+    if _db_on("kv"):
+        return _kv_create(pathname, body)
     blob = _blob()
     try:
         if isinstance(blob, _DirBlob):
@@ -247,6 +367,8 @@ def create_exclusive(pathname: str, body: bytes) -> str | None:
 
 def read_entry(pathname: str) -> tuple | None:
     """(내용, ETag) 또는 없으면 None."""
+    if _db_on("kv"):
+        return _kv_read(pathname)
     try:
         r = _blob().get_blob(pathname, access="private")
     except FileNotFoundError:
@@ -262,6 +384,8 @@ def delete_if(pathname: str, etag: str | None) -> bool:
     """ETag가 같을 때만 지운다(그사이 다른 인스턴스가 다시 잡았으면 지우지 않는다). 지웠으면 True."""
     if not etag:
         return False
+    if _db_on("kv"):
+        return _kv_delete(pathname, etag)
     try:
         _blob().delete_blob(pathname, if_match=etag)
         return True
@@ -296,14 +420,37 @@ def _get(pathname: str) -> bytes:
     return body
 
 
-def pull(root: Path, force: bool = False) -> int:
-    """Blob의 새 묶음을 받아 펼친다. 목록 조회는 DETOUR_SYNC_TTL초에 한 번(force면 바로). 펼친 파일 수."""
-    if not enabled():
+def pull(root: Path, force: bool = False, blob: bool = False) -> int:
+    """Blob의 새 묶음을 받아 펼친다. 확인은 DETOUR_SYNC_TTL초에 한 번(force면 바로). 펼친 파일 수.
+    묶음 이름은 Neon 색인에서 읽는다(무료). Blob 목록(고급 작업)은 blob=True(Sandbox 작업 끝 확인)·색인이 비었을 때·
+    인스턴스당 RECONCILE_EVERY초에 한 번만 본다(D-060). 저장소가 멈춰 있으면 아무것도 부르지 않는다."""
+    if not enabled() or outage():  # 장애·명시적 중단 중에는 Blob을 부르지 않는다
         return 0
     with _lock:
         if not force and time.time() - _state["listed_at"] < _list_ttl():
             return 0
-        bases, deltas = _listing()
+        listing = None
+        stale = time.time() - _state.get("blob_listed_at", 0.0) > RECONCILE_EVERY
+        if _db_on("index") and not blob and not stale:
+            try:
+                listing = _index_listing(root)
+            except Exception:  # noqa: BLE001 — 색인을 못 읽으면 Blob 목록으로
+                listing = None
+        try:
+            if listing is None:
+                listing = _listing()
+                _state["blob_listed_at"] = time.time()
+                if _db_on("index"):
+                    try:
+                        _index_add(root, "b", listing[0])
+                        _index_add(root, "d", listing[1])
+                        _index_add(root, "s", ["seeded"])  # 비어 있어도 '확인함'을 남겨 다시 목록을 보지 않게
+                    except Exception:  # noqa: BLE001
+                        pass
+        except Exception as e:
+            note_error(e)
+            raise
+        bases, deltas = listing
         _state["listed_at"] = time.time()
         n = 0
         marker = bases[-1] if bases else ""
@@ -324,7 +471,7 @@ def new_delta_name() -> str:
 
 def push(root: Path, before: dict) -> str | None:
     """before(snapshot) 이후 바뀐 파일을 묶음 하나로 올린다. 올린 묶음 이름(없으면 None)."""
-    if not enabled():
+    if not enabled() or outage():
         return None
     after = snapshot(root)
     synced = _state["synced"]
@@ -337,10 +484,12 @@ def push(root: Path, before: dict) -> str | None:
                          content_type="application/gzip")
         _state["applied"].add(name)
         _state["outage_at"] = 0.0
-    try:
-        compact(root)
-    except Exception:  # noqa: BLE001 — 압축은 다음 기회에 다시 한다
-        pass
+    if _db_on("index"):
+        try:
+            _index_add(root, "d", [name])
+        except Exception:  # noqa: BLE001 — 색인이 놓친 묶음은 다음 Blob 목록 확인 때 채워진다
+            pass
+    # 압축은 하루 한 번 Cron에서만(compact). 예전에는 올릴 때마다 Blob 목록을 한 번 더 봤다(D-060)
     return name
 
 
@@ -364,6 +513,13 @@ def compact(root: Path) -> bool:
         _state["applied"].add("b:" + new_marker)
         stale = [f"{_dp()}{d}.tar.gz" for d in deltas if d <= new_marker]
         stale += [f"{_bp()}{b}.tar.gz" for b in bases if b < new_marker]
+        if _db_on("index"):  # 색인을 먼저 고친다: 다른 인스턴스가 지워질 묶음을 받으러 가지 않게
+            try:
+                _index_add(root, "b", [new_marker])
+                _index_remove(root, "d", [d for d in deltas if d <= new_marker])
+                _index_remove(root, "b", [b for b in bases if b < new_marker])
+            except Exception:  # noqa: BLE001
+                pass
         for i in range(0, len(stale), 100):
             _blob().delete_blob(stale[i:i + 100])
         return True

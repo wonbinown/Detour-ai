@@ -183,7 +183,9 @@ window.DetourMotion = (function () {
     if (again) again.addEventListener("click", function () { replay(fig); });
     // 폭이 바뀌면 역 위치가 달라지므로 재생을 멈추고 최종 상태로(휴대폰 주소창이 접히는 높이 변화는 무시)
     window.addEventListener("resize", function () { if (window.innerWidth !== width) { width = window.innerWidth; stopReplay(fig); } });
-    if (inView(fig) && late) { if (again) again.hidden = false; return; }
+    // 이미 그려진 화면(late): 경계 근처 그림도 다시 그리지 않는다. 글꼴이 늦게 적용되면 처음엔 화면 밖으로 재었다가
+    // 곧 화면 안으로 올라와, 아래 감시가 보이는 그림을 다시 그리던 문제(D-059 홈 시작 방법 추가로 그림이 경계에 걸림)
+    if (late && inView(fig, (window.innerHeight || 800) * 0.25)) { if (again) again.hidden = false; return; }
     if (inView(fig) && !document.hidden) { go(); return; }
     if (!("IntersectionObserver" in window)) { if (again) again.hidden = false; return; }
     // 화면에 들어오기 조금 전에 시작해, 다 그려진 노선이 보였다가 사라지는 일이 없게 한다

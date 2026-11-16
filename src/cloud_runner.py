@@ -324,7 +324,7 @@ class CloudStore(diagnosis.DiagnosisStore):
             except Exception:  # noqa: BLE001
                 pass
         # 끝났거나 Sandbox가 없음: Blob의 결과를 받는다
-        cloud_store.pull(self.root, force=True)
+        cloud_store.pull(self.root, force=True, blob=True)  # Sandbox가 올린 묶음은 Neon 색인에 없으므로 Blob 목록을 본다(D-060)
         fresh = diagnosis.DiagnosisStore.load(self, did)
         if fresh and fresh["status"] in diagnosis.ACTIVE and (fresh.get("cloud_job") or {}).get("sandbox") == job["sandbox"]:
             started = datetime.fromisoformat(job["started_at"])

@@ -111,7 +111,8 @@ class PolicyPagesTest(unittest.TestCase):
         privacy = c.get("/privacy")
         self.assertEqual(privacy.status_code, 200)
         body = privacy.get_data(as_text=True)
-        for text in ("국외 이전", "OpenAI", "Vercel", "다른 이용자에게도 보입니다", "개인정보 보호책임자"):
+        # 3항은 2026-11-15 개정으로 '기본 비공개, 소유자가 공개할 때만 다른 이용자에게 보임'이 됐다
+        for text in ("국외 이전", "OpenAI", "Vercel", "기본적으로 비공개", "다른 이용자에게 공개됩니다", "개인정보 보호책임자"):
             self.assertIn(text, body)
         self.assertEqual(c.get("/terms").status_code, 200)
         # 문의는 메일 앱이 없어도 되게 페이지로(주소 표시·복사·웹메일)
