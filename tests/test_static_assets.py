@@ -1,8 +1,9 @@
-"""정적 자산 크기·캐시(gstack 감사 2026-11-16, docs/audits/gstack/04-lighthouse-report.md).
+"""정적 자산 크기·캐시(gstack 감사 2026-11-16, docs/audits/gstack/04·06, D-062).
 
 예전에는 모든 페이지가 2 MB 전체 글꼴과 2048px 파비콘(332 KB)을 `Cache-Control: no-cache`로 받았다.
-- 글꼴은 Pretendard 동적 하위 집합(필요한 글자 조각만)으로 바꾼다.
 - 템플릿이 만든 정적 주소에는 내용 해시(?v=)를 붙여 1년 캐시(+Vercel CDN), 나머지는 하루.
+- 글꼴은 전체 파일 하나 + swap(디자인 그대로). URL의 ?v=로 1년 캐시 → 재방문 때 다시 받지 않는다.
+  동적 하위 집합(조각 92개)은 느린 회선에서 화면이 더 흔들려(CLS 0.32→0.49, TBT 362→943ms) 되돌렸다.
 - 쿠키를 심는 응답은 CDN에 올리지 않는다(다른 방문자에게 같은 익명 쿠키가 가면 안 된다).
 """
 
@@ -20,18 +21,14 @@ STATIC = Path(web_app.app.static_folder)
 
 
 class StaticFilesTest(unittest.TestCase):
-    def test_full_font_is_gone_and_subset_css_points_to_real_files(self):
-        self.assertFalse((STATIC / "fonts" / "PretendardVariable.woff2").exists())
-        self.assertNotIn("PretendardVariable.woff2", (STATIC / "ac.css").read_text(encoding="utf-8"))
-        css = (STATIC / "fonts" / "pretendard" / "pretendard.css").read_text(encoding="utf-8")
-        files = re.findall(r'url\("([^"]+\.woff2)"\)', css)
-        self.assertEqual(len(files), 92)
-        self.assertEqual(len(re.findall(r"unicode-range:", css)), 92)
-        self.assertNotIn("Pretendard Variable", css)        # 서비스 글꼴 이름(--body)은 "Pretendard"
-        for name in files:
-            p = STATIC / "fonts" / "pretendard" / name
-            self.assertTrue(p.exists(), name)
-            self.assertLess(p.stat().st_size, 120_000, name)  # 조각 하나가 예전 전체(2 MB)를 대신하지 않는다
+    def test_one_versioned_font_file_with_swap(self):
+        css = (STATIC / "ac.css").read_text(encoding="utf-8")
+        faces = re.findall(r"@font-face\s*\{[^}]*Pretendard[^}]*\}", css)
+        self.assertEqual(len(faces), 1)
+        self.assertIn('url("fonts/PretendardVariable.woff2?v=', faces[0])  # ?v= → 1년 캐시
+        self.assertIn("font-display: swap", faces[0])                     # 디자인(첫 화면 글꼴) 그대로
+        self.assertTrue((STATIC / "fonts" / "PretendardVariable.woff2").exists())
+        self.assertFalse((STATIC / "fonts" / "pretendard").exists())       # 되돌린 동적 하위 집합
 
     def test_favicon_is_small(self):
         data = (STATIC / "favicon.png").read_bytes()
@@ -44,11 +41,11 @@ class StaticCacheTest(unittest.TestCase):
     def setUp(self):
         self.c = web_app.app.test_client()
 
-    def test_page_links_versioned_assets_and_subset_font(self):
+    def test_page_links_versioned_assets(self):
         page = self.c.get("/privacy").data.decode("utf-8")
         self.assertRegex(page, r'/static/ac\.css\?v=[0-9a-f]{12}"')
-        self.assertRegex(page, r'/static/fonts/pretendard/pretendard\.css\?v=[0-9a-f]{12}"')
         self.assertRegex(page, r'/static/favicon\.png\?v=[0-9a-f]{12}"')
+        self.assertNotIn("pretendard.css", page)
 
     def test_versioned_asset_cached_for_a_year(self):
         v = server_config.static_version(web_app.app.static_folder, "ac.css")
@@ -57,8 +54,12 @@ class StaticCacheTest(unittest.TestCase):
         self.assertEqual(r.headers["Cache-Control"], server_config.STATIC_CACHE_VERSIONED)
         r.close()
 
-    def test_plain_asset_cached_for_a_day(self):
-        r = self.c.get("/static/fonts/pretendard/PretendardVariable.subset.0.woff2")
+    def test_font_from_css_cached_for_a_year_and_plain_asset_for_a_day(self):
+        r = self.c.get("/static/fonts/PretendardVariable.woff2?v=1.3.9")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["Cache-Control"], server_config.STATIC_CACHE_VERSIONED)
+        r.close()
+        r = self.c.get("/static/fonts/BarlowCondensed-Bold.ttf")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers["Cache-Control"], server_config.STATIC_CACHE_PLAIN)
         r.close()
