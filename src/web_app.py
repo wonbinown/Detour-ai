@@ -3275,12 +3275,22 @@ def lab_try_slot(token, slot):
 def lab_try_shot(token):
     """공유할 때 '첫 화면 캡처 포함'을 고른 경우에만. 원본 관찰 화면을 복사하지 않고 내준다."""
     lab = _lab_shared(token)
-    run_id = (diagnosis.DiagnosisStore(PROJECT_ROOT).load(lab["diagnosis_id"]) or {}).get("observation_run_id")
-    if not lab["share_shot"] or not run_id or not _SAFE_ID_RE.fullmatch(run_id):
+    if not lab["share_shot"]:
+        abort(404)
+    store = diagnosis.DiagnosisStore(PROJECT_ROOT)
+    diag = store.load(lab["diagnosis_id"])
+    if diag is None and cloud_store.neon_mode():
+        cloud_store.pull_missing(PROJECT_ROOT)  # 이 인스턴스가 아직 받지 못한 진단일 수 있다(30초에 한 번까지)
+        diag = store.load(lab["diagnosis_id"])
+    run_id = (diag or {}).get("observation_run_id")
+    if not run_id or not _SAFE_ID_RE.fullmatch(run_id):
         abort(404)
     directory = PROJECT_ROOT / "data" / "runs" / run_id
-    if not (directory / "screenshot.png").exists():
-        cloud_store.pull(PROJECT_ROOT)
+    if not (directory / "screenshot.png").exists():  # 이 인스턴스에 아직 없을 때만
+        if cloud_store.neon_mode():
+            cloud_store.ensure_observation(PROJECT_ROOT, run_id)
+        else:
+            cloud_store.pull(PROJECT_ROOT)
     if not (directory / "screenshot.png").exists():
         abort(404)
     return send_from_directory(directory, "screenshot.png")

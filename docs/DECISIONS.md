@@ -742,3 +742,4 @@ SDK timeout은 바이트 사이 대기 한도라 전체 시간을 막지 못했�
   - 구현·새로 만들기 프롬프트는 모델이 아니라 검증된 데이터로 만든다.
 - **REA**: 저장소에 정의가 없어 새로 가정하지 않고 기존 관찰기·실행기·판정을 재사용했다.
 - **운영**: `DETOUR_FEATURES`에 `lab`이 있을 때만 연다(공유·투표 처리방침 반영 전). 명세: `docs/product/specs/LAB-01-add-a-feature.md`.
+- **저장소(D-061 neon 모드)**: 제안 근거는 `quick_ux.load_evidence`·`result_view.load_run`이 필요한 관찰·실행 기록만 받는다. 공유 캡처(`/t/<token>/shot.png`)는 처음 보는 진단이면 `pull_missing`, 캡처가 없으면 `ensure_observation`으로 받는다(새 인스턴스 회귀 테스트: `tests/test_storage_neon.py`).

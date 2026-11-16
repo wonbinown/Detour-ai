@@ -174,6 +174,39 @@ class NeonDiagnosisE2E(NeonBase):
         did = self.run_full()  # 보낼 주소가 없다: 웹이 작업 끝을 볼 때 result.tar.gz를 직접 가져온다
         self.check_fresh_instance(did)
 
+    def test_lab_evidence_and_shared_shot_from_fresh_instance(self):
+        """LAB-01(D-063) neon 모드: 새 인스턴스(data/ 비움)에서도 제안 근거(관찰 사실)와 공유 캡처를 저장소에서 받아 쓴다."""
+        self.enterContext(patch.dict(web_app.app.config, {"SECRET_KEY": "neon-lab-test"}))  # 운영은 ensure_secret이 넣는다(flash)
+        self.start_web_server()
+        did = self.run_full()
+        shutil.rmtree(self.web_root / "data")
+        reset_neon()
+        page = self.client.get(f"/d/{did}/lab").get_data(as_text=True)
+        self.assertIn('data-testid="lab-generate"', page)  # 관찰 기록을 받아 와서 제안 버튼이 보인다
+        self.assertNotIn('data-testid="lab-no-evidence"', page)
+        self.assertEqual(self.client.post(f"/d/{did}/lab").status_code, 303)
+        page = self.client.get(f"/d/{did}/lab").get_data(as_text=True)
+        self.assertIn('data-testid="lab-ideas"', page)
+        sid = re.search(r"/lab/([^/\"]+)/demo/", page).group(1)
+        self.assertEqual(self.client.post(f"/lab/{sid}/share", data={"with_shot": "yes"}).status_code, 303)
+        page = self.client.get(f"/d/{did}/lab").get_data(as_text=True)
+        token = re.search(r'data-testid="lab-share-url">[^<]*/t/([^<]+)</code>', page).group(1)
+
+        shutil.rmtree(self.web_root / "data")  # 공유 링크를 처음 여는 인스턴스
+        reset_neon()
+        stranger = web_app.app.test_client(use_cookies=False)
+        self.assertEqual(stranger.get(f"/t/{token}", follow_redirects=True).status_code, 200)
+        demo = stranger.get(f"/t/{token}/playful")  # 미션형 안이 첫 화면 캡처 위에서 진행된다
+        self.assertEqual(demo.status_code, 200)
+        self.assertIn(f"/t/{token}/shot.png", demo.get_data(as_text=True))
+        shot = stranger.get(f"/t/{token}/shot.png")
+        self.assertEqual(shot.status_code, 200)
+        self.assertTrue(shot.data.startswith(b"\x89PNG"))
+        self.assertEqual(stranger.get(f"/d/{did}").status_code, 404)  # 진단 리포트는 공개되지 않는다
+        # 공유 취소 뒤에는 캡처도 열리지 않는다
+        self.assertEqual(self.client.post(f"/lab/{sid}/share", data={"off": "1"}).status_code, 303)
+        self.assertEqual(stranger.get(f"/t/{token}/shot.png").status_code, 404)
+
 
 class JobEndpointSecurityTest(NeonBase):
     DID = "D20261116T010203_abcdef"
