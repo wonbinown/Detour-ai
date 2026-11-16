@@ -17,6 +17,10 @@ KEY = "test-secret-key-0123456789"
 ORIGIN = {"Origin": "http://localhost"}
 
 
+def store_visibility(root, did):
+    return (diagnosis.DiagnosisStore(root).load(did) or {}).get("visibility")
+
+
 class AuthTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="auth_"))
@@ -170,8 +174,12 @@ class AuthTest(unittest.TestCase):
         self.assertEqual(viewer.post("/workspaces/switch", data={"workspace_id": made["workspace_id"]}, headers=ORIGIN).status_code, 303)
         self.assertEqual(viewer.get(f"/d/{did}").status_code, 200)  # 읽기는 된다
         for path, data in (("/diagnoses", {"url": "https://x.example/"}), (f"/d/{did}/start", {}), (f"/d/{did}/resume", {}),
-                           (f"/d/{did}/task-set", {})):
+                           (f"/d/{did}/task-set", {}),
+                           # gstack 감사 H-3: 공개·공개 취소·멈춤·챌린지·문제 상태도 viewer에게 막는다
+                           (f"/d/{did}/cancel", {}), (f"/d/{did}/publish", {"pii_confirmed": "yes"}), (f"/d/{did}/withdraw", {}),
+                           (f"/d/{did}/challenge", {"task_id": "T-001"}), (f"/d/{did}/issues", {"task_id": "T-001", "status": "fixing"})):
             self.assertEqual(viewer.post(path, data=data, headers=ORIGIN).status_code, 403, path)
+        self.assertIsNone(store_visibility(self.root, did))  # 공개되지 않았다
         self.assertNotIn('href="/#new">새 진단', viewer.get("/runs").data.decode("utf-8"))
 
     # AC-8

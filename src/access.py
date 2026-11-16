@@ -34,7 +34,10 @@ LEGACY_ENDPOINTS = {"analyze", "run_task", "api_analyze", "api_run_task", "tasks
 WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "review_diagnosis_task", "create_task_set",
                    "task_set_new_version", "task_set_duplicate", "task_set_run", "add_run_review", "add_run_final",
                    "project_category", "project_site_link", "site_suggest", "contribution_new", "contribution_approve",
-                   "contribution_withdraw", "site_import_tasks", "share_diagnosis", "unshare_diagnosis"}
+                   "contribution_withdraw", "site_import_tasks", "share_diagnosis", "unshare_diagnosis",
+                   # viewer가 공간의 진단을 멈추거나 커뮤니티에 공개·공개 취소하고, 챌린지·문제 상태를 만들던 구멍(gstack 감사 2026-11-16,
+                   # docs/audits/gstack/03-code-review.md H-3). 이 경로들은 공간 소유(owns_diag)만 보고 역할은 보지 않았다
+                   "cancel_diagnosis", "publish_diagnosis", "withdraw_diagnosis", "challenge_new", "issue_status_new"}
 
 
 def _auth_flag() -> str:
