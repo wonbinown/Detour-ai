@@ -12,10 +12,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sqlite3
 from datetime import timedelta
+from functools import lru_cache
 from pathlib import Path
+
+from werkzeug.security import safe_join
 
 # Google AdSense: 광고 스크립트·광고 틀(iframe)·광고 이미지·측정 요청이 Google 도메인에서 온다
 _ADS = "https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.gstatic.com https://*.adtrafficquality.google"
@@ -33,8 +37,41 @@ def cookie_secure() -> bool:
     return os.environ.get("DETOUR_COOKIE_SECURE", default).strip() in ("1", "true", "yes", "on")
 
 
+# 정적 파일 캐시(gstack 감사 2026-11-16, docs/audits/gstack/04-lighthouse-report.md). 예전에는 Flask 기본값(no-cache)이라
+# 방문할 때마다 함수가 정적 파일을 다시 확인했고 Vercel CDN에도 남지 않았다.
+# - 템플릿이 url_for('static')로 만든 주소에는 내용 해시(?v=)가 붙는다 → 파일이 바뀌면 주소도 바뀌므로 1년 캐시해도 옛 파일을 쓰지 않는다.
+# - CSS가 상대 경로로 부르는 글꼴처럼 ?v=가 없는 주소는 하루만 캐시한다.
+# - s-maxage는 Vercel CDN용(함수 응답은 max-age만으로는 CDN에 남지 않는다). 쿠키를 심는 응답은 CDN에 올리지 않는다:
+#   다른 방문자에게 같은 익명 공간 쿠키가 가면 안 된다.
+STATIC_CACHE_VERSIONED = "public, max-age=31536000, s-maxage=31536000, immutable"
+STATIC_CACHE_PLAIN = "public, max-age=86400, s-maxage=86400"
+STATIC_CACHE_NO_CDN = "public, max-age=86400"
+
+
+@lru_cache(maxsize=1024)
+def _file_digest(path: str, mtime_ns: int, size: int) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()[:12]
+
+
+def static_version(static_folder: str, filename: str) -> str | None:
+    """정적 파일 내용의 짧은 해시(없는 파일·폴더 밖 경로는 None). 수정 시각·크기가 같으면 다시 읽지 않는다."""
+    path = safe_join(static_folder, filename)
+    if not path:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return _file_digest(path, st.st_mtime_ns, st.st_size)
+
+
 def apply(app) -> None:
     """앱 설정과 응답 보안 헤더. 로컬·운영 모두 같은 헤더를 쓴다(로컬에서 먼저 깨지는 것을 보도록)."""
+    from flask import request
     app.config.update(
         PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=cookie_secure(),
@@ -53,7 +90,21 @@ def apply(app) -> None:
         resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if cookie_secure():
             resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        if request.endpoint == "static" and resp.status_code in (200, 304):
+            if "Set-Cookie" in resp.headers:
+                resp.headers["Cache-Control"] = STATIC_CACHE_NO_CDN
+            elif request.args.get("v"):
+                resp.headers["Cache-Control"] = STATIC_CACHE_VERSIONED
+            else:
+                resp.headers["Cache-Control"] = STATIC_CACHE_PLAIN
         return resp
+
+    @app.url_defaults
+    def _static_cache_bust(endpoint, values):
+        if endpoint == "static" and "v" not in values and values.get("filename") and app.static_folder:
+            v = static_version(app.static_folder, values["filename"])
+            if v:
+                values["v"] = v
 
 
 def check(project_root: Path) -> list:

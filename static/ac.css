@@ -2,7 +2,8 @@
    기존 style.css·diagnosis.css·motion.css 위에 마지막으로 읽힌다. 규칙: docs/product/DETOUR_DESIGN.md
    - 흰 지면 + 큰 결론 제목 + 알약 버튼 + 연회색 판. 호박색은 경로·현재 위치·강조 밑줄·초점에만.
    - 기존 마크업·data-testid는 바꾸지 않고 표현만 바꾼다(테스트·JS 계약 유지). */
-@font-face { font-family: "Pretendard"; font-weight: 45 920; font-display: swap; src: url("fonts/PretendardVariable.woff2") format("woff2"); }
+/* Pretendard @font-face는 fonts/pretendard/pretendard.css(동적 하위 집합)에 있다. 예전 전체 글꼴(2 MB)은 모든 페이지가 받아
+   모바일 첫 화면이 늦고 글꼴이 바뀔 때 화면이 밀렸다(gstack 감사 2026-11-16, docs/audits/gstack/04-lighthouse-report.md) */
 
 :root {
   --body: "Pretendard", "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
