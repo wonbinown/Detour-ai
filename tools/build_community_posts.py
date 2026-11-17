@@ -1,4 +1,4 @@
-"""UX 커뮤니티 초기 글 6개(운영팀 초안)를 src/knowledge/community_posts_v1.json으로 만든다.
+"""UX 커뮤니티 운영팀 글(1차 9개 + 2차 11개, tools/community_posts_v2.py)을 src/knowledge/community_posts_v1.json으로 만든다.
 
 글은 운영팀 글로 공개·게시된다(2026-11-08 운영팀 결정). 사람이 고친 글은 덮어쓰지 않는다. 연구·가이드의 원문 근거는 2026-11-05에 원문을 직접 확인했다.
 사례·설계 노트는 이 저장소의 코드·로컬 실행 기록에서 확인한 것만 사실로 쓰고, 운영 반영 날짜를 밝힌다.
@@ -7,6 +7,8 @@
 """
 import json
 from pathlib import Path
+
+from community_posts_v2 import POSTS_V2  # 2차 운영팀 글(2026-11-17)
 
 OUT = Path(__file__).resolve().parents[1] / "src" / "knowledge" / "community_posts_v1.json"
 CHECKED = "2026-11-05"
@@ -447,5 +449,5 @@ AI가 내린 판정을 사용자가 그대로 믿어도 되는지 알 수 없으
 
 if __name__ == "__main__":
     OUT.write_text(json.dumps({"version": 1, "note": "UX 커뮤니티 초기 글(운영팀 글, 공개). tools/build_community_posts.py로 만든다.",
-                               "posts": POSTS}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(POSTS)}개 → {OUT}")
+                               "posts": POSTS + POSTS_V2}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(POSTS) + len(POSTS_V2)}개 → {OUT}")

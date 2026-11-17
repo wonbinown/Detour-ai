@@ -19,7 +19,10 @@ RUN = "20261031T070643674800Z_227eaf5d"
 SEED = __import__("json").loads(community_hub.POST_SEED_FILE.read_text(encoding="utf-8"))["posts"]
 SLUGS = ["error-suggestion", "ai-judgement-review", "explore-empty-next-step", "empty-community-first-screen",
          "execution-vs-task-failure", "review-notice-without-duplicates", "tasks-without-answers",
-         "tree-testing-menu-only", "pick-ux-issues-for-release"]
+         "tree-testing-menu-only", "pick-ux-issues-for-release",
+         "error-message-wording", "loading-or-stuck", "keyboard-focus-visible", "checkout-error-recovery", "signup-lost-input",
+         "ai-users-vs-people", "what-automation-cannot-check", "dropdown-three-options", "can-ai-replace-ux-testing",
+         "pretty-vs-findable", "menu-click-nothing-changes"]
 
 
 def titles(page: str) -> list:
