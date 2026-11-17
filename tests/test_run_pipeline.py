@@ -43,7 +43,7 @@ class RunPipelineTest(unittest.TestCase):
         self.assertEqual(report["model"], "fake-deterministic")
         self.assertEqual([e["verdict"] for e in report["executions"]], ["SUCCESS", "FAILURE"])
         saved = json.loads((self.tmp / "data" / "reports" / f"{report['run_id']}.json").read_text(encoding="utf-8"))
-        self.assertEqual(saved["executions"][1]["failure_category"], "potential_ux_friction")
+        self.assertEqual(saved["executions"][1]["failure_category"], "unknown_ambiguous")  # D-064
         for e in report["executions"]:
             for rel in e["files"].values():
                 self.assertTrue((self.tmp / rel).exists(), rel)

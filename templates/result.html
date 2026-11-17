@@ -172,11 +172,16 @@
     {% endif %}
   </div>
   {% endif %}
-  <ol class="findings">
-    {% for f in r.findings %}
+  {% set site_f = r.findings | selectattr('origin', 'equalto', 'site') | list %}
+  {% set other_f = r.findings | rejectattr('origin', 'equalto', 'site') | list %}
+  {% for group in [site_f, other_f] if group %}
+  {% if loop.first and site_f %}<h3 class="findings-group" data-testid="findings-site">사이트에서 확인할 후보</h3>
+  {% else %}<h3 class="findings-group" data-testid="findings-run">에이전트 실행·과제·평가 방법 기록 <span class="sub">사이트 문제로 단정하지 않습니다</span></h3>{% endif %}
+  <ol class="findings" start="{{ group[0].no }}">
+    {% for f in group %}
     {% set g = f.guidelines %}
     <li class="finding basis-{{ f.basis }} reveal" id="finding-{{ f.no }}" data-testid="finding" data-code="{{ f.code }}">
-      <p class="finding-title"><span class="basis">{{ f.basis_text }}</span>{{ f.title }}</p>
+      <p class="finding-title"><span class="basis">{{ f.basis_text }}</span>{% if f.origin != 'site' %}<span class="basis origin-{{ f.origin }}">{{ f.origin_text }}</span>{% endif %}{{ f.title }}</p>
       <dl>
         <div><dt>관찰된 문제</dt><dd>{{ f.evidence }}</dd></div>
         {% if f.evidence_steps %}
@@ -217,6 +222,7 @@
     </li>
     {% endfor %}
   </ol>
+  {% endfor %}
   {% if r.findings | selectattr('guidelines') | list %}
   <p class="small" data-testid="guideline-method">관련 공식 지침은 DETOUR UX 지식 자료 v0.1(WCAG 2.2·W3C COGA·GOV.UK·KRDS 원문)에서 BM25 검색으로 후보를 찾고,
     지침의 적용 범위와 요소 종류가 맞는 것만 붙였습니다. ‘관련 지침 · 증거 부족’은 이 실행이 그 지침을 판단할 증거를 다 모으지 못했다는 뜻이며, 어떤 항목도 위반 판정이 아닙니다.</p>

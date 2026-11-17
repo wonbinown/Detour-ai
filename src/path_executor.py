@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -55,6 +56,11 @@ VIEWPORT_HEIGHT = 800
 
 NAVIGATION_TIMEOUT_MS = 30_000
 RENDER_SETTLE_MS = 1_000
+# 첫 관찰·페이지 이동 뒤: 누를 수 있는 요소 수가 멈출 때까지 기다린다(D-064). 실사용 네이버(2026-11-17)에서
+# domcontentloaded + 1초 뒤 첫 관찰이 검색창만 보이는 빈 화면이라 에이전트가 요소 2~3개만 보고 결정했다.
+START_LOAD_WAIT_MS = 10_000
+RENDER_STABLE_MAX_MS = 4_000
+RENDER_STABLE_POLL_MS = 300
 CLICK_TIMEOUT_MS = 10_000
 
 MAX_STEPS = 8
@@ -201,8 +207,16 @@ _STEP_OBSERVE_JS = r"""
       text = collapseText(el.innerText);
     }
     const ariaLabel = el.getAttribute('aria-label');
+    // 보이는 글자가 없을 때 이름의 다른 출처(D-064): 안의 이미지 alt, title 속성, 입력칸 placeholder.
+    // '이름 없는 요소'로 잘못 보고하지 않고, 에이전트도 무엇인지 알 수 있게 한다.
+    let nameHint = null;
+    if (!text && !ariaLabel) {
+      const img = (tag === 'a' || tag === 'button') ? el.querySelector('img[alt]') : null;
+      nameHint = collapseText((img && img.getAttribute('alt')) || el.getAttribute('title') || '') || null;
+    }
+    const placeholder = (tag === 'input' || tag === 'textarea') ? (collapseText(el.getAttribute('placeholder') || '') || null) : null;
 
-    if ((tag === 'a' || tag === 'button') && !text && !ariaLabel) {
+    if ((tag === 'a' || tag === 'button') && !text && !ariaLabel && !nameHint) {
       continue; // 이름 없는 링크/버튼은 Gemini가 판단할 근거가 없다
     }
 
@@ -232,6 +246,8 @@ _STEP_OBSERVE_JS = r"""
       role: estimateRole(tag, inputType, el.getAttribute('role')),
       text: text,
       aria_label: ariaLabel,
+      name_hint: nameHint,
+      placeholder: placeholder,
       href: href,
       visible: true,
       in_viewport: inViewport(rect),
@@ -252,7 +268,20 @@ _STEP_OBSERVE_JS = r"""
     if (t) headings.push(t.slice(0, 120));
   }
 
-  return { elements: elements, headings: headings };
+  // 자동화 차단 화면 감지용 본문 앞부분(D-064). 기록·프롬프트에는 넣지 않는다.
+  const textHead = collapseText(document.body ? (document.body.innerText || '').slice(0, 2000) : '');
+  return { elements: elements, headings: headings, text_head: textHead };
+}
+"""
+
+_INTERACTIVE_COUNT_JS = r"""
+() => {
+  let n = 0;
+  for (const el of document.querySelectorAll('a, button, input, select, textarea')) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) n += 1;
+  }
+  return n;
 }
 """
 
@@ -320,6 +349,72 @@ def observe_step(page) -> dict:
 def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_MS) -> None:
     locator = page.locator(f'[{PE_ID_ATTR}="{element_id}"]')
     locator.first.click(timeout=timeout_ms)
+
+
+class ElementGoneError(Exception):
+    """관찰 뒤 페이지가 다시 그려져 고른 요소를 찾을 수 없음(같은 이름으로 다시 찾기도 실패)."""
+
+
+def element_name(e: dict | None) -> str | None:
+    """기록·화면용 요소 이름: 보이는 글자 → aria-label → 이미지 alt·title → placeholder."""
+    if not e:
+        return None
+    return e.get("text") or e.get("aria_label") or e.get("name_hint") or e.get("placeholder") or None
+
+
+def click_error_kind(error: Exception) -> str:
+    """클릭 실패 원인 종류(Playwright 메시지 기준). covered만 사이트 쪽 원인(겹친 요소) 후보다."""
+    msg = str(error)
+    if isinstance(error, ElementGoneError):
+        return "element_not_found"
+    if "intercepts pointer events" in msg:
+        return "covered"
+    if re.search(r"not visible|not stable|not enabled|outside of the viewport|element is detached", msg):
+        return "not_actionable"
+    if "waiting for locator" in msg and "locator resolved" not in msg:
+        return "element_not_found"
+    if "Timeout" in msg or "timeout" in msg:
+        return "timeout"
+    return "other"
+
+
+def _reresolve_element(page, chosen: dict) -> str | None:
+    """고른 요소의 표시가 사라졌을 때(동적으로 다시 그려짐), 같은 태그·이름·주소의 요소를 한 번 다시 찾는다."""
+    name = element_name(chosen)
+    if not name:
+        return None
+    for e in observe_step(page)["elements"]:
+        if e["tag"] == chosen.get("tag") and element_name(e) == name and (e.get("href") or "") == (chosen.get("href") or ""):
+            return e["element_id"]
+    return None
+
+
+def click_with_recovery(page, element_id: str, chosen: dict) -> dict | None:
+    """요소가 그대로 있으면 바로 클릭. 없으면 같은 이름으로 한 번 다시 찾아 클릭한다. 반환: 복구 기록 또는 None."""
+    if page.locator(f'[{PE_ID_ATTR}="{element_id}"]').count() > 0:
+        click_by_element_id(page, element_id)
+        return None
+    new_id = _reresolve_element(page, chosen)
+    if not new_id:
+        raise ElementGoneError(f"관찰 뒤 요소({element_id})가 페이지에서 사라졌고 같은 이름의 요소도 찾지 못했습니다")
+    click_by_element_id(page, new_id)
+    return {"kind": "reresolved_by_name", "element_id": new_id}
+
+
+def wait_render_stable(page, max_ms: int = RENDER_STABLE_MAX_MS, poll_ms: int = RENDER_STABLE_POLL_MS) -> dict:
+    """누를 수 있는 요소 수가 두 번 연속 같고 0보다 클 때까지(최대 max_ms) 기다린다."""
+    t0 = time.perf_counter()
+    counts = []
+    while True:
+        try:
+            counts.append(int(page.evaluate(_INTERACTIVE_COUNT_JS)))
+        except PlaywrightError:
+            counts.append(-1)
+        stable = len(counts) >= 2 and counts[-1] == counts[-2] and counts[-1] > 0
+        if stable or (time.perf_counter() - t0) * 1000 >= max_ms:
+            break
+        page.wait_for_timeout(poll_ms)
+    return {"waited_ms": round((time.perf_counter() - t0) * 1000, 1), "counts": counts[-8:], "stable": stable}
 
 
 def _observe_after_click(page) -> tuple:
@@ -616,6 +711,9 @@ def execute_path(
     prior_steps_for_prompt: list = []
     prev_signature = None
     popup_state = {"count": 0}
+    observed_counts: list = []  # 단계마다 관찰한 누를 수 있는 요소 수(첫 관찰이 덜 그려진 화면이었는지 판단용)
+    site_block = None
+    start_render = None
     status = None
     success = None
     stop_reason = None
@@ -660,7 +758,12 @@ def execute_path(
                     f"시작 URL에 접속할 수 없습니다: {task_info['start_url']}\n원본 오류: {e}"
                 ) from e
 
+            try:
+                page.wait_for_load_state("load", timeout=START_LOAD_WAIT_MS)
+            except PlaywrightTimeoutError:
+                pass
             page.wait_for_timeout(RENDER_SETTLE_MS)
+            start_render = wait_render_stable(page)
 
             try:
                 for step_no in range(1, max_steps + 1):
@@ -688,6 +791,7 @@ def execute_path(
                     url = browser_safety.redact_url(page.url)
                     title = page.title()
                     valid_ids = {e["element_id"] for e in elements}
+                    observed_counts.append(len(elements))
 
                     t0 = time.perf_counter()
                     screenshot_bytes = safe_screenshot(page)
@@ -705,6 +809,15 @@ def execute_path(
                             "headings": headings,
                         },
                     )
+
+                    block = browser_safety.detect_automation_block(title, observation.get("text_head"), len(elements))
+                    if block:
+                        status, success = "blocked_by_site", False
+                        site_block = {"step_no": step_no, "matched": block, "url": url,
+                                      "screenshot_path": _relative(project_root, screenshot_path)}
+                        stop_reason = (f"step {step_no}: 사이트가 자동화 접속을 막는 화면을 보여 멈췄습니다(문구 ‘{block}’). "
+                                       "보안 절차(캡차·제한 해제)는 시도하지 않습니다. 사이트 사용성 문제로 해석하지 않습니다.")
+                        break
 
                     user_prompt = build_step_user_prompt(
                         task_info["task"], url, title, elements, headings, prior_steps_for_prompt
@@ -747,9 +860,10 @@ def execute_path(
                     reason = decision["reason"]
 
                     element_text = None
+                    matched = None
                     if action == "click":
                         matched = next(e for e in elements if e["element_id"] == element_id)
-                        element_text = matched["text"] or matched.get("aria_label")
+                        element_text = element_name(matched)
 
                     signature = (url, action, element_id)
                     repeated = signature == prev_signature
@@ -779,15 +893,18 @@ def execute_path(
                         before_fp = _dom_fingerprint(elements)
 
                         t0 = time.perf_counter()
+                        recovery = None
                         try:
-                            click_by_element_id(page, element_id)
-                        except (PlaywrightTimeoutError, PlaywrightError) as e:
+                            recovery = click_with_recovery(page, element_id, matched)
+                        except (PlaywrightTimeoutError, PlaywrightError, ElementGoneError) as e:
                             click_error = e
                         click_ms = (time.perf_counter() - t0) * 1000
 
                         if click_error is None:
                             t0 = time.perf_counter()
                             _settle_after_navigation(page)
+                            if browser_safety.redact_url(page.url) != before_url:
+                                wait_render_stable(page)  # 새 페이지: 다 그려진 뒤 관찰한다(D-064)
                             settle_ms = (time.perf_counter() - t0) * 1000
 
                             t0 = time.perf_counter()
@@ -825,6 +942,8 @@ def execute_path(
                             )
                             if observe_failure:
                                 outcome["observation_failed"] = observe_failure
+                            if recovery:
+                                outcome["click_recovery"] = recovery
                         else:
                             outcome = _build_action_outcome(
                                 before_url,
@@ -836,6 +955,8 @@ def execute_path(
                                 popup_occurred=False,
                                 click_error=True,
                             )
+                            outcome["click_error_kind"] = click_error_kind(click_error)
+                            outcome["click_error_text"] = (str(click_error).splitlines() or [""])[0][:200]
 
                     total_ms = (time.perf_counter() - step_start) * 1000
                     if action == "click" and click_error is not None:
@@ -932,7 +1053,9 @@ def execute_path(
         "total_browser_ms": total_browser_ms,
         "final_state": final_state,
         "evidence_version": EVIDENCE_VERSION,
-        "conditions": {"viewport": viewport_used, "max_steps": max_steps, "max_run_seconds": max_run_seconds},
+        "conditions": {"viewport": viewport_used, "max_steps": max_steps, "max_run_seconds": max_run_seconds,
+                       "start_render": start_render, "observed_element_counts": observed_counts},
+        "site_block": site_block,
         "screenshot_policy": SCREENSHOT_POLICY,
         "safety": {
             "network_guard": guard_log.summary(),

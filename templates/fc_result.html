@@ -11,6 +11,8 @@
   <div><dt>첫 클릭까지</dt><dd>{% if m.first_click_ms is not none %}{{ '%.1f'|format(m.first_click_ms / 1000) }}초{% else %}—{% endif %}</dd></div>
   <div><dt>누른 곳</dt><dd>{{ m.element_text or ('누를 수 있는 요소가 아닌 곳' if m.relation == 'non_interactive' else '—') }}</dd></div>
   <div><dt>정답(만든 사람이 고름)</dt><dd>{% for t in snap.targets %}‘{{ t.text or '이름 없음' }}’{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>
+  <div><dt>과제 전체 성공</dt><dd data-testid="fc-task-success">측정 안 함(이 테스트는 첫 클릭만 잽니다)</dd></div>
+  {% if snap.ai_outcome %}<div><dt>AI 1회 실행 결과(따로 기록)</dt><dd data-testid="fc-ai-outcome">{{ snap.ai_outcome.text }}</dd></div>{% endif %}
   {% if snap.ai_first %}<div><dt>AI가 처음 누른 곳(1회 실행)</dt><dd>‘{{ snap.ai_first.text or '이름 없음' }}’{% if snap.ai_first.first_decision_ms %} · {{ '%.1f'|format(snap.ai_first.first_decision_ms / 1000) }}초(페이지 관찰·AI 판단 포함){% endif %}</dd></div>{% endif %}
 </dl>
 {% if m.time_check == 'failed' and a.result in ('hit', 'miss') %}<p class="me-help">기록된 시간이 서버 시간과 맞지 않아 시간은 표시하지 않습니다.</p>{% endif %}

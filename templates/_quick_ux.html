@@ -26,12 +26,14 @@
           <b>{{ f.title }}</b>{% if f.shown %}<span class="me-help"> · 화면에 {{ f.shown|length }}곳 표시</span>{% endif %}
         </button>
         <dl class="qx-detail">
-          <dt>확인한 사실</dt><dd>{{ f.fact }}{% if f.evidence %} <span class="qx-ev">{% for e in f.evidence %}<code>{{ e.text }}</code>{% endfor %}</span>{% endif %}</dd>
-          <dt>사용자에게 미치는 영향</dt><dd>{{ f.impact }}</dd>
+          <dt>확인한 사실(관찰 기록)</dt><dd>{{ f.fact }}{% if f.evidence %} <span class="qx-ev">{% for e in f.evidence %}<code>{{ e.text }}</code>{% endfor %}</span>{% endif %}</dd>
+          <dt>예상되는 영향(추정)</dt><dd>{{ f.impact }}</dd>
+          <dt>관련 지침</dt><dd>{{ f.basis }}</dd>
+          {% if f.exceptions %}<dt>예외·추가로 확인할 것</dt><dd>{{ f.exceptions }}</dd>{% endif %}
           <dt>개선 방법</dt><dd>{{ f.fix }}</dd>
-          <dt>근거</dt><dd>{{ f.basis }} · <span class="qx-cert">{{ f.certainty }}</span></dd>
+          <dt>확인 방식</dt><dd><span class="qx-cert">{{ f.verify or f.certainty }}</span></dd>
         </dl>
-        {% if f.code %}<div class="qx-code"><pre><code>{{ f.code }}</code></pre><button class="me-btn" type="button" data-copy-code>코드 복사</button></div>{% endif %}
+        {% if f.code %}<div class="qx-code"><p class="me-help">이 페이지에서 관찰한 요소로 만든 예시입니다. 괄호 안은 직접 채워야 합니다.</p><pre><code>{{ f.code }}</code></pre><button class="me-btn" type="button" data-copy-code>코드 복사</button></div>{% endif %}
       </li>
       {% endfor %}
     </ol>

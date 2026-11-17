@@ -40,14 +40,39 @@ _CLICK_COMMAND_RE = re.compile(r"(클릭|누른다|누르기|눌러|탭한다|cl
 # 제한 행동을 '실제로 하는' 과제만 거절한다. '로그인 버튼을 찾는다'처럼 찾기·확인만 하는 과제는 실행할 수 있다(D-044).
 # 예전에는 과제 문장 전체를 클릭 차단 목록에 대 '로그인'이라는 단어만으로 거절했다(실사용 detourai.co.kr, 2026-11-04).
 _PERFORM_RESTRICTED_RE = re.compile(
-    r"(로그인|로그아웃|회원\s*가입|가입|결제|구매|주문|제출|신청|예약|등록|삭제|탈퇴|인증|송금|이체|업로드|작성)\s*(을|를)?\s*"
-    r"(한다|하다|하기|해서|하여|하고|해야|한\s*(뒤|후|다음)|후|뒤|완료|된\s*상태)"
+    r"(로그인|로그아웃|회원\s*가입|가입|결제|구매|주문|제출|신청|예약|등록|삭제|탈퇴|인증|송금|이체|업로드|작성|신고|문의)\s*(을|를)?\s*"
+    r"(한다|하다|하기|해서|하여|하고|해야|한\s*(뒤|후|다음)|후|뒤|완료|된\s*상태|진행\s*(한다|하기|해서|하여|하고))"
     r"|(비밀번호|아이디)\s*(을|를)?\s*(재설정|변경|초기화)\s*(한다|하기|해서)")
 _FIND_INTENT_RE = re.compile(r"(찾는다|찾기|찾아|확인한다|확인하기|알아본다|어디|위치|있는지|방법|조건|안내|\bfind\b|\blocate\b)",
                              re.IGNORECASE)
 # 방문자 자신이 아니라 사용자·에이전트·서비스를 주어로 쓴 과제는 사이트 설명·제품 목표이지 방문자의 행동이 아니다
 _META_GOAL_RE = re.compile(r"(사용자가|방문자가|에이전트가|에이전트를|에이전트의|\bAI agent|\bthe users?\b)", re.IGNORECASE)
 PAGE_COPY_RATIO = 0.8
+# 에이전트가 할 수 없는 과제(D-064): DETOUR 에이전트는 클릭만 한다(글자·검색어 입력 없음). 입력이 있어야 끝나는 과제는
+# AI 수행에서 뺀다(사람 테스트로는 쓸 수 있다). 실사용 근거: 운영 네이버 진단(2026-11-17) '궁금한 주제를 검색해…'.
+_NEEDS_TEXT_INPUT_RE = re.compile(
+    r"(검색|입력|작성|타이핑|기입)\s*(해|하여|하고|한다|하기|한\s*(뒤|후|다음)|해서|하면|해\s*본다)|\b(type|search for|fill in)\b",
+    re.IGNORECASE)
+# 대상이 정해지지 않은 과제(D-064): 무엇을 찾는지 특정되지 않으면 성공을 객관적으로 판정할 수 없다('관심 있는 뉴스').
+_VAGUE_TARGET_RE = re.compile(
+    r"궁금한|관심\s*(있는|가는)|원하는|마음에\s*드는|좋아하는|흥미로운|흥미\s*있는|아무\s*(거|것|곳|항목|글|기사)|적당한|임의의|마음대로")
+# 성공 기준의 주관적인 말: 판정자가 '관련됐다'를 스스로 정하게 된다
+_SUBJECTIVE_CRITERION_RE = re.compile(r"관련(된|\s*있는)|관심\s*있는|궁금한|원하는|적절한|충분한|만족스러운|흥미로운")
+
+
+def needs_text_input(goal: str) -> bool:
+    """검색어·글자를 입력해야 끝나는 과제인가(클릭만 하는 에이전트는 할 수 없다)."""
+    return bool(_NEEDS_TEXT_INPUT_RE.search(goal or ""))
+
+
+def vague_target(goal: str) -> str | None:
+    """대상을 정하지 않는 말(예: '관심 있는')이 있으면 그 말, 없으면 None."""
+    m = _VAGUE_TARGET_RE.search(goal or "")
+    return m.group(0) if m else None
+
+
+def subjective_criteria(criteria: list) -> list:
+    return [c.get("criterion_id") for c in criteria or [] if _SUBJECTIVE_CRITERION_RE.search(str(c.get("criterion") or ""))]
 
 
 def requires_restricted_action(goal: str) -> bool:
@@ -98,6 +123,8 @@ SUCCESS_CRITERIA_SYSTEM_PROMPT = """당신은 웹 사용성 실험의 평가 설
 - 목표가 로그인·회원가입·결제 '하는 곳을 찾는' 것이면, 그 버튼·링크·화면이 보이는 상태가 성공 기준이다.
   로그인된 상태나 결제 완료를 기준으로 쓰지 않는다.
 - 목표 문장에 끝 상태가 없어 화면으로 확인할 수 없으면(예: "서비스를 이해한다") 빈 배열을 반환한다.
+- "관련된 결과", "관심 있는 기사"처럼 판정자가 스스로 정해야 하는 말은 쓰지 않는다. 화면에 나타날 구체적인 제목·문구·
+  주소 일부로 쓴다. 그렇게 쓸 수 없으면 빈 배열을 반환한다.
 - 1~3개. observable_signal에는 화면에 나타날 단서(제목, 문구, 버튼 이름 등)를 짧게 쓴다.
 - evidence_ids에는 입력 Evidence에 실제로 존재하는 ID만 쓴다. 근거가 없으면 빈 배열.
 - already_met_on_start_page: 입력 Evidence(시작 페이지)만으로 성공 기준이 이미 모두 충족돼 있어, 다른 화면으로
@@ -191,6 +218,13 @@ def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: li
     if restricted:
         issues.append("requires_restricted_action")
 
+    text_input = needs_text_input(goal)
+    if text_input:
+        issues.append("needs_text_input")
+    vague = vague_target(goal)
+    if vague:
+        issues.append("vague_target")
+
     if _META_GOAL_RE.search(goal):
         issues.append("meta_goal_not_user_action")
     copied = None if user_written else copied_page_text(goal, page, content_blocks)
@@ -215,6 +249,8 @@ def check_task_rules(task: dict, prior_goals: list, valid_ids: set, elements: li
         "unknown_evidence_ids": unknown,
         "specific": specific,
         "requires_restricted_action": restricted,
+        "needs_text_input": text_input,
+        "vague_target": vague,
         "copied_page_text": copied,
         "duplicate_of": duplicate_of,
         "leaked_labels": leaks,
@@ -274,6 +310,8 @@ def validate_tasks(
                                SUCCESS_CRITERIA_SCHEMA)
                 criteria, criteria_errors = validate_success_criteria(raw, valid_ids)
                 criteria = criteria or []
+                if subjective_criteria(criteria):
+                    rules["warnings"].append("subjective_criterion")
                 # 실행 전 예측: 시작 화면에서 이미 끝나는 과제(실행 후에는 클릭 0회로 확인된다, D-013)
                 if isinstance(raw, dict) and raw.get("already_met_on_start_page") is True:
                     rules["warnings"].append("likely_met_on_start_page")

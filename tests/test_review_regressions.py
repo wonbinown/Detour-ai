@@ -229,7 +229,7 @@ class SecondRoundTest(unittest.TestCase):
                  {"step_no": 2, "url": "https://s.example/", "action": "click", "element_text": "지도",
                   "outcome": {"action_effect": "popup_blocked"}}, FINISH_FAIL]
         titles = [f["title"] for f in _view({"steps": steps}, _judgement("FAILURE", "unknown_ambiguous"))["findings"]]
-        self.assertIn("클릭이 실행되지 않은 요소가 있었습니다", titles)
+        self.assertIn("자동화 클릭이 실행되지 않았습니다", titles)  # D-064: 사이트 문제 문구가 아니라 자동화 실패로
         self.assertIn("새 창으로 열리는 링크가 있었습니다", titles)
         self.assertNotIn("실패 원인을 특정할 신호가 없습니다", titles)
 

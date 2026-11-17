@@ -24,6 +24,7 @@ from . import community_hub, platform_db, result_view
 PLAY_SECONDS = 60
 DEADLINE_GRACE_S = 20          # 화면 이미지를 미리 받는 시간(시작 시각은 서버가 시도를 만든 때)
 TIME_TOLERANCE_MS = 2000       # 클라이언트 시간이 서버 경과 시간보다 이만큼 넘게 앞서면 시간 검증 실패
+MIN_HUMAN_MS = 150             # 화면을 본 뒤 이보다 빠른 첫 클릭은 사람의 반응으로 보기 어렵다 → 시간 검증 실패(리뷰 L-2)
 MAX_EVENTS = 200               # 시도 하나
 MAX_BATCH = 50                 # 전송 한 번
 MAX_POSTS_PER_SECOND = 5
@@ -64,9 +65,14 @@ RESULT_TEXT = {"reached": "저장된 목적지 화면에 도달함", "timed_out"
                "hit": "첫 클릭: 정답 위치", "miss": "첫 클릭: 다른 곳"}  # 첫 클릭 테스트(D-059)도 같은 기록 목록에 보인다
 # 챌린지를 만들 수 없는 이유(설계 §3-1)
 REASONS = {
-    "run_failed": ("진단 실행 실패", "진단이 끝까지 실행되지 않아 챌린지를 만들 수 없습니다. 사이트 문제가 아니라 실행 중 오류입니다."),
-    "blocked": ("사이트 접속 차단", "사이트가 자동 접속을 막았거나 화면이 열리지 않아 화면을 저장하지 못했습니다."),
-    "ai_failed": ("AI 과제 수행 실패", "AI가 이 과제를 끝내지 못해, 확인된 목적지 화면이 없습니다. (사람이 먼저 하는 방식은 준비 중입니다)"),
+    "run_failed": ("AI 실행 오류", "AI 실행이 도중에 오류로 멈춰 AI 결과를 판정할 수 없습니다. 사이트 문제로 단정하지 않습니다. "
+                   "사람 테스트(첫 클릭)는 따로 만들 수 있습니다."),
+    "blocked": ("사이트 접속 차단", "사이트가 자동 접속을 막았거나 화면이 열리지 않아 AI가 화면을 저장하지 못했습니다(사람 방문자와 다를 수 있음). "
+                "사람 테스트(첫 클릭)는 따로 만들 수 있습니다."),
+    "ai_failed": ("AI가 목적지에 도달하지 못함", "60초 챌린지는 AI가 실제로 지나간 화면을 사람이 따라가는 방식이라, 확인된 목적지 화면이 없으면 "
+                  "만들 수 없습니다. 사람 테스트(첫 클릭)는 AI 결과와 상관없이 만들 수 있습니다."),
+    "agent_unrunnable": ("AI가 수행할 수 없는 과제", "글자 입력이 필요하거나 대상이 정해지지 않아 AI 수행에서 뺀 과제입니다. "
+                         "사람 테스트(첫 클릭)로는 만들 수 있습니다(대상이 모호하면 문장을 고쳐서)."),
     "no_evidence": ("화면 증거 부족", "목적지는 확인됐지만 걸어갈 화면이 다 저장되지 않았습니다."),
     "no_path": ("걸어갈 경로 없음", "AI가 화면을 바꾸는 클릭 없이 끝낸 과제라 사람이 걸어갈 경로가 없습니다."),
     "private": ("원본 진단 비공개", "챌린지는 커뮤니티에 공개한 진단에서만 만들 수 있습니다. 공개 전에 개인정보 확인을 거칩니다."),
@@ -197,6 +203,8 @@ def eligibility(root: Path, diag: dict, task: dict) -> dict:
         title, text = REASONS[code]
         return {"ok": False, "reason": code, "title": title, "text": text, "run": None}
 
+    if task.get("status") == "rejected":
+        return no("agent_unrunnable")
     if task.get("status") == "error" or (diag.get("status") == "failed" and task.get("status") != "done"):
         return no("run_failed")
     if task.get("status") != "done" or not task.get("path_run_id"):
@@ -328,7 +336,8 @@ def ensure_source_public(root: Path, ch: dict) -> bool:
 
 
 # ── 사람 시도 ──
-def start_attempt(root: Path, ch: dict, participant: str, persona: str, consent: bool, client: dict) -> str:
+def start_attempt(root: Path, ch: dict, participant: str, persona: str, consent: bool, client: dict,
+                  outcome_basis: str = "capture_destination") -> str:
     if ch["status"] != "open":
         raise ChallengeError("닫힌 챌린지입니다.", 404)
     if not consent:
@@ -350,9 +359,9 @@ def start_attempt(root: Path, ch: dict, participant: str, persona: str, consent:
         aid = _id("at_")
         conn.execute("INSERT INTO challenge_attempts (id, challenge_id, actor_kind, origin, participant, persona, consent_at, started_at, "
                      "deadline_at, status, outcome_basis, client, capture_mode) VALUES (?, ?, 'human', 'live_play', ?, ?, ?, ?, ?, 'active', "
-                     "'capture_destination', ?, 'capture')",
+                     "?, ?, 'capture')",
                      (aid, ch["id"], participant, persona if persona in PERSONAS else None, _iso(now), _iso(now),
-                      _iso(now + timedelta(seconds=PLAY_SECONDS + DEADLINE_GRACE_S)), json.dumps(client)))
+                      _iso(now + timedelta(seconds=PLAY_SECONDS + DEADLINE_GRACE_S)), outcome_basis, json.dumps(client)))
         conn.commit()
     return aid
 
@@ -463,7 +472,8 @@ def human_metrics(attempt: dict, events: list) -> dict:
     server_ms = None
     if attempt.get("ended_at"):
         server_ms = (_parse(attempt["ended_at"]) - _parse(attempt["started_at"])).total_seconds() * 1000
-    time_ok = end_t is not None and end_t <= PLAY_SECONDS * 1000 + 1000 and (server_ms is None or end_t <= server_ms + TIME_TOLERANCE_MS)
+    time_ok = (end_t is not None and end_t <= PLAY_SECONDS * 1000 + 1000 and (server_ms is None or end_t <= server_ms + TIME_TOLERANCE_MS)
+               and (not clicks or clicks[0]["t_ms"] >= MIN_HUMAN_MS))
     rel = lambda r: sum(1 for e in clicks if e["path_relation"] == r)  # noqa: E731
     return {"human_interaction_time": end_t if time_ok else None, "human_first_click_time": clicks[0]["t_ms"] if clicks and time_ok else None,
             "human_click_count": len(clicks), "on_ai_path_clicks": rel("on_ai_path"), "unobserved_clicks": rel("unobserved"),

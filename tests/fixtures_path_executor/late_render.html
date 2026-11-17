@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>Late Render</title></head>
+<body>
+  <div id="app"></div>
+  <script>
+    // 첫 화면이 1.5초 뒤에 그려지는 사이트(실사용 네이버처럼 domcontentloaded + 1초 뒤에도 비어 있음)
+    setTimeout(function () {
+      var app = document.getElementById("app");
+      for (var i = 1; i <= 30; i++) {
+        var a = document.createElement("a");
+        a.href = "download_target.html#" + i;
+        a.textContent = "Late Link " + i;
+        a.style.display = "block";
+        app.appendChild(a);
+      }
+    }, 1500);
+  </script>
+</body>
+</html>

@@ -4,7 +4,9 @@
 {# 첫 클릭 테스트 만들기(D-059): 진단 소유자가 과제와 정답 요소(첫 화면에 실제로 관찰된 것 중 1~3개)를 고른다 #}
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.site }} 진단 리포트</a><span aria-hidden="true">›</span><span>첫 클릭 테스트 만들기</span></nav>
 <h1 class="page-title">첫 클릭 테스트 만들기</h1>
-<p class="lede">참여자는 첫 화면에서 과제를 이루려면 어디를 먼저 누를지 고릅니다. 정답은 이 사이트를 아는 당신이 첫 화면에 실제로 있는 요소 중에서 고릅니다.</p>
+<p class="lede">참여자는 첫 화면에서 과제를 이루려면 어디를 먼저 누를지 고릅니다. 정답은 이 사이트를 아는 당신이 첫 화면에 실제로 있는 요소 중에서 고릅니다.
+  AI가 이 과제에 성공했는지와 상관없이 만들 수 있고, 사람의 결과는 AI 결과와 따로 기록합니다.</p>
+<p class="me-help" data-testid="fc-scope">이 테스트는 <b>첫 클릭만</b> 잽니다. 참여자가 과제 전체를 끝냈는지는 재지 않으며 ‘측정 안 함’으로 남깁니다(근거 없이 성공으로 판정하지 않음).</p>
 {% set rows_ok = s.rows|selectattr('ok')|list %}
 {% if not s.rows %}
 <div class="rl-empty"><p>이 진단에는 테스트로 쓸 과제가 없습니다.</p></div>
@@ -14,9 +16,19 @@
 {% else %}
 <form class="fc-new" method="post" data-testid="fc-new-form">
   <fieldset class="cm-card"><legend class="cm-card-h">1. 미션(과제) 고르기</legend>
-    {% for r in s.rows %}<label class="cm-radio"><input type="radio" name="task_id" value="{{ r.task.task_id }}" data-suggest="{{ r.suggest|join(',') }}"{% if not r.ok %} disabled{% endif %}{% if r.ok and r is sameas rows_ok[0] %} checked{% endif %}>
+    {% set want = request.args.get('task') %}{% set first_ok = (rows_ok|selectattr('task.task_id', 'equalto', want)|list or rows_ok)[0] %}
+    {% for r in s.rows %}<div class="fc-task"><label class="cm-radio"><input type="radio" name="task_id" value="{{ r.task.task_id }}" data-suggest="{{ r.suggest|join(',') }}"{% if not r.ok %} disabled{% endif %}{% if r.ok and r is sameas first_ok %} checked{% endif %}>
       <span><b>{{ r.task.goal }}</b>{% if existing.get(r.task.task_id) %} <a class="text-link" href="{{ url_for('fc_intro', cid=existing[r.task.task_id]) }}">이미 만든 테스트</a>{% endif %}
-      {% if r.ai %}<span class="me-help"> · AI 1회 실행에서 처음 누른 곳: ‘{{ r.ai.text or '이름 없음' }}’{% if r.suggest %} (아래에 미리 골라 둠){% endif %}</span>{% endif %}</span></label>{% endfor %}
+      {% if r.human_only %}<span class="cm-kind-chip" data-testid="fc-human-only">AI 수행 불가 과제{% if 'needs_text_input' in r.human_only %} · 글자 입력 필요{% endif %}{% if r.needs_edit %} · 대상을 고쳐 써야 함{% endif %}</span>{% endif %}
+      {% if r.ai_outcome %}<span class="me-help" data-testid="fc-ai-outcome"> · AI 1회 실행: {{ r.ai_outcome.text }}</span>{% endif %}
+      {% if r.ai %}<span class="me-help"> · AI가 처음 누른 곳: ‘{{ r.ai.text or '이름 없음' }}’{% if r.suggest %} (AI가 도달한 과제라 아래에 미리 골라 둠){% else %} (AI가 도달하지 못해 정답으로 미리 고르지 않음){% endif %}</span>{% endif %}</span></label>
+      <div class="fc-task-edit">
+        <label class="me-label" for="goal_{{ r.task.task_id }}">참여자에게 보일 과제 문장{% if r.needs_edit %} <b>(무엇을 찾는지 구체적으로 고쳐 주세요)</b>{% endif %}</label>
+        <input class="me-input" id="goal_{{ r.task.task_id }}" name="goal_{{ r.task.task_id }}" value="{{ r.task.goal }}" maxlength="120"{% if not r.ok %} disabled{% endif %}>
+        <label class="me-label" for="criteria_{{ r.task.task_id }}">과제 완료 기준(선택, 줄마다 하나·최대 3줄)</label>
+        <textarea class="me-input" id="criteria_{{ r.task.task_id }}" name="criteria_{{ r.task.task_id }}" rows="2" maxlength="400" placeholder="예: 운영시간이 적힌 고객센터 안내 화면이 열린다"{% if not r.ok %} disabled{% endif %}></textarea>
+        <p class="me-help">기록용입니다. 참여자에게 보이지 않고 자동 판정에 쓰지 않습니다. AI가 도달하지 못한 목적지는 당신이 직접 확인하기 전까지 ‘미확인’입니다.</p>
+      </div></div>{% endfor %}
   </fieldset>
   <fieldset class="cm-card fc-pick"><legend class="cm-card-h">2. 정답 요소 고르기(1~3개)</legend>
     <p class="me-help">첫 화면에 보이는 누를 수 있는 요소입니다. 번호는 왼쪽 화면의 칸 번호와 같습니다.</p>

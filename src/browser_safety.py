@@ -310,6 +310,27 @@ class ActionDecision:
     reason: str
 
 
+# 사이트가 자동화·비정상 접속을 막는 화면(D-064). 이런 화면의 보안 절차(캡차·'제한 해제')는 시도하지 않고 멈춘다.
+# 실사용 근거: 운영 네이버 진단(2026-11-17) 'AI 검색' 클릭 뒤 "검색 서비스 이용이 제한되었습니다" 화면에서 에이전트가 '제한 해제'를 눌렀다.
+# 오탐을 줄이려고 (1) 강한 문구는 제목·본문 앞부분, (2) 약한 문구(captcha·access denied 등)는 제목에서만 보고,
+# (3) 누를 수 있는 요소가 적은(차단 화면은 보통 단순하다) 화면에서만 차단으로 본다.
+_AUTOMATION_BLOCK_STRONG_RE = re.compile(
+    r"검색\s*서비스\s*이용이\s*제한|비정상적인\s*(검색|접근|트래픽|움직임|요청)|자동\s*입력\s*방지|보안\s*절차를\s*통과|"
+    r"로봇이\s*아닙니다|unusual traffic|are you a robot|verify (that )?you are (a )?human|checking your browser|"
+    r"attention required", re.I)
+_AUTOMATION_BLOCK_TITLE_RE = re.compile(r"captcha|access denied|request blocked|just a moment", re.I)
+AUTOMATION_BLOCK_MAX_ELEMENTS = 15
+
+
+def detect_automation_block(title: str | None, text_head: str | None, element_count: int) -> str | None:
+    """자동화 차단 화면이면 걸린 문구, 아니면 None. element_count는 관찰한 누를 수 있는 요소 수."""
+    if element_count > AUTOMATION_BLOCK_MAX_ELEMENTS:
+        return None
+    m = _AUTOMATION_BLOCK_STRONG_RE.search(f"{title or ''}\n{(text_head or '')[:1500]}") or \
+        _AUTOMATION_BLOCK_TITLE_RE.search(title or "")
+    return m.group(0) if m else None
+
+
 def check_action(action: str, element: dict | None) -> ActionDecision:
     """Executor의 행동을 실행 전에 검사한다. element는 Executor 관찰의 요소 dict이며
     선택적으로 form_method(get/post/None), is_submit(bool)를 포함할 수 있다."""

@@ -76,7 +76,7 @@ def _clip(value):
 
 
 def _prompt_elements(elements: list) -> list:
-    keep = ("element_id", "tag", "role", "text", "aria_label", "href", "in_viewport")
+    keep = ("element_id", "tag", "role", "text", "aria_label", "name_hint", "placeholder", "href", "in_viewport")
     return [{k: _clip(e.get(k)) for k in keep if k in e} for e in elements]
 
 

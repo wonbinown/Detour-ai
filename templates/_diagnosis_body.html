@@ -288,6 +288,15 @@
   {% else %}
   <p class="empty-state">기록에서 걸림돌 신호가 나오지 않았습니다. 에이전트 한 번의 실행이므로 사람에게도 쉽다고 단정할 수는 없습니다.</p>
   {% endif %}
+  {% if rep.run_notes %}
+  <div class="run-notes" data-testid="run-notes">
+    <h3 class="findings-group">에이전트 실행·과제 기록 <span class="sub">사이트 문제로 단정하지 않습니다</span></h3>
+    <p class="small">에이전트·자동화·과제 정의에서 생긴 일입니다. 사이트를 고칠 근거로 쓰지 말고, 필요하면 사람 테스트로 확인하세요.</p>
+    <ul class="issue-list">{% for f in rep.run_notes %}
+      <li class="issue basis-{{ f.basis }}"><a href="{{ f.url }}"><span class="issue-top"><span class="basis origin-{{ f.origin }}">{{ f.origin_text }}</span><span class="issue-title">{{ f.title }}</span></span>
+        <span class="issue-task">과제: {{ f.goal }}</span></a></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
 </section>
 <section aria-labelledby="tasks-title">
   <h2 class="section-title" id="tasks-title">과제별로 지나간 길</h2>

@@ -41,6 +41,7 @@ EXECUTOR_STATUS_TEXT = {
     "max_steps_exceeded": "최대 단계 수 초과",
     "time_budget_exceeded": "실행 시간 초과",
     "blocked_by_policy": "안전 정책으로 중단",
+    "blocked_by_site": "사이트의 자동화 차단 화면에서 중단",
     "error": "오류로 중단",
 }
 
@@ -48,13 +49,14 @@ CATEGORY_TEXT = {
     "observation_failure": "화면 관찰 실패",
     "perception_error": "화면 내용을 잘못 읽음",
     "reasoning_error": "에이전트의 판단 오류",
-    "action_execution_error": "클릭 실행 실패",
+    "action_execution_error": "자동화 클릭 실행 실패",
     "environment_failure": "환경 문제(네트워크·사이트)",
     "service_error": "DETOUR 서비스 오류(LLM 호출·판정 실패)",
     "access_restriction": "접근 제한(로그인·결제 등)",
     "task_specification_error": "과제 정의 문제",
     "potential_ux_friction": "UX 문제 후보",
-    "unknown_ambiguous": "원인 불명",
+    "unknown_ambiguous": "원인 미확정",
+    "automation_blocked": "사이트가 자동화 접속을 막음",
 }
 _CATEGORY_RE_GLOSS = re.compile(r"\b(" + "|".join(CATEGORY_TEXT) + r")\b(\([^)]*\))?")
 
@@ -66,7 +68,7 @@ EFFECT_TEXT = {
     "no_observable_change": "변화 미관측",
     "popup_blocked": "새 창(따라가지 않음)",
     "blocked_by_policy": "안전 정책이 차단",
-    "error": "클릭 실패",
+    "error": "클릭 실행 실패(자동화)",
 }
 
 # 과제 선택 화면의 검증 사유(task_validator 코드 → 사용자 문구)
@@ -75,6 +77,9 @@ VALIDATION_TEXT = {
     "ui_command_not_user_goal": "사용자 목표가 아니라 클릭 지시문임",
     "too_vague": "목표가 너무 모호함",
     "requires_restricted_action": "로그인·결제·제출이 필요함",
+    "needs_text_input": "검색어 같은 글자 입력이 필요함(에이전트는 클릭만 가능) — 사람 테스트로는 쓸 수 있음",
+    "vague_target": "무엇을 찾는지 정해지지 않음(예: ‘관심 있는’) — 대상을 구체적으로 고쳐 쓰면 다시 검증",
+    "subjective_criterion": "성공 기준에 ‘관련된’처럼 판정자가 정해야 하는 말이 있음",
     "duplicate": "다른 후보와 중복",
     "no_verifiable_success_criteria": "성공 여부를 확인할 기준을 만들 수 없음",
     "label_leakage_risk": "과제 문장에 메뉴 이름이 그대로 들어 있어 길찾기보다 글자 맞추기가 될 수 있음",
@@ -401,12 +406,29 @@ LOW_LABEL_CLARITY = 50
 LOW_CHOICE_CLARITY = 40
 
 
+# 발견의 출처(D-064): '사이트에서 확인할 후보'와 '에이전트·자동화 기록', '과제 정의', '평가 방법'을 섞지 않는다.
+# 에이전트의 탐색 행동(되돌아옴·반복)과 자동화 클릭 실패는 사이트 문제의 근거가 아니다(CLAUDE.md 원칙 4).
+FINDING_ORIGIN = {
+    "no_change": "site", "nav_failure": "site", "label_unclear": "site", "choice_crowded": "site", "clean_success": "site",
+    "click_covered": "site",
+    "click_failed": "agent", "backtrack": "agent", "repeat": "agent", "env_issue": "agent", "site_blocked": "agent",
+    "task_unrunnable": "task",
+    "policy_block": "method", "login_wall": "method", "new_window": "method", "zero_click": "method",
+    "no_verdict": "method", "indeterminate": "method", "no_more_signals": "method",
+}
+ORIGIN_TEXT = {"site": "사이트 확인 후보", "agent": "에이전트·자동화 기록", "task": "과제 정의 문제", "method": "평가 방법"}
+ORIGIN_ORDER = {"site": 0, "task": 1, "agent": 2, "method": 3}
+
+
 def _finding(title, evidence, why, suggestion, basis, code, steps=None, element=None):
     """basis: 'measured'(직접 센 값), 'estimated'(휴리스틱·LLM 추정), 'method'(평가 방법에 관한 안내).
-    code: 발견 종류(지침 연결 키, src/guidelines.py). steps: 근거가 있는 단계 번호. element: 클릭한 요소(text·role)."""
+    code: 발견 종류(지침 연결 키, src/guidelines.py). steps: 근거가 있는 단계 번호. element: 클릭한 요소(text·role).
+    origin: 사이트 후보(site)만 사이트 리포트의 '먼저 볼 문제'·공식 지침·커뮤니티 문제 유형에 쓴다(D-064)."""
+    origin = FINDING_ORIGIN.get(code, "method")
     return {"title": title, "evidence": evidence, "why": why, "suggestion": suggestion, "basis": basis,
             "basis_text": {"measured": "측정", "estimated": "추정", "method": "평가 방법"}[basis],
-            "code": code, "steps": sorted(set(steps or [])), "element": element}
+            "code": code, "steps": sorted(set(steps or [])), "element": element,
+            "origin": origin, "origin_text": ORIGIN_TEXT[origin]}
 
 
 def load_clicked_elements(project_root: Path, path_result: dict) -> dict:
@@ -477,12 +499,25 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
     failed_clicks = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "error"]
     if failed_clicks:
         names = ", ".join(element_ref(s.get("element_text")) for s in failed_clicks[:3])
-        findings.append(_finding(
-            "클릭이 실행되지 않은 요소가 있었습니다",
-            f"{names} 클릭이 실패했습니다({len(failed_clicks)}회). 요소가 가려졌거나 응답이 없었을 수 있습니다.",
-            "다른 요소에 가려져 누를 수 없다면 사람도 같은 곳에서 막힙니다. 자동화 도구의 한계일 수도 있습니다.",
-            "그 요소 위에 팝업·배너·고정 메뉴가 겹치지 않는지 확인하세요.",
-            "measured", "click_failed", [s.get("step_no") for s in failed_clicks], el(failed_clicks[0])))
+        kinds = outcome_judge.click_error_kinds(path_result)
+        step_nos = [s.get("step_no") for s in failed_clicks]
+        if "covered" in kinds:  # 겹친 요소가 클릭을 가로챘다는 브라우저 기록이 있을 때만 사이트 후보
+            findings.append(_finding(
+                "고른 요소 위에 다른 요소가 겹쳐 클릭되지 않았습니다",
+                f"{names} 클릭을 다른 요소가 가로챘습니다(브라우저 기록: intercepts pointer events).",
+                "겹친 팝업·배너·고정 메뉴라면 사람도 같은 곳에서 막힐 수 있습니다. 자동화 도구에서만 생기는 겹침일 수도 있습니다.",
+                "그 단계 화면에서 요소 위에 팝업·배너·고정 메뉴가 겹쳐 있는지 사람이 확인하세요.",
+                "measured", "click_covered", step_nos, el(failed_clicks[0])))
+        else:
+            gone = "element_not_found" in kinds
+            findings.append(_finding(
+                "자동화 클릭이 실행되지 않았습니다",
+                f"{names} 클릭을 브라우저 자동화가 실행하지 못했습니다({len(failed_clicks)}회). "
+                + ("관찰한 뒤 페이지가 다시 그려져 그 요소를 찾지 못했습니다(자동으로 바뀌는 영역 등)." if gone
+                   else "원인은 기록만으로 확인되지 않았습니다(겹침 기록은 없음)."),
+                "에이전트 실행의 실패이며, 사람도 같은 곳에서 막힌다는 근거가 아닙니다.",
+                "사이트를 고칠 근거로 쓰지 마세요. 같은 과제를 다시 실행하거나 사람 테스트로 확인하세요.",
+                "measured", "click_failed", step_nos, el(failed_clicks[0])))
     popups = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "popup_blocked"]
     if popups:
         findings.append(_finding(
@@ -493,17 +528,17 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "method", "new_window", [s.get("step_no") for s in popups], el(popups[0])))
     if ne["backtracking_count"]:
         findings.append(_finding(
-            "이미 방문한 주소로 다시 돌아왔습니다",
-            f"다른 페이지를 거쳐 이미 지나온 주소로 돌아온 횟수 {ne['backtracking_count']}회.",
-            "앞선 선택이 목적지로 이어지지 않았을 수 있습니다. 메뉴 이름이 내용과 어긋날 때 흔히 생기지만, "
-            "여러 곳을 비교하려고 돌아온 것일 수도 있어 불필요한 우회였는지는 이 기록만으로 알 수 없습니다.",
-            "되돌아오기 직전에 고른 메뉴의 이름이 그 페이지 내용을 정확히 설명하는지 확인하세요.",
+            "에이전트가 이미 방문한 주소로 다시 돌아왔습니다",
+            f"에이전트가 다른 페이지를 거쳐 이미 지나온 주소로 돌아온 횟수 {ne['backtracking_count']}회.",
+            "에이전트의 탐색 경로 기록입니다. 메뉴 이름이 내용과 어긋났을 수도, 에이전트가 잘못 골랐을 수도 있어 "
+            "이 기록만으로 사이트 문제라고 할 수 없습니다.",
+            "사이트를 고치기 전에, 되돌아오기 직전에 에이전트가 고른 메뉴가 과제에 맞는 선택이었는지 사람이 확인하세요.",
             "measured", "backtrack", signal["backtracking"]))
     if ne["repeated_count"]:
         findings.append(_finding(
-            "같은 행동을 반복했습니다",
-            f"같은 요소를 연속으로 고른 횟수 {ne['repeated_count']}회.",
-            "다음에 무엇을 해야 할지 화면이 알려 주지 못했을 수 있습니다(에이전트의 판단 오류일 수도 있습니다).",
+            "에이전트가 같은 행동을 반복했습니다",
+            f"에이전트가 같은 요소를 연속으로 고른 횟수 {ne['repeated_count']}회.",
+            "에이전트의 판단 오류일 수 있고, 다음에 무엇을 해야 할지 화면이 알려 주지 못했을 수도 있습니다. 이 기록만으로 구분할 수 없습니다.",
             "반복된 요소를 누른 뒤의 화면에 다음 단계가 분명히 보이는지 확인하세요.",
             "measured", "repeat", signal["repeated"],
             next((el(s) for s in steps if s.get("step_no") in signal["repeated"]), None)))
@@ -522,7 +557,22 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "이 서비스는 로그인하지 않으므로 그 너머는 평가하지 못했습니다.",
             "이 과제가 로그인 없이 가능해야 하는지 판단하세요. 로그인이 꼭 필요하다면 과제 범위를 그 앞까지로 줄여 다시 분석하세요.",
             "method", "login_wall"))
-    if cause and cause["code"] in ("environment_failure", "action_execution_error", "service_error"):
+    if cause and cause["code"] == "automation_blocked":
+        findings.append(_finding(
+            "사이트가 자동화 접속을 막아 이 과제를 시험하지 못했습니다",
+            cause["rationale"],
+            "사람 방문자에게는 나타나지 않을 수 있는 화면입니다. 이 결과를 사이트의 사용성으로 해석하면 안 됩니다.",
+            "같은 과제는 사람 테스트(첫 클릭 테스트 등)로 확인하세요. DETOUR는 보안 절차(캡차·제한 해제)를 시도하지 않습니다.",
+            "method", "site_blocked"))
+    elif cause and cause["code"] == "task_specification_error":
+        findings.append(_finding(
+            "이 과제는 에이전트로 판정할 수 있는 과제가 아니었습니다",
+            cause["rationale"],
+            "과제 정의의 문제이므로 사이트의 사용성으로 해석하면 안 됩니다.",
+            "대상과 끝 상태가 분명한 과제로 고쳐 쓰거나(예: 클릭으로 갈 수 있는 화면), 사람 테스트로 확인하세요.",
+            "method", "task_unrunnable"))
+    elif cause and (cause["code"] in ("environment_failure", "service_error")
+                    or (cause["code"] == "action_execution_error" and not failed_clicks)):  # 클릭 실패는 위 항목이 이미 설명한다
         findings.append(_finding(
             "사이트 문제가 아니라 DETOUR 서비스 오류입니다" if cause["code"] == "service_error"
             else "사이트 문제가 아니라 실행 환경 문제일 수 있습니다",
@@ -538,14 +588,25 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
             "첫 화면에서 목적지로 이어지는 링크가 보이는지, 그 이름이 사용자가 쓰는 말인지 사람이 직접 확인하세요.",
             "estimated", "nav_failure", [s.get("step_no") for s in steps if s.get("action") == "click"]))
 
+    # 사이트 시험으로 유효하지 않은 실행(과제 정의 문제·자동화 차단)의 추정 점수, 클릭이 실행되지 않은 단계, 보안 절차 화면
+    # 이후 단계의 추정 점수는 사이트 후보로 올리지 않는다(D-064). 실사용 네이버: '제한 해제'·실패한 기사 클릭의 이름 점수가
+    # '먼저 볼 문제'에 올라왔다(LLM이 "클릭 결과가 오류였다"를 이름 탓으로 매김).
+    invalid_run = bool(cause and cause["code"] in ("automation_blocked", "task_specification_error"))
+    errored = {s.get("step_no") for s in failed_clicks}
+    sec = [s.get("step_no") for s in steps if s.get("action") == "click"
+           and outcome_judge.SECURITY_CONTROL_RE.search(str(s.get("element_text") or ""))]
+    after_block = {s.get("step_no") for s in steps if sec and (s.get("step_no") or 0) >= min(sec)}
     clicked_targets = [st for st in (friction or {}).get("steps") or []
-                       if st.get("metrics") and (st.get("target") or {}).get("target_type") != "goal_completion"]
+                       if st.get("metrics") and (st.get("target") or {}).get("target_type") != "goal_completion"
+                       and not invalid_run and st.get("step_no") not in errored | after_block]
     # 추정 점수만으로는 문제를 만들지 않는다(D-044): 이름 점수는 '이름 ↔ 실제 목적·도착 결과'로 매긴 것(v0.3)만,
     # 선택지 수는 같은 단계(또는 바로 다음 단계)에 행동 신호(변화 없음·반복·되돌아옴)가 있을 때만 발견으로 올린다.
     behaved = set(signal["no_effect"]) | set(signal["repeated"]) | {n - 1 for n in signal["backtracking"]} | set(signal["backtracking"])
     for st in clicked_targets:
         m, ref = st["metrics"], element_ref(st["target"].get("text"))
         no = st.get("step_no")
+        if not (st["target"].get("text") or "").strip():
+            continue  # 이름을 관찰하지 못한 요소(이미지 alt·placeholder 미수집 등)는 '이름이 불명확'의 근거가 아니다(D-064)
         target = {"text": st["target"].get("text"), "role": (elements.get(no) or {}).get("role")}
         label = m["label_clarity"].get("score")
         if label is not None and label < LOW_LABEL_CLARITY and m["label_clarity"].get("basis") == LABEL_BASIS:
@@ -592,13 +653,15 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
 
 # 실패 원인 분류를 '누구의 문제인가'로 묶는다(Phase 1 신뢰 계약). 사이트 문제 후보와 에이전트·관찰 한계를 섞지 않는다.
 CAUSE_KIND = {
+    "automation_blocked": "site_block",
     "potential_ux_friction": "site", "access_restriction": "policy", "task_specification_error": "task",
     "perception_error": "agent", "reasoning_error": "agent", "action_execution_error": "agent",
     "observation_failure": "observation", "environment_failure": "observation", "unknown_ambiguous": "unknown",
     "service_error": "service",
 }
 CAUSE_KIND_TEXT = {
-    "site": "사이트의 사용성 문제 후보", "agent": "에이전트 판단 오류", "observation": "브라우저·관찰 실패",
+    "site": "사이트의 사용성 문제 후보", "agent": "에이전트·자동화 한계", "observation": "브라우저·관찰 실패",
+    "site_block": "사이트의 자동화 차단(사용성 문제 아님)",
     "service": "DETOUR 서비스 오류",
     "policy": "이 서비스의 안전 정책", "task": "과제 문장의 문제", "unknown": "원인 불명",
 }
@@ -664,12 +727,15 @@ def build_result_view(run: dict, screenshot_url) -> dict:
     signal_steps = navigation_signal_steps(pr.get("steps") or [])
     verdict, cause = build_verdict(judgement, pr), build_cause(judgement)
     findings = build_findings(pr, verdict, cause, friction, run.get("clicked_elements"))
+    findings.sort(key=lambda f: ORIGIN_ORDER.get(f.get("origin"), 9))  # 사이트 후보가 먼저(번호·앵커도 이 순서)
     shots, first_seen = {j["no"]: j for j in journey}, {}
     for i, f in enumerate(findings, 1):  # 발견 → 근거 단계(화면 링크) + 관련 공식 지침(D-043)
         f["no"] = i
         f["evidence_steps"] = [{"no": n, "screenshot": (shots.get(n) or {}).get("screenshot")}
                                for n in f["steps"] if n in shots]
-        f["guidelines"] = guidelines.match(f, {"path_result": pr, "criteria_checked": bool(verdict["criteria"])})
+        # 공식 지침은 사이트 후보에만 붙인다: 에이전트 실패에 지침을 붙이면 위반처럼 보인다(D-064)
+        f["guidelines"] = (guidelines.match(f, {"path_result": pr, "criteria_checked": bool(verdict["criteria"])})
+                           if f.get("origin") == "site" else None)
         for c in (f["guidelines"] or {}).get("cards") or []:  # 같은 카드는 처음 나온 발견에서만 펼친다
             c["repeat_of"] = first_seen.get(c["card_id"])
             first_seen.setdefault(c["card_id"], i)
@@ -756,7 +822,7 @@ VERDICT_KIND_TEXT = {"reached": "도달함", "not_reached": "도달하지 못함
 EXEC_KIND_TEXT = {"running": "실행 중", "completed": "실행 완료", "access_blocked": "접속 차단", "error": "실행 오류",
                   "unknown": "실행 상태 확인 필요"}
 _FINISHED = {"success", "finished_failure", "repeated_action_detected", "max_steps_exceeded", "time_budget_exceeded",
-             "blocked_by_policy"}
+             "blocked_by_policy"}  # blocked_by_site는 여기 넣지 않는다: 시험하지 못한 실행(run_states에서 access_blocked)
 
 
 def _first(criteria: list, met: str) -> str | None:
@@ -772,7 +838,7 @@ def run_states(run: dict, verdict: dict | None = None) -> dict:
     verdict = verdict or build_verdict(run.get("judgement"), pr)
     sig = outcome_judge._signals(pr)
     status, n = pr.get("status"), sig["step_count"]
-    access = sig["final_is_error_page"] or (sig["network_fetch_failures"] >= 5 and n <= 1)
+    access = sig["final_is_error_page"] or (sig["network_fetch_failures"] >= 5 and n <= 1) or sig["site_blocked"]
     if status == "error" and sig["llm_call_failures"]:
         exec_kind = "error"
     elif access:
@@ -790,7 +856,10 @@ def run_states(run: dict, verdict: dict | None = None) -> dict:
         kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "INDETERMINATE": "uncertain", "BLOCKED": "blocked"}.get(code, "unknown")
     stop = EXECUTOR_STATUS_TEXT.get(status, "")
     anchor = "#verdict-title"
-    if exec_kind == "access_blocked":
+    if exec_kind == "access_blocked" and sig["site_blocked"]:
+        summary, anchor = (f"사이트가 자동화 접속을 막는 화면을 보여 {n}단계에서 멈췄고, 과제는 평가하지 못했습니다"
+                           "(사이트의 사용성 문제가 아닙니다)."), "#step-arrival"
+    elif exec_kind == "access_blocked":
         summary, anchor = f"사이트 화면이 열리지 않아(브라우저 오류 화면·네트워크 실패) {n}단계에서 멈췄고, 과제는 평가하지 못했습니다.", "#step-arrival"
     elif exec_kind == "error":
         anchor = f"#step-{n}" if n else "#verdict-title"

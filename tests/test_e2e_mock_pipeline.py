@@ -98,9 +98,10 @@ class E2EMockPipelineTest(unittest.TestCase):
         self.assertEqual(bad["executor"]["status"], "finished_failure")
         self.assertEqual(bad["judgement"]["judgement"]["verdict"], "FAILURE")
         fc = bad["judgement"]["failure_classification"]
-        self.assertEqual(fc["category"], "potential_ux_friction")
+        self.assertEqual(fc["category"], "unknown_ambiguous")  # D-064: 사이트 쪽 근거 없는 실패를 UX 후보로 올리지 않는다
         self.assertEqual(fc["confidence"], "low")
         self.assertGreaterEqual(len(fc["alternative_explanations"]), 2)
+        self.assertTrue(any("potential_ux_friction" in a for a in fc["alternative_explanations"]))
         self.assertIsNone(bad["friction"]["overall"]["estimated_ux_friction"])
         self.assertNotIn("도달했다", bad["friction"]["summary"])
 

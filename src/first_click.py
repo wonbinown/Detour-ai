@@ -12,12 +12,17 @@ import json
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import challenge, community_hub, quick_ux, result_view
+from . import challenge, community_hub, quick_ux, result_view, task_validator
 
 MODE = "first_click"
 MAX_TARGETS = 3
 HIT_TOLERANCE = 4  # px(원본 화면 기준): 테두리 바로 밖을 누른 것도 정답으로
 RESULT_TEXT = {"hit": "정답 위치를 먼저 누름", "miss": "다른 곳을 먼저 누름", "timed_out": "시간 초과", "gave_up": "포기"}
+# AI 수행에서만 빠진 과제(에이전트 한계)는 사람 테스트로 쓸 수 있다(D-064). 대상이 모호하면 소유자가 문장을 고쳐야 한다.
+HUMAN_OK_ISSUES = {"needs_text_input", "vague_target"}
+AI_KIND_TEXT = {"reached": "AI 도달(독립 판정)", "not_reached": "AI 도달 못 함", "uncertain": "AI 판정 보류(근거 부족)",
+                "unjudgeable": "AI 실행 오류·접속 차단(판정 불가)", "blocked": "AI 중단(로그인·안전 정책)", "unknown": "AI 결과 확인 필요"}
+MAX_CRITERIA = 3
 
 
 def _elements(evidence: dict) -> list:
@@ -34,7 +39,9 @@ def _ai_first(root: Path, task: dict) -> dict | None:
     except Exception:  # noqa: BLE001
         return None
     pr = (run or {}).get("path_result") or {}
-    st = next((s for s in pr.get("steps") or [] if s.get("action") == "click"), None)
+    # 실행되지 않은 클릭(자동화 실패)은 'AI가 처음 누른 곳'이 아니다(D-064)
+    st = next((s for s in pr.get("steps") or [] if s.get("action") == "click"
+               and (s.get("outcome") or {}).get("action_effect") != "error"), None)
     if not st:
         return None
     els = challenge._step_elements(root, pid, int(st["step_no"])) or []
@@ -43,9 +50,30 @@ def _ai_first(root: Path, task: dict) -> dict | None:
     if not box.get("width"):
         return None
     j = ((run.get("judgement") or {}).get("judgement") or {})
-    return {"text": (el.get("text") or el.get("aria_label") or "")[:40], "box": [box["x"], box["y"], box["width"], box["height"]],
+    return {"text": (el.get("text") or el.get("aria_label") or el.get("name_hint") or el.get("placeholder") or "")[:40],
+            "box": [box["x"], box["y"], box["width"], box["height"]],
             "step_no": int(st["step_no"]), "verdict": j.get("verdict"), "path_run_id": pid,
             "first_decision_ms": challenge._agent_metrics(pr).get("agent_first_decision_time")}
+
+
+def _ai_outcome(root: Path, task: dict) -> dict | None:
+    """AI 1회 실행의 결과 종류(사람 결과와 따로 보여 준다). 실행하지 않았으면 None."""
+    if not task.get("path_run_id"):
+        return None
+    try:
+        run = result_view.load_run(root, task["path_run_id"])
+    except Exception:  # noqa: BLE001
+        run = None
+    if not run:
+        return None
+    kind = result_view.run_states(run)["verdict_kind"]
+    return {"kind": kind, "text": AI_KIND_TEXT.get(kind, AI_KIND_TEXT["unknown"])}
+
+
+def _human_only(task: dict) -> set:
+    """AI 수행에서만 빠진 과제의 사유(사람 테스트는 가능). 그 밖의 이유로 빠진 과제는 빈 집합."""
+    issues = set(((task.get("validation") or {}).get("issues")) or [])
+    return issues if task.get("status") == "rejected" and issues and issues <= HUMAN_OK_ISSUES else set()
 
 
 def _center_in(box: list, x: float, y: float, pad: float = 0) -> bool:
@@ -60,12 +88,17 @@ def setup(root: Path, diag: dict) -> dict:
     public = community_hub.is_public(root, diag["diagnosis_id"])
     rows = []
     for t in diag.get("tasks") or []:
-        if t.get("status") == "rejected" or not t.get("goal"):
+        human_only = _human_only(t)
+        if (t.get("status") == "rejected" and not human_only) or not t.get("goal"):
             continue
-        ai = _ai_first(root, t)
-        suggest = [e["id"] for e in els if ai and _center_in(e["box"], ai["box"][0] + ai["box"][2] / 2, ai["box"][1] + ai["box"][3] / 2)][:1]
+        ai, outcome = _ai_first(root, t), _ai_outcome(root, t)
+        # AI 첫 클릭은 AI가 독립 판정으로 도달한 과제에서만 미리 고른다(실패한 경로를 정답으로 권하지 않는다, D-064)
+        reached = bool(outcome and outcome["kind"] == "reached")
+        suggest = [e["id"] for e in els if ai and reached
+                   and _center_in(e["box"], ai["box"][0] + ai["box"][2] / 2, ai["box"][1] + ai["box"][3] / 2)][:1]
         reason = None if public and shot_ok and els else ("private" if not public else "no_evidence")
-        rows.append({"task": t, "ok": reason is None, "reason": reason, "suggest": suggest, "ai": ai})
+        rows.append({"task": t, "ok": reason is None, "reason": reason, "suggest": suggest, "ai": ai, "ai_outcome": outcome,
+                     "human_only": sorted(human_only), "needs_edit": bool(task_validator.vague_target(t["goal"]))})
     return {"elements": els, "rows": rows, "public": public, "shot_ok": shot_ok}
 
 
@@ -73,7 +106,25 @@ REASON_TEXT = {"private": "진단을 커뮤니티에 공개해야 다른 사람�
                "no_evidence": "첫 화면 관찰 기록(화면·요소 위치)이 없어 만들 수 없습니다."}
 
 
-def create(root: Path, diag: dict, task_id: str, target_ids: list, creator: str) -> str:
+def _owner_goal(row: dict, goal: str | None) -> tuple:
+    """(과제 문장, 출처). 소유자가 고친 문장을 받되, 대상이 모호하면 고쳐 쓰게 한다. 진단 원본은 바꾸지 않는다."""
+    original = row["task"]["goal"]
+    text = " ".join(str(goal or "").split())[:120] or original
+    if len(text) < task_validator.MIN_GOAL_CHARS:
+        raise challenge.ChallengeError("과제 문장이 너무 짧습니다.")
+    if task_validator.vague_target(text):
+        raise challenge.ChallengeError(f"무엇을 찾는지 정해 주세요(‘{task_validator.vague_target(text)}’ 대신 구체적인 대상). "
+                                       "대상이 모호하면 참여자의 첫 클릭이 맞았는지 정할 수 없습니다.")
+    return text, ("owner_edited" if text != original else "diagnosis")
+
+
+def _owner_criteria(criteria: str | None) -> list:
+    lines = [" ".join(x.split())[:120] for x in str(criteria or "").splitlines()]
+    return [x for x in lines if x][:MAX_CRITERIA]
+
+
+def create(root: Path, diag: dict, task_id: str, target_ids: list, creator: str, goal: str | None = None,
+           criteria: str | None = None) -> str:
     s = setup(root, diag)
     row = next((r for r in s["rows"] if r["task"]["task_id"] == task_id), None)
     if not row:
@@ -84,33 +135,34 @@ def create(root: Path, diag: dict, task_id: str, target_ids: list, creator: str)
     targets = [by_id[i] for i in dict.fromkeys(target_ids) if i in by_id][:MAX_TARGETS]
     if not targets:
         raise challenge.ChallengeError("정답이 될 요소를 첫 화면에서 1~3개 골라 주세요.")
+    goal_text, goal_source = _owner_goal(row, goal)
+    ev = quick_ux.load_evidence(root, diag["observation_run_id"]) or {}
+    page = ev.get("page") or {}
+    site_key = community_hub.site_key(urlparse(page.get("url") or diag.get("url") or "").netloc)
+    snapshot = {"mode": MODE, "goal": goal_text, "original_goal": row["task"]["goal"], "goal_source": goal_source,
+                "site_key": site_key, "start_url": challenge.clean_url(page.get("url")),
+                "obs_run_id": diag["observation_run_id"], "viewport": page.get("viewport") or {"width": 1280, "height": 800},
+                "captured_at": page.get("captured_at"), "targets": targets, "elements": s["elements"], "ai_first": row["ai"],
+                "ai_outcome": row["ai_outcome"], "answer_basis": "owner_selected",
+                # 사람의 '과제 전체 성공'은 이 테스트로 재지 않는다: 첫 클릭만 잰다. 목적지는 소유자가 확인하기 전까지 미확인(D-064)
+                "measures": "first_click_only", "owner_criteria": _owner_criteria(criteria),
+                "destination": {"status": "unverified"}, "human_task_success": "not_measured"}
+    cid, now = challenge._id("fc_"), challenge._iso(challenge._now())
     with challenge._db(root) as conn:
+        # 중복 확인과 만들기를 한 연결에서(리뷰 L-4): 같은 과제에 열린 테스트가 둘 생기지 않게
         dup = conn.execute("SELECT id FROM challenges WHERE diagnosis_id = ? AND task_id = ? AND status = 'open' AND mode = ?",
                            (diag["diagnosis_id"], task_id, MODE)).fetchone()
         if dup:
             return dup["id"]
-    ev = quick_ux.load_evidence(root, diag["observation_run_id"]) or {}
-    page = ev.get("page") or {}
-    site_key = community_hub.site_key(urlparse(page.get("url") or diag.get("url") or "").netloc)
-    snapshot = {"mode": MODE, "goal": row["task"]["goal"], "site_key": site_key, "start_url": challenge.clean_url(page.get("url")),
-                "obs_run_id": diag["observation_run_id"], "viewport": page.get("viewport") or {"width": 1280, "height": 800},
-                "captured_at": page.get("captured_at"), "targets": targets, "elements": s["elements"], "ai_first": row["ai"],
-                "answer_basis": "owner_selected"}
-    cid, now = challenge._id("fc_"), challenge._iso(challenge._now())
-    with challenge._db(root) as conn:
         conn.execute("INSERT INTO challenges VALUES (?, ?, 'user', ?, ?, ?, ?, ?, 'open', ?, ?, NULL, NULL)",
-                     (cid, MODE, diag["diagnosis_id"], task_id, diag["observation_run_id"], site_key, row["task"]["goal"], creator, now))
+                     (cid, MODE, diag["diagnosis_id"], task_id, diag["observation_run_id"], site_key, goal_text, creator, now))
         conn.execute("INSERT INTO mission_snapshots VALUES (?, ?, ?, ?)", (cid, 1, json.dumps(snapshot, ensure_ascii=False), now))
         conn.commit()
     return cid
 
 
 def start(root: Path, ch: dict, participant: str, persona: str, consent: bool, client: dict) -> str:
-    aid = challenge.start_attempt(root, ch, participant, persona, consent, client)
-    with challenge._db(root) as conn:
-        conn.execute("UPDATE challenge_attempts SET outcome_basis = 'owner_target' WHERE id = ?", (aid,))
-        conn.commit()
-    return aid
+    return challenge.start_attempt(root, ch, participant, persona, consent, client, outcome_basis="owner_target")
 
 
 def record_click(root: Path, ch: dict, a: dict, x, y, t_ms, give_up: bool = False) -> dict:
@@ -142,7 +194,8 @@ def record_click(root: Path, ch: dict, a: dict, x, y, t_ms, give_up: bool = Fals
         result = "hit" if hit else "miss"
     elif result != "timed_out":
         result = "gave_up"
-    time_ok = t is not None and t <= challenge.PLAY_SECONDS * 1000 + 1000 and t <= elapsed + challenge.TIME_TOLERANCE_MS
+    time_ok = (t is not None and challenge.MIN_HUMAN_MS <= t <= challenge.PLAY_SECONDS * 1000 + 1000
+               and t <= elapsed + challenge.TIME_TOLERANCE_MS)
     metrics = {"first_click_ms": t if (time_ok and not give_up) else None, "hit": hit, "relation": rel,
                "element_text": (el or {}).get("text"), "time_check": "ok" if time_ok else "failed"}
     iso = challenge._iso(now)

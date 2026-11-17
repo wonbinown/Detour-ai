@@ -88,11 +88,12 @@ class UiE2ETest(unittest.TestCase):
             self.assertIn("도달하지 못함", verdict)
             self.assertIn("실패를 선언함", verdict)
             cause = page.inner_text("[data-testid=failure-cause]")
-            self.assertIn("UX 문제 후보", cause)
+            self.assertIn("원인 미확정", cause)  # D-064: 사이트 근거 없는 실패는 UX 후보로 단정하지 않는다
+            self.assertIn("UX 문제 후보", cause)  # 대안 설명으로만 남는다
             self.assertIn("다른 가능한 설명", cause)
             # 내부 코드는 본문이 아니라 접힌 '실행 기록'에만 있다(원 데이터 대조용).
-            self.assertNotIn("potential_ux_friction", cause)
-            self.assertIn("potential_ux_friction", page.content())
+            self.assertNotIn("unknown_ambiguous", cause)
+            self.assertIn("unknown_ambiguous", page.content())
             self.assertGreaterEqual(page.locator("[data-testid=findings] .finding").count(), 1)
             # 휴리스틱 영역은 접혀 있고, 실패 실행에는 종합 점수가 없다.
             self.assertFalse(page.locator("[data-testid=heuristics]").evaluate("e => e.open"))

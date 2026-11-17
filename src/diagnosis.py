@@ -861,8 +861,18 @@ STATUS_KIND = {"error": "error", "skipped_budget": "skipped", "interrupted": "in
                "queued": "interrupted", "pending": "interrupted"}
 
 
+def _dedup_notes(notes: list) -> list:
+    seen, out = set(), []
+    for f in notes:
+        key = (f["title"], f["task_id"])
+        if key not in seen:
+            seen.add(key)
+            out.append(f)
+    return out[:6]
+
+
 def build_report(project_root: Path, diag: dict) -> dict:
-    rows, issues = [], []
+    rows, issues, run_notes = [], [], []
     counts = {k: 0 for k in KIND_TEXT}
     reviewed = agreed = disagreed = 0
     for t in diag["tasks"]:
@@ -883,7 +893,9 @@ def build_report(project_root: Path, diag: dict) -> dict:
             for f in out.get("findings") or []:
                 if f["title"] in NOT_A_PROBLEM:
                     continue
-                issues.append({**f, "task_id": t["task_id"], "goal": t["goal"]})
+                item = {**f, "task_id": t["task_id"], "goal": t["goal"]}
+                # '먼저 볼 문제'에는 사이트 후보만(D-064). 에이전트·자동화·과제 정의 기록은 따로 모아 사이트 문제와 섞지 않는다
+                (issues if f.get("origin", "site") == "site" else run_notes).append(item)
         rows.append(row)
 
     seen, top = set(), []
@@ -903,6 +915,7 @@ def build_report(project_root: Path, diag: dict) -> dict:
         "total": sum(counts.values()),
         "retryable": len(retryable_tasks(diag)),
         "top_issues": top[:3],
+        "run_notes": _dedup_notes(run_notes),
         "more_issues": max(0, len(top) - 3),
         "reviewed": reviewed,
         "agreed": agreed,

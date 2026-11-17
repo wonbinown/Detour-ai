@@ -41,9 +41,18 @@ def _ev(e: dict) -> dict:
     return {"id": e.get("element_id"), "text": _name(e)[:40] or "(이름 없음)", "role": e.get("role") or e.get("tag"), "box": _box(e)}
 
 
-def _code_link(text: str) -> str:
-    return (f'<!-- 지금 -->\n<a href="...">{text}</a>\n\n<!-- 바꾼다면: 무엇으로 가는지 글자로 -->\n'
-            f'<a href="...">공지사항 더 보기</a>\n<!-- 글자를 바꿀 수 없다면 -->\n<a href="..." aria-label="공지사항 더 보기">{text}</a>')
+def _dest(href: str | None) -> str:
+    """목적지 비교용 주소: 쿼리·조각을 뗀 scheme://host/path(추적 매개변수만 다른 링크를 같은 곳으로 본다)."""
+    m = re.match(r"^([a-z]+://[^/?#]+)([^?#]*)", href or "", re.I)
+    return (m.group(1).lower() + (m.group(2).rstrip("/") or "")) if m else (href or "").split("#")[0]
+
+
+def _f(key, level, title, evidence, fact, impact, basis, exceptions, fix, verify, code=""):
+    """한 항목 = 확인한 사실(관찰 기록) · 예상 영향(추정) · 관련 지침 · 예외/추가 확인 · 맥락에 맞는 개선 · 확인 방식(D-064).
+    code는 이 페이지의 실제 요소 정보로 만들 수 있을 때만 넣는다(사이트와 무관한 예시 코드는 만들지 않는다)."""
+    return {"key": key, "level": level, "title": title, "evidence": evidence, "fact": fact, "impact": impact,
+            "basis": basis, "exceptions": exceptions, "fix": fix, "verify": verify, "code": code,
+            "certainty": verify}
 
 
 def check(evidence: dict) -> dict:
@@ -58,85 +67,98 @@ def check(evidence: dict) -> dict:
     title = " ".join(str(page.get("title") or "").split())
     host = re.sub(r"^www\.", "", (re.match(r"https?://([^/]+)", page.get("url") or "") or [None, ""])[1] or "")
     if not title:
-        findings.append({"key": "title", "level": "높음", "title": "페이지 제목(<title>)이 비어 있습니다",
-                         "evidence": [], "fact": "관찰 기록의 페이지 제목이 비어 있습니다.",
-                         "impact": "브라우저 탭·검색 결과·화면 낭독기에서 어떤 페이지인지 알 수 없습니다.",
-                         "fix": "페이지마다 '페이지 이름 - 사이트 이름' 형식의 제목을 넣습니다.",
-                         "code": "<title>공지사항 - 예시대학교</title>", "basis": "WCAG 2.2 2.4.2 페이지 제목(A)", "certainty": "확정"})
+        findings.append(_f("title", "높음", "페이지 제목(<title>)이 비어 있습니다", [],
+                           "관찰 기록의 페이지 제목이 비어 있습니다.",
+                           "브라우저 탭·검색 결과·화면 낭독기에서 어떤 페이지인지 알기 어렵습니다.",
+                           "WCAG 2.2 2.4.2 페이지 제목(A)", "관찰 시점에 제목이 늦게 채워지는 페이지라면 다시 확인이 필요합니다.",
+                           "이 페이지가 하는 일과 사이트 이름을 함께 적은 제목을 넣습니다.", "자동 확인됨",
+                           f"<title>(이 페이지가 하는 일) - {host}</title>" if host else ""))
     elif title.lower() in {"home", "홈", "index", "main", "메인", host.lower()}:
-        findings.append({"key": "title", "level": "보통", "title": f"페이지 제목 ‘{title}’이 목적을 설명하지 않습니다",
-                         "evidence": [], "fact": f"페이지 제목이 ‘{title}’입니다.", "impact": "여러 탭을 열었을 때 구분이 어렵습니다.",
-                         "fix": "사이트 이름과 이 페이지의 목적을 함께 적습니다.", "code": f"<title>{host or '사이트'} - 무엇을 하는 곳인지 한 줄</title>",
-                         "basis": "WCAG 2.2 2.4.2 페이지 제목(A)", "certainty": "검토 필요"})
+        findings.append(_f("title", "보통", f"페이지 제목 ‘{title}’이 목적을 설명하지 않습니다", [],
+                           f"페이지 제목이 ‘{title}’입니다.", "여러 탭을 열었을 때 구분이 어려울 수 있습니다.",
+                           "WCAG 2.2 2.4.2 페이지 제목(A)", "사이트 첫 화면은 사이트 이름만으로도 충분하다고 볼 수 있습니다.",
+                           "사이트 이름과 이 페이지의 목적을 함께 적습니다.", "사람 확인 필요"))
     else:
         strengths.append(f"페이지 제목이 있습니다: ‘{title[:50]}’")
 
     nameless = [e for e in els if not _name(e) and (e.get("role") in ("link", "button") or e.get("tag") in ("a", "button"))]
     if nameless:
-        findings.append({"key": "nameless", "level": "높음", "title": f"글자도 aria-label도 없는 링크·버튼 {len(nameless)}개",
-                         "evidence": [_ev(e) for e in nameless[:MAX_EVIDENCE]],
-                         "fact": "관찰 기록에서 이 요소들의 글자와 aria-label이 모두 비어 있습니다. 이미지의 대체 텍스트(alt)는 관찰 기록에 없어 확인하지 못했습니다.",
-                         "impact": "화면 낭독기 사용자는 이 링크·버튼이 무엇을 하는지 들을 수 없습니다.",
-                         "fix": "아이콘만 있는 버튼에 aria-label을 넣거나, 안의 이미지에 의미 있는 alt를 넣습니다.",
-                         "code": '<button type="button" aria-label="검색 열기"><svg aria-hidden="true">…</svg></button>',
-                         "basis": "WCAG 2.2 4.1.2 이름·역할·값(A), 2.4.4 링크 목적(A)", "certainty": "검토 필요"})
+        e0 = next((e for e in nameless if e.get("href")), nameless[0])
+        code = (f'<a href="{e0["href"]}" aria-label="(이 링크가 가는 곳)">…</a>' if e0.get("href")
+                else '<button type="button" aria-label="(이 버튼이 하는 일)">…</button>')
+        findings.append(_f("nameless", "참고", f"글자·aria-label을 찾지 못한 링크·버튼 {len(nameless)}개", [_ev(e) for e in nameless[:MAX_EVIDENCE]],
+                           "관찰 기록에서 이 요소들의 보이는 글자와 aria-label이 비어 있습니다.",
+                           "이름이 정말 없다면 화면 낭독기 사용자는 이 링크·버튼이 무엇을 하는지 들을 수 없습니다.",
+                           "WCAG 2.2 4.1.2 이름·역할·값(A), 2.4.4 링크 목적(A)",
+                           "안의 이미지 대체 텍스트(alt)·aria-labelledby·title은 관찰 기록에 없어 확인하지 못했습니다. 그중 하나로 이름이 있으면 문제가 아닙니다.",
+                           "이름이 없다면 아이콘 버튼에 aria-label을 넣거나, 안의 이미지에 의미 있는 alt를 넣습니다.",
+                           "사람 확인 필요", code))
     elif els:
         strengths.append("관찰한 링크·버튼에 모두 글자나 aria-label이 있습니다")
 
     generic = [e for e in els if _name(e).lower() in GENERIC_TEXTS]
     if generic:
         texts = sorted({_name(e) for e in generic})
-        findings.append({"key": "generic", "level": "보통", "title": f"‘{'’, ‘'.join(texts[:3])}’처럼 목적이 드러나지 않는 이름 {len(generic)}개",
-                         "evidence": [_ev(e) for e in generic[:MAX_EVIDENCE]],
-                         "fact": f"링크·버튼 {len(generic)}개의 이름이 일반적인 말({', '.join(texts[:5])})입니다.",
-                         "impact": "링크 목록만 훑는 사용자나 화면 낭독기 사용자는 어디로 가는지 알 수 없습니다. 주변 문맥으로 알 수 있는지는 사람이 확인해야 합니다.",
-                         "fix": "‘무엇’을 함께 적습니다(예: ‘공지사항 더 보기’). 디자인상 줄일 수 없다면 aria-label로 보충합니다.",
-                         "code": _code_link(texts[0]), "basis": "WCAG 2.2 2.4.4 링크 목적(맥락 안에서)(A)", "certainty": "검토 필요"})
+        g0 = next((e for e in generic if e.get("section_heading")), None)
+        code = ""
+        if g0:  # 이 페이지의 실제 영역 제목으로만 예시를 만든다
+            sec = " ".join(str(g0["section_heading"]).split())[:30]
+            code = (f'<!-- 지금 -->\n<a href="{g0.get("href") or "..."}">{_name(g0)}</a>\n\n'
+                    f'<!-- 바꾼다면: 어느 영역의 무엇인지 글자로(‘{sec}’ 영역) -->\n<a href="{g0.get("href") or "..."}">{sec} {_name(g0)}</a>\n'
+                    f'<!-- 글자를 바꿀 수 없다면 -->\n<a href="{g0.get("href") or "..."}" aria-label="{sec} {_name(g0)}">{_name(g0)}</a>')
+        findings.append(_f("generic", "보통", f"‘{'’, ‘'.join(texts[:3])}’처럼 목적이 드러나지 않는 이름 {len(generic)}개",
+                           [_ev(e) for e in generic[:MAX_EVIDENCE]],
+                           f"링크·버튼 {len(generic)}개의 이름이 일반적인 말({', '.join(texts[:5])})입니다.",
+                           "링크 목록만 훑는 사용자나 화면 낭독기 사용자는 어디로 가는지 알기 어려울 수 있습니다.",
+                           "WCAG 2.2 2.4.4 링크 목적(맥락 안에서)(A)",
+                           "같은 문단·목록 항목·제목 같은 주변 맥락으로 목적을 알 수 있으면 기준을 충족합니다(맥락은 자동 확인 안 함).",
+                           "‘무엇’을 함께 적거나(예: 영역 이름 + 더 보기), 디자인상 줄일 수 없다면 aria-label로 보충합니다.",
+                           "사람 확인 필요", code))
 
     same_name = {}
     for e in els:
         n = _name(e)
         if n and e.get("href"):
-            same_name.setdefault(n, set()).add(e["href"].split("#")[0])
+            same_name.setdefault(n, set()).add(_dest(e["href"]))
     dup = {n: h for n, h in same_name.items() if len(h) > 1 and n.lower() not in GENERIC_TEXTS}
     if dup:
         n0 = next(iter(dup))
-        findings.append({"key": "dup", "level": "참고", "title": f"같은 이름으로 다른 곳에 가는 링크 {len(dup)}종",
-                         "evidence": [_ev(e) for e in els if _name(e) in dup][:MAX_EVIDENCE],
-                         "fact": f"예: ‘{n0}’이라는 링크가 서로 다른 주소 {len(dup[n0])}곳으로 갑니다.",
-                         "impact": "사용자가 같은 곳이라 생각하고 잘못 고를 수 있습니다.",
-                         "fix": "목적지가 다르면 이름도 구분합니다.", "code": f'<a href="/a">{n0} (학부)</a>\n<a href="/b">{n0} (대학원)</a>',
-                         "basis": "관찰 기록 자동 확인(설계 권고)", "certainty": "검토 필요"})
+        findings.append(_f("dup", "참고", f"같은 이름으로 다른 곳에 가는 링크 {len(dup)}종",
+                           [_ev(e) for e in els if _name(e) in dup][:MAX_EVIDENCE],
+                           f"예: ‘{n0}’이라는 링크가 서로 다른 주소 {len(dup[n0])}곳으로 갑니다(쿼리만 다른 주소는 같은 곳으로 셈).",
+                           "사용자가 같은 곳이라 생각하고 잘못 고를 수 있습니다.",
+                           "관찰 기록 자동 확인(설계 권고, WCAG 2.2 3.2.4 일관된 식별과 관련)",
+                           "같은 내용을 다른 경로로 여는 링크(언어·지역별 주소 등)라면 문제가 아닐 수 있습니다.",
+                           "목적지가 정말 다르면 링크 이름에 어디로 가는지(영역·대상)를 덧붙여 구분합니다.",
+                           "사람 확인 필요"))
 
     small = [e for e in first if _box(e) and (_box(e)[2] < MIN_TARGET or _box(e)[3] < MIN_TARGET)]
     if small:
-        findings.append({"key": "small", "level": "보통" if len(small) >= 5 else "참고",
-                         "title": f"첫 화면에서 24px보다 작은 누를 곳 {len(small)}개",
-                         "evidence": [_ev(e) for e in sorted(small, key=lambda e: _box(e)[2] * _box(e)[3])[:MAX_EVIDENCE]],
-                         "fact": f"첫 화면(가로 {vp.get('width')}px)에 보이는 누를 수 있는 요소 {len(first)}개 중 {len(small)}개가 가로나 세로 24px보다 작습니다.",
-                         "impact": "손가락·떨리는 손으로 정확히 누르기 어렵습니다. 문장 속 링크나 충분한 간격이 있으면 기준의 예외일 수 있습니다.",
-                         "fix": "누를 수 있는 영역을 최소 24×24px(권장 44×44px)로 넓히거나 주변 간격을 둡니다.",
-                         "code": "a.icon-link, button.icon {\n  min-width: 24px;\n  min-height: 24px;\n  padding: 8px; /* 글자는 그대로, 누를 영역만 넓힘 */\n}",
-                         "basis": "WCAG 2.2 2.5.8 타깃 크기(최소)(AA)", "certainty": "검토 필요"})
+        findings.append(_f("small", "보통" if len(small) >= 5 else "참고", f"첫 화면에서 24px보다 작은 누를 곳 {len(small)}개",
+                           [_ev(e) for e in sorted(small, key=lambda e: _box(e)[2] * _box(e)[3])[:MAX_EVIDENCE]],
+                           f"첫 화면(가로 {vp.get('width')}px)에 보이는 누를 수 있는 요소 {len(first)}개 중 {len(small)}개가 가로나 세로 24px보다 작습니다.",
+                           "손가락·떨리는 손으로 정확히 누르기 어려울 수 있습니다.",
+                           "WCAG 2.2 2.5.8 타깃 크기(최소)(AA)",
+                           "예외: 주변에 24px 간격이 있음, 같은 기능의 큰 요소가 따로 있음, 문장 속 링크, 브라우저 기본 컨트롤, "
+                           "크기가 꼭 필요한 경우. 간격 예외는 자동으로 확인하지 않았습니다.",
+                           "누를 수 있는 영역을 최소 24×24px(권장 44×44px)로 넓히거나 주변 간격을 둡니다.",
+                           "사람 확인 필요"))
     elif first:
         strengths.append("첫 화면의 누를 수 있는 요소가 모두 24px 이상입니다")
 
     if len(first) > DENSE_FIRST_SCREEN:
-        findings.append({"key": "dense", "level": "참고", "title": f"첫 화면에 누를 수 있는 곳이 {len(first)}개입니다",
-                         "evidence": [], "fact": f"첫 화면(스크롤 전)에 보이는 링크·버튼·입력이 {len(first)}개입니다.",
-                         "impact": "처음 온 사용자가 무엇부터 해야 할지 고르기 어려울 수 있습니다(선택지가 많을수록 결정 시간이 늘어남).",
-                         "fix": "주요 행동 2~3개를 눈에 띄게 하고, 나머지는 메뉴 안으로 묶습니다.", "code": "",
-                         "basis": "관찰 기록 자동 확인(설계 권고)", "certainty": "참고"})
+        findings.append(_f("dense", "참고", f"첫 화면에 누를 수 있는 곳이 {len(first)}개입니다", [],
+                           f"첫 화면(스크롤 전)에 보이는 링크·버튼·입력이 {len(first)}개입니다.",
+                           "처음 온 사용자가 무엇부터 해야 할지 고르기 어려울 수 있습니다(선택지가 많을수록 결정 시간이 늘어남).",
+                           "관찰 기록 자동 확인(설계 권고, 공식 기준 아님)",
+                           "포털·뉴스처럼 많은 선택지가 목적인 첫 화면은 정상일 수 있습니다.",
+                           "이 화면의 주요 행동이 눈에 띄는지 사람이 확인하고, 필요하면 나머지를 메뉴로 묶습니다.",
+                           "사람 확인 필요"))
 
+    # h1은 문제로 올리지 않는다(D-064): 관찰 기록은 화면에 보이는 글자만 담아, 화면 낭독기용으로 숨긴 h1을 확인할 수 없다
+    # (실사용 네이버: 관찰 기록엔 제목 요소가 0개였지만 같은 페이지 실행 기록에는 제목이 있었다).
     headings = [b for b in blocks if str(b.get("tag") or "").lower() == "h1"]
-    if blocks and not headings:
-        findings.append({"key": "h1", "level": "참고", "title": "문서에 h1 제목이 없습니다", "evidence": [],
-                         "fact": "관찰한 문서 글자에서 h1 요소를 찾지 못했습니다.",
-                         "impact": "화면 낭독기 사용자가 이 페이지의 주제로 바로 이동하기 어렵습니다.",
-                         "fix": "페이지의 주제를 h1 하나로 표시합니다(시각 디자인은 그대로 둘 수 있음).",
-                         "code": '<h1 class="visually-hidden">공지사항</h1>', "basis": "제목 구조 권고(WCAG 2.2 1.3.1·2.4.6 관련)",
-                         "certainty": "검토 필요"})
-    elif headings:
+    if headings:
         strengths.append(f"h1 제목이 있습니다: ‘{' '.join(str(headings[0].get('text') or '').split())[:40]}’")
 
     order = {"높음": 0, "보통": 1, "참고": 2}
@@ -152,8 +174,9 @@ def check(evidence: dict) -> dict:
     return {"summary": summary, "strengths": strengths[:3], "findings": findings, "viewport": vp,
             "page": {"url": page.get("url"), "title": title, "captured_at": page.get("captured_at")},
             "checked": ["페이지 제목", "링크·버튼 이름(글자·aria-label)", "목적이 드러나지 않는 이름", "같은 이름 다른 목적지",
-                        "첫 화면 누를 곳 크기(24px)", "첫 화면 선택지 수", "h1 제목"],
-            "not_checked": ["이미지 대체 텍스트(alt)", "입력칸 레이블 연결", "명도 대비", "키보드 조작·초점 표시", "모바일 화면"]}
+                        "첫 화면 누를 곳 크기(24px)", "첫 화면 선택지 수"],
+            "not_checked": ["이미지 대체 텍스트(alt)", "h1 등 제목 구조(숨긴 제목은 관찰 기록에 없음)", "입력칸 레이블 연결", "명도 대비",
+                            "키보드 조작·초점 표시", "모바일 화면"]}
 
 
 def for_diagnosis(root: Path, diag: dict) -> dict | None:

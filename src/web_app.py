@@ -1599,8 +1599,9 @@ def challenge_new(diagnosis_id):
         return redirect(url_for("challenge_intro", cid=cid), code=303)
     existing = challenge.for_diagnosis(PROJECT_ROOT, diagnosis_id)
     rows = [{"task": t, "check": challenge.eligibility(PROJECT_ROOT, diag, t), "cid": existing.get(t["task_id"])}
-            for t in diag["tasks"] if t.get("enabled", True) and t["status"] != "off"]
-    return render_template("challenge_new.html", d=diag, rows=rows, is_admin=catalog.is_admin(g.get("user")))
+            for t in diag["tasks"] if (t.get("enabled", True) and t["status"] != "off") or first_click._human_only(t)]
+    return render_template("challenge_new.html", d=diag, rows=rows, is_admin=catalog.is_admin(g.get("user")),
+                           fc_on=feature_on("first_click"))
 
 
 @app.route("/c/<cid>")
@@ -3061,8 +3062,9 @@ def fc_new(diagnosis_id):
     store, _, diag = _load_diag_or_404(diagnosis_id, write=True)
     if request.method == "POST":
         try:
-            cid = first_click.create(PROJECT_ROOT, diag, request.form.get("task_id", ""), request.form.getlist("target"),
-                                     _participant() or "local")
+            tid = request.form.get("task_id", "")
+            cid = first_click.create(PROJECT_ROOT, diag, tid, request.form.getlist("target"), _participant() or "local",
+                                     goal=request.form.get(f"goal_{tid}"), criteria=request.form.get(f"criteria_{tid}"))
         except challenge.ChallengeError as e:
             flash(str(e))
             return redirect(url_for("fc_new", diagnosis_id=diagnosis_id), code=303)
@@ -3141,6 +3143,8 @@ def fc_result(cid, aid):
     challenge.purge_if_due(PROJECT_ROOT)
     _feature_or_404("first_click")
     ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    if ch.get("mode") != first_click.MODE:  # 60초 챌린지 시도를 첫 클릭 결과 화면으로 열지 않는다(리뷰 I-5)
+        abort(404)
     a = _my_attempt_or_404(ch, aid)
     return render_template("fc_result.html", ch=ch, a=a, mine=first_click.my_result(PROJECT_ROOT, a), result_text=first_click.RESULT_TEXT,
                            personas=challenge.PERSONAS, show_image=ch["status"] == "open" and a["status"] == "finished")

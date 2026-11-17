@@ -35,8 +35,9 @@ GROUP_LIMIT = 6
 PROBLEM_TYPES = {"navigation": "탐색", "link_label": "링크명", "structure": "정보 구조", "input_error": "입력 오류",
                  "feedback": "피드백", "accessibility": "접근성", "visual": "시각적 UI", "other": "기타"}
 # 발견 종류(result_view.build_findings의 code) → UX 문제 유형
-CODE_TYPE = {"nav_failure": "navigation", "repeat": "navigation", "backtrack": "structure", "label_unclear": "link_label",
-             "no_change": "feedback", "click_failed": "accessibility", "choice_crowded": "visual", "new_window": "other"}
+# 사이트 후보만 UX 문제 유형으로 공개한다(D-064): 에이전트의 반복·되돌아옴·자동화 클릭 실패는 사이트 문제의 근거가 아니다
+CODE_TYPE = {"nav_failure": "navigation", "label_unclear": "link_label", "no_change": "feedback", "click_covered": "visual",
+             "choice_crowded": "visual"}
 STATUS_TEXT = {"completed": "완료", "partial": "부분 완료", "failed": "실패", "needs_review": "검토 필요"}
 VISIBILITY_TEXT = {"private": "비공개", "link": "링크 공유", "community": "커뮤니티 공개"}
 ISSUE_STATUS = {"open": "확인 전", "reviewing": "검토 중", "fixed": "수정됨", "rediagnosed": "재진단으로 확인", "not_issue": "문제 아님"}
@@ -161,7 +162,7 @@ def published_findings(report: dict) -> list:
     out = []
     for row in report.get("rows") or []:
         for f in ((row.get("outcome") or {}).get("findings") or []):
-            if f.get("code") not in CODE_TYPE:
+            if f.get("code") not in CODE_TYPE or f.get("origin", "site") != "site":
                 continue
             tid = row["task"]["task_id"]
             out.append({"anchor": f"{tid}#finding-{f.get('no')}", "task_id": tid, "title": f["title"], "code": f["code"],

@@ -4,7 +4,8 @@
 {# 과제마다 챌린지를 만들 수 있는지(설계 §3-1 이유별). 저장된 기록만 보고, 판정을 다시 하지 않는다 #}
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.site }} 진단 리포트</a><span aria-hidden="true">›</span><span>60초 챌린지 만들기</span></nav>
 <h1 class="page-title">60초 챌린지 만들기</h1>
-<p class="lede">AI가 목적지에 도달했고 걸어갈 화면이 모두 저장된 과제만 챌린지가 됩니다. 원본 진단은 커뮤니티에 공개된 상태여야 합니다.</p>
+<p class="lede">60초 챌린지는 AI가 목적지에 도달한 경로의 화면을 사람이 따라가 보는 방식이라, AI가 도달한 과제만 만들 수 있습니다.
+  AI가 실패했거나 수행할 수 없던 과제도 <b>사람 테스트(첫 클릭)</b>로 만들어 사람의 결과를 AI와 따로 모을 수 있습니다. 원본 진단은 커뮤니티에 공개된 상태여야 합니다.</p>
 <ul class="ch-list" data-testid="challenge-eligibility">
   {% for r in rows %}
   <li class="ch-row{% if not r.check.ok %} no{% endif %}">
@@ -19,6 +20,9 @@
         {% if is_admin %}<label class="cm-check"><input type="checkbox" name="demo" value="yes"> 운영팀 데모로 표시</label>{% endif %}
         <button class="me-btn primary" type="submit">챌린지 만들기</button></form>
       {% elif r.check.reason == 'private' %}<a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}#community">공개하러 가기</a>
+      {% elif r.check.reason in ('ai_failed', 'run_failed', 'blocked', 'agent_unrunnable', 'no_evidence', 'no_path') %}
+        {% if fc_on %}<a class="me-btn primary" data-testid="to-human-test" href="{{ url_for('fc_new', diagnosis_id=d.diagnosis_id, task=r.task.task_id) }}">사람 테스트(첫 클릭)로 만들기</a>
+        {% else %}<span class="me-help" data-testid="human-test-off">사람 테스트(첫 클릭)는 개인정보 처리방침 확정 뒤 열립니다.</span>{% endif %}
       {% else %}<a class="me-btn" href="{{ url_for('challenges_page') }}">데모 챌린지 보기</a>{% endif %}
     </div>
   </li>

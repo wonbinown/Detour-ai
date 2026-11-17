@@ -261,7 +261,7 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
             r["tone"] = KIND_TONE.get(out["kind"], "muted") if out else TASK_TONE.get(r["task"]["status"], "idle")
             r["detail_url"] = urls["task"](diag["diagnosis_id"], r["task"]["task_id"]) if out and out["kind"] != "missing" else None
             r["review_text"] = (out or {}).get("review", {}).get("text", "") if out and out.get("review") else ""
-        for f in report["top_issues"]:
+        for f in report["top_issues"] + report.get("run_notes", []):
             f["url"] = urls["task"](diag["diagnosis_id"], f["task_id"]) + "#findings"
         view["report"] = report
     return view
