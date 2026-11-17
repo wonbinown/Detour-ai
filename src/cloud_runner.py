@@ -134,11 +134,13 @@ def _system_failure() -> dict:
 def no_result(d: dict) -> bool:
     """유효한 결과 없이 끝난 진단(D-058): 준비 실패(사이트 접속 차단·브라우저·Sandbox·OpenAI·저장 오류 등 원인 무관),
     또는 끝났거나 멈췄는데 판정까지 마친 과제가 하나도 없다. 이런 진단은 이용 횟수에서 빼 준다.
-    과제가 하나라도 끝났으면(성공·실패 무관) 정상 이용 1회다. 아직 진행·검토 중이면 쓰는 중으로 센다."""
+    과제가 하나라도 끝났으면(성공·실패 무관) 정상 이용 1회다. 아직 진행·검토 중이면 쓰는 중으로 센다.
+    사이트의 자동화 차단 화면에서 멈춘 과제(blocked_by_site)는 시험하지 못한 과제라 '끝난 과제'로 세지 않는다
+    (D-064: 준비 단계의 접속 차단을 환불하는 것과 같은 기준)."""
     if d.get("status") == "failed":
         return True
     if d.get("status") in ("completed", "interrupted"):
-        return not any(t.get("status") == "done" for t in d.get("tasks") or [])
+        return not any(t.get("status") == "done" and t.get("executor_status") != "blocked_by_site" for t in d.get("tasks") or [])
     return False
 
 

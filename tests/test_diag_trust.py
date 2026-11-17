@@ -195,6 +195,17 @@ class QuickUxTest(unittest.TestCase):
                 self.assertTrue(f[k], (f["key"], k))
 
 
+class QuotaRefundTest(unittest.TestCase):
+    def test_site_blocked_tasks_are_refunded_like_access_blocked_preparation(self):
+        from src import cloud_runner
+
+        blocked = {"status": "done", "executor_status": "blocked_by_site"}
+        self.assertTrue(cloud_runner.no_result({"status": "completed", "tasks": [blocked, blocked]}))
+        self.assertFalse(cloud_runner.no_result({"status": "completed",
+                                                 "tasks": [blocked, {"status": "done", "executor_status": "finished_failure"}]}))
+        self.assertTrue(cloud_runner.no_result({"status": "failed", "tasks": []}))
+
+
 class HumanTestForFailedTasksTest(unittest.TestCase):
     """AI가 실패했거나 수행할 수 없던 과제도 사람 테스트(첫 클릭)로 만들 수 있고, 사람 결과는 AI 결과와 따로 남는다."""
 
