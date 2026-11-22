@@ -1,0 +1,551 @@
+{
+ "slug": "kakaobank-remit-faq-2611",
+ "diagnosis_id": "operator-demo-kakaobank-remit-faq-2611",
+ "task_id": "T-001",
+ "path_run_id": "20261117T134926303216Z_64cb4253",
+ "created_at": "2026-11-22T13:30:33.263547+00:00",
+ "snapshot": {
+  "goal": "해외로 돈을 보내는 방법이 궁금하다. 해외송금에 관한 자주 묻는 질문 목록을 연다.",
+  "start_url": "https://www.kakaobank.com/Help/Guide/Faq",
+  "site_key": "kakaobank.com",
+  "success_criteria": [
+   "해외송금에 관한 자주 묻는 질문 목록이 화면에 열려 있다."
+  ],
+  "judgement": {
+   "verdict": "SUCCESS",
+   "criteria_results": [
+    {
+     "criterion_id": "SC-1",
+     "criterion": "해외송금에 관한 자주 묻는 질문 목록이 화면에 열려 있다.",
+     "llm_met": "yes",
+     "met": "yes",
+     "evidence_quote": "외환(151) … [외화통장] 외화통장에 보관 중인 통화로 해외송금을 보낼 수 있나요? … [외국인 해외송금 보내기] 외국인통장으로 해외송금을 보낼 수 있나요?",
+     "quote_verified": true,
+     "downgraded_unverified_quote": false,
+     "reason": "해외송금 관련 FAQ 제목과 질문 목록이 화면에 보입니다."
+    }
+   ],
+   "notes": [],
+   "verification_level": "llm_with_code_quote_check"
+  },
+  "judge_version": "outcome_judge_v0.2",
+  "scoring_version": "heuristic_v0.3",
+  "screenshot_policy": {
+   "version": 1,
+   "masked": "form_fields",
+   "selector": "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
+  },
+  "viewport": {
+   "width": 1280,
+   "height": 800
+  },
+  "model": "gpt-6-luna",
+  "agent_started_at": "2026-11-17T13:49:26.303216+00:00",
+  "path_run_id": "20261117T134926303216Z_64cb4253",
+  "arrival": {
+   "shot": "step_003.png",
+   "met": [
+    "해외송금에 관한 자주 묻는 질문 목록이 화면에 열려 있다."
+   ],
+   "quotes": [
+    "외환(151) … [외화통장] 외화통장에 보관 중인 통화로 해외송금을 보낼 수 있나요? … [외국인 해외송금 보내기] 외국인통장으로 해외송금을 보낼 수 있나요?"
+   ]
+  },
+  "pages": [
+   {
+    "step_no": 1,
+    "shot": "step_001.png",
+    "url": "https://www.kakaobank.com/Help/Guide/Faq",
+    "elements": [
+     {
+      "id": "E-0002",
+      "role": "link",
+      "href": "https://www.kakaobank.com/",
+      "text": "카카오뱅크",
+      "box": [
+       42,
+       22.1,
+       106,
+       17.8
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Help/Guide/Faq",
+      "text": "고객센터",
+      "box": [
+       154,
+       22.2,
+       66.2,
+       17.5
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Corp/News/Notices",
+      "text": "공지사항",
+      "box": [
+       604.1,
+       0,
+       48.4,
+       62
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Help/Guide/Faq",
+      "text": "이용안내",
+      "box": [
+       692.5,
+       0,
+       48.4,
+       62
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "https://www.kakaobank.com/products/withdrawal",
+      "text": "상품안내",
+      "box": [
+       780.9,
+       0,
+       48.4,
+       62
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Help/Guide/Consultation",
+      "text": "상담하기",
+      "box": [
+       869.3,
+       0,
+       48.4,
+       62
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Help/ConsumerProtection/System/Charter",
+      "text": "소비자보호",
+      "box": [
+       957.7,
+       0,
+       60.5,
+       62
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Help/FinanceFraud/Prevention/System",
+      "text": "금융사기대응",
+      "box": [
+       1058.2,
+       0,
+       72.6,
+       62
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://www.kakaobank.com/Help/Documents/Contracts",
+      "text": "약관 ・ 서식",
+      "box": [
+       1170.8,
+       0,
+       68.2,
+       62
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "textbox",
+      "href": "",
+      "text": "",
+      "box": [
+       395,
+       211,
+       490,
+       54
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "button",
+      "href": "",
+      "text": "검색",
+      "box": [
+       347,
+       209,
+       48,
+       60
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "",
+      "text": "# 체크카드",
+      "box": [
+       412.2,
+       303,
+       65.7,
+       17
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "",
+      "text": "# 증명서발급",
+      "box": [
+       496.0,
+       303,
+       78.9,
+       17
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "link",
+      "href": "",
+      "text": "# 한도계좌해제",
+      "box": [
+       592.9,
+       303,
+       92.0,
+       17
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "link",
+      "href": "",
+      "text": "# 모임통장",
+      "box": [
+       703.0,
+       303,
+       65.7,
+       17
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "link",
+      "href": "",
+      "text": "# mini만들기",
+      "box": [
+       786.7,
+       303,
+       81.1,
+       17
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "tab",
+      "href": "",
+      "text": "질문 TOP",
+      "box": [
+       102,
+       440,
+       82,
+       68
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "tab",
+      "href": "",
+      "text": "통장/저축",
+      "box": [
+       185,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "tab",
+      "href": "",
+      "text": "대출",
+      "box": [
+       264,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "tab",
+      "href": "",
+      "text": "외환",
+      "box": [
+       343,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "tab",
+      "href": "",
+      "text": "카드",
+      "box": [
+       422,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "tab",
+      "href": "",
+      "text": "투자",
+      "box": [
+       501,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "tab",
+      "href": "",
+      "text": "mini",
+      "box": [
+       580,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "tab",
+      "href": "",
+      "text": "사업자",
+      "box": [
+       659,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0026",
+      "role": "tab",
+      "href": "",
+      "text": "ATM",
+      "box": [
+       738,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0027",
+      "role": "tab",
+      "href": "",
+      "text": "제휴서비스",
+      "box": [
+       817,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0028",
+      "role": "tab",
+      "href": "",
+      "text": "인증/보안",
+      "box": [
+       896,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0029",
+      "role": "tab",
+      "href": "",
+      "text": "알림",
+      "box": [
+       975,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0030",
+      "role": "tab",
+      "href": "",
+      "text": "앱 이용",
+      "box": [
+       1054,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0031",
+      "role": "tab",
+      "href": "",
+      "text": "개인금고",
+      "box": [
+       1133,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0032",
+      "role": "tab",
+      "href": "",
+      "text": "AI",
+      "box": [
+       1212,
+       440,
+       78,
+       68
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "button",
+      "href": "",
+      "text": "다음 탭으로 이동",
+      "box": [
+       1143,
+       439,
+       37,
+       70
+      ]
+     },
+     {
+      "id": "E-0035",
+      "role": "link",
+      "href": "",
+      "text": "[Apple Pay] 카카오뱅크 후불교통카드 기능은 Apple Pay에 ",
+      "box": [
+       100,
+       618.5,
+       1080,
+       71
+      ]
+     },
+     {
+      "id": "E-0036",
+      "role": "link",
+      "href": "",
+      "text": "[외국인통장] 외국인통장을 만들 때 심사가 진행 중이라는데 얼마나 걸리나",
+      "box": [
+       100,
+       690.5,
+       1080,
+       71
+      ]
+     },
+     {
+      "id": "E-0037",
+      "role": "link",
+      "href": "",
+      "text": "비밀번호 오류횟수를 초과했어요. 재설정 어떻게 하나요?",
+      "box": [
+       100,
+       762.5,
+       1080,
+       71
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0021",
+     "href": "",
+     "text": "외환",
+     "box": [
+      343,
+      440,
+      78,
+      68
+     ]
+    }
+   },
+   {
+    "step_no": 3,
+    "shot": "step_003.png",
+    "url": "https://www.kakaobank.com/Help/Guide/Faq",
+    "elements": [],
+    "go": null
+   }
+  ],
+  "agent_path": [
+   {
+    "step_no": 1,
+    "action": "click",
+    "text": "외환",
+    "url": "https://www.kakaobank.com/Help/Guide/Faq",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 2,
+    "action": "click",
+    "text": "[외화통장] 외화통장에 보관 중인 통화로 해외송금을 보낼 수 있나요?",
+    "url": "https://www.kakaobank.com/Help/Guide/Faq",
+    "effect": "no_observable_change"
+   },
+   {
+    "step_no": 3,
+    "action": "finish_success",
+    "text": "",
+    "url": "https://www.kakaobank.com/Help/Guide/Faq",
+    "effect": null
+   }
+  ],
+  "operator_seed": {
+   "slug": "kakaobank-remit-faq-2611",
+   "ran_on": "operator_machine",
+   "run_tool": "tools/run_demo_scenario.py",
+   "observation_run_id": "20261117T134919816777Z_e0fa4ca8"
+  }
+ },
+ "agent": {
+  "started_at": "2026-11-17T13:49:26.303216+00:00",
+  "finished_at": "2026-11-17T13:49:45.958322+00:00",
+  "engine": {
+   "model": "gpt-6-luna",
+   "path_run_id": "20261117T134926303216Z_64cb4253",
+   "judge_version": "outcome_judge_v0.2"
+  },
+  "metrics": {
+   "agent_execution_time": 15951,
+   "agent_first_decision_time": 2747,
+   "agent_action_count": 3,
+   "page_moves": 1
+  }
+ },
+ "verified": {
+  "by": "운영팀",
+  "at": "2026-11-22T13:30:33.263547+00:00",
+  "note": "최종 화면에 '외환(151)' 분류와 해외송금 질문 목록이 보여 성공 기준과 맞음. '외환' 탭은 첫 화면 안에 보임(2026-11-22 화면 확인)"
+ }
+}

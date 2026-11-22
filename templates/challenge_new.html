@@ -20,7 +20,7 @@
         {% if is_admin %}<label class="cm-check"><input type="checkbox" name="demo" value="yes"> 운영팀 데모로 표시</label>{% endif %}
         <button class="me-btn primary" type="submit">챌린지 만들기</button></form>
       {% elif r.check.reason == 'private' %}<a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}#community">공개하러 가기</a>
-      {% elif r.check.reason in ('ai_failed', 'run_failed', 'blocked', 'agent_unrunnable', 'no_evidence', 'no_path') %}
+      {% elif r.check.reason in ('ai_failed', 'run_failed', 'blocked', 'agent_unrunnable', 'no_evidence', 'no_path', 'offscreen') %}
         {% if fc_on %}<a class="me-btn primary" data-testid="to-human-test" href="{{ url_for('fc_new', diagnosis_id=d.diagnosis_id, task=r.task.task_id) }}">사람 테스트(첫 클릭)로 만들기</a>
         {% else %}<span class="me-help" data-testid="human-test-off">사람 테스트(첫 클릭)는 개인정보 처리방침 확정 뒤 열립니다.</span>{% endif %}
       {% else %}<a class="me-btn" href="{{ url_for('challenges_page') }}">데모 챌린지 보기</a>{% endif %}

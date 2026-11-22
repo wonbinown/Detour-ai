@@ -75,6 +75,8 @@ REASONS = {
                          "사람 테스트(첫 클릭)로는 만들 수 있습니다(대상이 모호하면 문장을 고쳐서)."),
     "no_evidence": ("화면 증거 부족", "목적지는 확인됐지만 걸어갈 화면이 다 저장되지 않았습니다."),
     "no_path": ("걸어갈 경로 없음", "AI가 화면을 바꾸는 클릭 없이 끝낸 과제라 사람이 걸어갈 경로가 없습니다."),
+    "offscreen": ("AI가 누른 곳이 저장 화면 밖", "AI가 화면을 아래로 내려서 누른 단계가 있습니다. 저장 화면에는 첫 화면 크기만 담기고 챌린지에서는 "
+                  "스크롤할 수 없어, 사람이 같은 길을 걸을 수 없습니다. 사람 테스트(첫 클릭)는 따로 만들 수 있습니다."),
     "private": ("원본 진단 비공개", "챌린지는 커뮤니티에 공개한 진단에서만 만들 수 있습니다. 공개 전에 개인정보 확인을 거칩니다."),
     "not_run": ("아직 수행하지 않음", "이 과제는 아직 수행되지 않았습니다."),
 }
@@ -197,6 +199,26 @@ def build_path(root: Path, run: dict) -> list | None:
     return pages
 
 
+def offscreen_click(root: Path, run: dict) -> int | None:
+    """AI가 저장 화면(뷰포트) 밖의 요소를 누른 단계 번호. 스크린샷은 뷰포트만 담고(full_page=False) 플레이 화면은 스크롤하지 않으므로
+    그런 단계가 있으면 사람이 같은 경로를 걸을 수 없다(2026-11-17 스타벅스 데모 실행에서 확인: 3단계 대상이 y=1910)."""
+    pr = run["path_result"]
+    run_id = pr.get("path_run_id") or ""
+    vp = (pr.get("conditions") or {}).get("viewport") or {}
+    vw, vh = vp.get("width") or VIEW_W, vp.get("height") or VIEW_H
+    for st in pr.get("steps") or []:
+        if st.get("action") != "click" or _effect(st) not in EFFECTIVE:
+            continue
+        els = _step_elements(root, run_id, int(st["step_no"])) or []
+        box = next(((e.get("bounding_box") or {}) for e in els if e.get("element_id") == st.get("element_id")), {})
+        if not box.get("width"):
+            continue  # 증거 부족은 build_path가 따로 판단한다
+        cx, cy = box["x"] + box["width"] / 2, box["y"] + box.get("height", 0) / 2
+        if not (0 <= cx <= vw and 0 <= cy <= vh):
+            return int(st["step_no"])
+    return None
+
+
 def eligibility(root: Path, diag: dict, task: dict) -> dict:
     """{'ok': bool, 'reason': 코드|None, 'title', 'text', 'run'}. 판정을 다시 하지 않고 저장된 기록만 본다."""
     def no(code):
@@ -219,6 +241,8 @@ def eligibility(root: Path, diag: dict, task: dict) -> dict:
         return no("run_failed")
     if states["verdict_kind"] != "reached":
         return no("ai_failed")
+    if offscreen_click(root, run) is not None:
+        return no("offscreen")
     pages = build_path(root, run)
     if pages is None:
         return no("no_evidence")
@@ -250,10 +274,33 @@ def create(root: Path, diag: dict, task: dict, creator: str, demo: bool = False)
         if row:
             return row["id"]
     run, pages = ok["run"], ok["pages"]
+    pr = run["path_result"]
+    snapshot = snapshot_from_run(task["goal"], run, pages)
+    cid, now = _id("ch_"), _iso(_now())
+    with _db(root) as conn:
+        conn.execute("INSERT INTO challenges VALUES (?, 'agent_first', ?, ?, ?, ?, ?, ?, 'open', ?, ?, NULL, NULL)",
+                     (cid, "demo" if demo else "user", diag["diagnosis_id"], task["task_id"], pr["path_run_id"], snapshot["site_key"],
+                      task["goal"], creator, now))
+        conn.execute("INSERT INTO mission_snapshots VALUES (?, ?, ?, ?)", (cid, SNAPSHOT_VERSION, json.dumps(snapshot, ensure_ascii=False), now))
+        aid = _id("at_")  # AI 시도: 기존 실행에서 가져온 1건(outcome_judge 기준)
+        conn.execute("INSERT INTO challenge_attempts (id, challenge_id, actor_kind, origin, started_at, ended_at, status, result, outcome_basis, "
+                     "capture_mode, engine) VALUES (?, ?, 'agent', 'imported_run', ?, ?, 'finished', 'reached', 'outcome_judge', 'capture', ?)",
+                     (aid, cid, pr.get("started_at") or now, pr.get("finished_at") or now, json.dumps(agent_engine(pr, snapshot))))
+        conn.execute("INSERT INTO challenge_metrics VALUES (?, 'agent', ?)", (aid, json.dumps(_agent_metrics(pr))))
+        conn.commit()
+    return cid
+
+
+def agent_engine(pr: dict, snapshot: dict) -> dict:
+    return {"model": pr.get("model"), "path_run_id": pr.get("path_run_id"), "judge_version": snapshot["judge_version"]}
+
+
+def snapshot_from_run(goal: str, run: dict, pages: list) -> dict:
+    """사람이 걸어갈 화면·AI 판정·실행 조건. 진단에서 챌린지를 만들 때와 운영팀 데모 시드(D-066)가 같은 함수를 쓴다."""
     pr, j = run["path_result"], ((run.get("judgement") or {}).get("judgement") or {})
     conditions = pr.get("conditions") or {}
-    snapshot = {
-        "goal": task["goal"], "start_url": clean_url(pr.get("start_url")), "site_key": community_hub.site_key(urlparse(pr.get("start_url") or "").netloc),
+    return {
+        "goal": goal, "start_url": clean_url(pr.get("start_url")), "site_key": community_hub.site_key(urlparse(pr.get("start_url") or "").netloc),
         "success_criteria": [c.get("criterion") for c in j.get("criteria_results") or []],
         "judgement": {"verdict": j.get("verdict"), "criteria_results": j.get("criteria_results") or [], "notes": j.get("notes") or [],
                       "verification_level": j.get("verification_level")},
@@ -266,20 +313,6 @@ def create(root: Path, diag: dict, task: dict, creator: str, demo: bool = False)
         "agent_path": [{"step_no": int(st["step_no"]), "action": st.get("action"), "text": (st.get("element_text") or "")[:40],
                         "url": clean_url(st.get("url")), "effect": _effect(st)} for st in pr.get("steps") or []],
     }
-    cid, now = _id("ch_"), _iso(_now())
-    with _db(root) as conn:
-        conn.execute("INSERT INTO challenges VALUES (?, 'agent_first', ?, ?, ?, ?, ?, ?, 'open', ?, ?, NULL, NULL)",
-                     (cid, "demo" if demo else "user", diag["diagnosis_id"], task["task_id"], pr["path_run_id"], snapshot["site_key"],
-                      task["goal"], creator, now))
-        conn.execute("INSERT INTO mission_snapshots VALUES (?, ?, ?, ?)", (cid, SNAPSHOT_VERSION, json.dumps(snapshot, ensure_ascii=False), now))
-        aid = _id("at_")  # AI 시도: 기존 실행에서 가져온 1건(outcome_judge 기준)
-        conn.execute("INSERT INTO challenge_attempts (id, challenge_id, actor_kind, origin, started_at, ended_at, status, result, outcome_basis, "
-                     "capture_mode, engine) VALUES (?, ?, 'agent', 'imported_run', ?, ?, 'finished', 'reached', 'outcome_judge', 'capture', ?)",
-                     (aid, cid, pr.get("started_at") or now, pr.get("finished_at") or now,
-                      json.dumps({"model": pr.get("model"), "path_run_id": pr.get("path_run_id"), "judge_version": snapshot["judge_version"]})))
-        conn.execute("INSERT INTO challenge_metrics VALUES (?, 'agent', ?)", (aid, json.dumps(_agent_metrics(pr))))
-        conn.commit()
-    return cid
 
 
 # ── 읽기 ──
@@ -288,6 +321,7 @@ def _challenge(row) -> dict:
 
 
 def get(root: Path, cid: str) -> dict | None:
+    ensure_demo_seeds(root)
     with _db(root) as conn:
         row = conn.execute("SELECT * FROM challenges WHERE id = ?", ((cid or "")[:40],)).fetchone()
         if not row:
@@ -302,6 +336,7 @@ def get(root: Path, cid: str) -> dict | None:
 
 
 def list_open(root: Path, limit: int = 30) -> list:
+    ensure_demo_seeds(root)
     with _db(root) as conn:
         rows = conn.execute("SELECT * FROM challenges WHERE status = 'open' ORDER BY origin_kind = 'demo' DESC, created_at DESC LIMIT ?",
                             (limit,)).fetchall()
@@ -316,12 +351,74 @@ def for_diagnosis(root: Path, diagnosis_id: str, mode: str = "agent_first") -> d
     return {r["task_id"]: r["id"] for r in rows}
 
 
+# ── 운영팀 데모 시드(D-066) ──
+# 운영팀이 정한 과제를 진단과 같은 코드·모델로 1회 실행하고, AI 판정이 '도달'이며 사람이 최종 화면과 성공 기준을 확인한 기록만 넣는다.
+# 기록(스냅숏)과 화면 이미지는 코드와 함께 배포되므로 어느 인스턴스에서나 같다. 챌린지 행은 처음 읽을 때 DB에 한 번 넣는다.
+# 바꾼 데모는 새 slug로 넣는다(같은 slug는 다시 쓰지 않는다). 폴더를 빼면 그 데모는 닫힌다. 만드는 도구: tools/build_demo_challenge.py
+DEMO_DIR = Path(__file__).resolve().parent / "knowledge" / "demo_challenges"
+SEED_CREATOR = "operator_seed"
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+_seeded: set = set()
+
+
+def demo_seeds(path: Path | None = None) -> list:
+    """폴더 안의 데모 기록. slug가 폴더 이름과 같고, 사람 확인이 있고, 모든 화면 이미지가 있는 것만."""
+    out = []
+    for f in sorted((path or DEMO_DIR).glob("*/demo.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        pages = ((d.get("snapshot") or {}).get("pages")) or []
+        if (d.get("slug") == f.parent.name and _SLUG.match(d["slug"]) and (d.get("verified") or {}).get("by") and pages
+                and all((f.parent / Path(p.get("shot") or "").name).is_file() for p in pages)):
+            out.append(d)
+    return out
+
+
+def ensure_demo_seeds(root: Path, path: Path | None = None) -> None:
+    path = path or DEMO_DIR
+    key = (platform_db.database_url() or str(platform_db.db_path(root)), str(path))
+    if key in _seeded:
+        return
+    seeds = demo_seeds(path)
+    with _db(root) as conn:
+        for d in seeds:
+            cid, aid, snap, a = f"ch_demo_{d['slug']}", f"at_demo_{d['slug']}", d["snapshot"], d["agent"]
+            conn.execute("INSERT INTO challenges VALUES (?, 'agent_first', 'demo', ?, ?, ?, ?, ?, 'open', ?, ?, NULL, NULL) ON CONFLICT(id) DO NOTHING",
+                         (cid, d["diagnosis_id"], d["task_id"], d["path_run_id"], snap["site_key"], snap["goal"], SEED_CREATOR, d["created_at"]))
+            conn.execute("INSERT INTO mission_snapshots VALUES (?, ?, ?, ?) ON CONFLICT(challenge_id) DO NOTHING",
+                         (cid, SNAPSHOT_VERSION, json.dumps(snap, ensure_ascii=False), d["created_at"]))
+            conn.execute("INSERT INTO challenge_attempts (id, challenge_id, actor_kind, origin, started_at, ended_at, status, result, outcome_basis, "
+                         "capture_mode, engine) VALUES (?, ?, 'agent', 'imported_run', ?, ?, 'finished', 'reached', 'outcome_judge', 'capture', ?) "
+                         "ON CONFLICT(id) DO NOTHING", (aid, cid, a["started_at"], a["finished_at"], json.dumps(a["engine"])))
+            conn.execute("INSERT INTO challenge_metrics VALUES (?, 'agent', ?) ON CONFLICT(attempt_id) DO NOTHING", (aid, json.dumps(a["metrics"])))
+        keep = {f"ch_demo_{d['slug']}" for d in seeds}
+        for r in conn.execute("SELECT id FROM challenges WHERE created_by = ? AND status = 'open'", (SEED_CREATOR,)).fetchall():
+            if r["id"] not in keep:  # 저장소에서 뺀 데모는 닫는다(사람 기록은 보존 기간 규칙대로 지운다)
+                conn.execute("UPDATE challenges SET status = 'closed', closed_at = ?, close_reason = 'seed_removed' WHERE id = ?",
+                             (_iso(_now()), r["id"]))
+        conn.commit()
+    _seeded.add(key)
+
+
+def is_seeded(ch: dict) -> bool:
+    return ch.get("created_by") == SEED_CREATOR
+
+
+def seed_dir(ch: dict) -> Path | None:
+    slug = (ch.get("id") or "").removeprefix("ch_demo_")
+    return DEMO_DIR / slug if is_seeded(ch) and _SLUG.match(slug) else None
+
+
 # ── 원본 공개 상태 재확인(공개 취소 → 챌린지 닫기·진행 중 시도 무효) ──
 def ensure_source_public(root: Path, ch: dict) -> bool:
     """원본 진단의 공개 여부는 커뮤니티 공개 색인(Neon)으로만 본다. 공개·취소가 이 색인을 함께 바꾼다.
     진단 파일(Blob 동기화)을 읽지 않으므로 새로 뜬 인스턴스에서 파일이 아직 없어도 챌린지를 잘못 닫지 않는다."""
     if ch["status"] != "open":
         return False
+    if is_seeded(ch):  # 운영팀 데모: 사용자의 진단이 아니라 코드와 함께 배포된 기록이다(D-066)
+        return True
     if community_hub.is_public(root, ch["diagnosis_id"]):
         return True
     now = _iso(_now())

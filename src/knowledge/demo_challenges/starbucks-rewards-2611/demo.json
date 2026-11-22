@@ -1,0 +1,593 @@
+{
+ "slug": "starbucks-rewards-2611",
+ "diagnosis_id": "operator-demo-starbucks-rewards-2611",
+ "task_id": "T-001",
+ "path_run_id": "20261117T134827367757Z_8a20e941",
+ "created_at": "2026-11-22T13:30:32.402004+00:00",
+ "snapshot": {
+  "goal": "스타벅스 회원 제도(리워드)가 어떤 것인지 처음부터 소개하는 페이지를 찾는다.",
+  "start_url": "https://www.starbucks.co.kr/index.do",
+  "site_key": "starbucks.co.kr",
+  "success_criteria": [
+   "스타벅스 리워드 제도를 소개하는 페이지가 열려 있다."
+  ],
+  "judgement": {
+   "verdict": "SUCCESS",
+   "criteria_results": [
+    {
+     "criterion_id": "SC-1",
+     "criterion": "스타벅스 리워드 제도를 소개하는 페이지가 열려 있다.",
+     "llm_met": "yes",
+     "met": "yes",
+     "evidence_quote": "STARBUCKS REWARDS",
+     "quote_verified": true,
+     "downgraded_unverified_quote": false,
+     "reason": "스타벅스 리워드 소개 페이지가 열려 있으며, 화면에 해당 문구가 보입니다."
+    }
+   ],
+   "notes": [],
+   "verification_level": "llm_with_code_quote_check"
+  },
+  "judge_version": "outcome_judge_v0.2",
+  "scoring_version": "heuristic_v0.3",
+  "screenshot_policy": {
+   "version": 1,
+   "masked": "form_fields",
+   "selector": "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
+  },
+  "viewport": {
+   "width": 1280,
+   "height": 800
+  },
+  "model": "gpt-6-luna",
+  "agent_started_at": "2026-11-17T13:48:27.367757+00:00",
+  "path_run_id": "20261117T134827367757Z_8a20e941",
+  "arrival": {
+   "shot": "step_003.png",
+   "met": [
+    "스타벅스 리워드 제도를 소개하는 페이지가 열려 있다."
+   ],
+   "quotes": [
+    "STARBUCKS REWARDS"
+   ]
+  },
+  "pages": [
+   {
+    "step_no": 1,
+    "shot": "step_001.png",
+    "url": "https://www.starbucks.co.kr/index.do",
+    "elements": [
+     {
+      "id": "E-0003",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/",
+      "text": "스타벅스 코리아",
+      "box": [
+       90,
+       24,
+       75,
+       75
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "link",
+      "href": "",
+      "text": "Sign In",
+      "box": [
+       633,
+       17,
+       76,
+       20
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "",
+      "text": "My Starbucks",
+      "box": [
+       710,
+       17,
+       107,
+       20
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/util/index.do",
+      "text": "Customer Service & Ideas",
+      "box": [
+       818,
+       17,
+       181,
+       20
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/store/store_map.do",
+      "text": "Find a Store",
+      "box": [
+       1000,
+       17,
+       97,
+       20
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "",
+      "text": "",
+      "box": [
+       1101,
+       12,
+       34,
+       34
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1137,
+       2,
+       53,
+       45
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/coffee/index.do",
+      "text": "COFFEE",
+      "box": [
+       378,
+       56,
+       89,
+       66
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/menu/index.do",
+      "text": "MENU",
+      "box": [
+       467,
+       56,
+       73,
+       66
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/store/index.do",
+      "text": "STORE",
+      "box": [
+       540,
+       56,
+       79,
+       66
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/responsibility/index.do",
+      "text": "ESG",
+      "box": [
+       619,
+       56,
+       70,
+       66
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/msr/index.do",
+      "text": "STARBUCKS REWARDS",
+      "box": [
+       689,
+       56,
+       200,
+       66
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/footer/co_sales/index.do",
+      "text": "CORPORATE SALES",
+      "box": [
+       889,
+       56,
+       170,
+       66
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/whats_new/index.do",
+      "text": "WHAT'S NEW",
+      "box": [
+       1059,
+       56,
+       131,
+       66
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/whats_new/campaign_view.do",
+      "text": "자세히 보기",
+      "box": [
+       233.8,
+       391.8,
+       125,
+       38
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/whats_new/notice_list.do",
+      "text": "더보기",
+      "box": [
+       587.5,
+       549.4,
+       36,
+       36
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "link",
+      "href": "",
+      "text": "스타벅스 프로모션",
+      "box": [
+       731.2,
+       549.4,
+       234,
+       36
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0014",
+     "href": "https://www.starbucks.co.kr/msr/index.do",
+     "text": "STARBUCKS REWARDS",
+     "box": [
+      689,
+      56,
+      200,
+      66
+     ]
+    }
+   },
+   {
+    "step_no": 2,
+    "shot": "step_002.png",
+    "url": "https://www.starbucks.co.kr/msr/index.do",
+    "elements": [
+     {
+      "id": "E-0003",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/",
+      "text": "스타벅스 코리아",
+      "box": [
+       90,
+       24,
+       75,
+       75
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "link",
+      "href": "",
+      "text": "Sign In",
+      "box": [
+       633,
+       17,
+       76,
+       20
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "",
+      "text": "My Starbucks",
+      "box": [
+       710,
+       17,
+       107,
+       20
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/util/index.do",
+      "text": "Customer Service & Ideas",
+      "box": [
+       818,
+       17,
+       181,
+       20
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/store/store_map.do",
+      "text": "Find a Store",
+      "box": [
+       1000,
+       17,
+       97,
+       20
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "",
+      "text": "",
+      "box": [
+       1101,
+       12,
+       34,
+       34
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1137,
+       2,
+       53,
+       45
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/coffee/index.do",
+      "text": "COFFEE",
+      "box": [
+       378,
+       56,
+       89,
+       66
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/menu/index.do",
+      "text": "MENU",
+      "box": [
+       467,
+       56,
+       73,
+       66
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/store/index.do",
+      "text": "STORE",
+      "box": [
+       540,
+       56,
+       79,
+       66
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/responsibility/index.do",
+      "text": "ESG",
+      "box": [
+       619,
+       56,
+       70,
+       66
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/msr/index.do",
+      "text": "STARBUCKS REWARDS",
+      "box": [
+       689,
+       56,
+       200,
+       66
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/footer/co_sales/index.do",
+      "text": "CORPORATE SALES",
+      "box": [
+       889,
+       56,
+       170,
+       66
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/whats_new/index.do",
+      "text": "WHAT'S NEW",
+      "box": [
+       1059,
+       56,
+       131,
+       66
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/",
+      "text": "",
+      "box": [
+       1052.5,
+       185,
+       15,
+       14
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/msr/index.do",
+      "text": "Starbucks Rewards",
+      "box": [
+       1083.5,
+       185,
+       104.0,
+       14
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/msr/msreward/about.do",
+      "text": "스타벅스 리워드 소개",
+      "box": [
+       90,
+       483,
+       204,
+       40
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "link",
+      "href": "",
+      "text": "My 리워드 확인",
+      "box": [
+       300,
+       483,
+       204,
+       40
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/footer/company/news_list.do",
+      "text": "",
+      "box": [
+       761,
+       664,
+       36,
+       19
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "link",
+      "href": "https://www.starbucks.co.kr/util/web_tip.do",
+      "text": "",
+      "box": [
+       1140,
+       637,
+       36,
+       19
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0019",
+     "href": "https://www.starbucks.co.kr/msr/msreward/about.do",
+     "text": "스타벅스 리워드 소개",
+     "box": [
+      90,
+      483,
+      204,
+      40
+     ]
+    }
+   },
+   {
+    "step_no": 3,
+    "shot": "step_003.png",
+    "url": "https://www.starbucks.co.kr/msr/msreward/about.do",
+    "elements": [],
+    "go": null
+   }
+  ],
+  "agent_path": [
+   {
+    "step_no": 1,
+    "action": "click",
+    "text": "STARBUCKS REWARDS",
+    "url": "https://www.starbucks.co.kr/index.do",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 2,
+    "action": "click",
+    "text": "스타벅스 리워드 소개",
+    "url": "https://www.starbucks.co.kr/msr/index.do",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 3,
+    "action": "finish_success",
+    "text": "",
+    "url": "https://www.starbucks.co.kr/msr/msreward/about.do",
+    "effect": null
+   }
+  ],
+  "operator_seed": {
+   "slug": "starbucks-rewards-2611",
+   "ran_on": "operator_machine",
+   "run_tool": "tools/run_demo_scenario.py",
+   "observation_run_id": "20261117T134821457609Z_81ae7535"
+  }
+ },
+ "agent": {
+  "started_at": "2026-11-17T13:48:27.367757+00:00",
+  "finished_at": "2026-11-17T13:48:46.974225+00:00",
+  "engine": {
+   "model": "gpt-6-luna",
+   "path_run_id": "20261117T134827367757Z_8a20e941",
+   "judge_version": "outcome_judge_v0.2"
+  },
+  "metrics": {
+   "agent_execution_time": 16111,
+   "agent_first_decision_time": 2831,
+   "agent_action_count": 3,
+   "page_moves": 2
+  }
+ },
+ "verified": {
+  "by": "운영팀",
+  "at": "2026-11-22T13:30:32.402004+00:00",
+  "note": "최종 화면 제목이 '스타벅스 리워드 소개'이고 리워드 회원 제도 소개 페이지라 성공 기준과 맞음. 두 클릭 대상 모두 첫 화면 안에 보임(2026-11-22 화면 확인)"
+ }
+}

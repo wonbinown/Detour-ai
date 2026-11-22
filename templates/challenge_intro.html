@@ -10,6 +10,7 @@
   <a class="me-btn" href="{{ url_for('challenges_page') }}">다른 챌린지 보기</a></div>
 {% else %}
 <p class="lede">{{ seconds }}초 안에 이 목적지를 찾아보세요. AI는 같은 과제를 {{ snap.pages|length - 1 }}번의 화면 이동으로 해냈습니다.</p>
+{% if snap.operator_seed %}<p class="me-help" data-testid="ops-demo-note">운영팀이 정한 과제입니다. 진단과 같은 코드와 AI 모델({{ snap.model or '' }})로 {{ (snap.agent_started_at or '')[:10] }}에 1회 실행했고, AI 판정(목적지 도달)과 최종 화면을 운영팀이 직접 확인했습니다. 진단 서버가 아니라 운영팀 컴퓨터에서 실행해서, AI가 걸린 시간에는 그 컴퓨터의 인터넷 속도가 들어 있습니다.</p>{% endif %}
 <aside class="ch-note" aria-label="플레이 방식 안내" data-testid="capture-notice">
   <b>실제 사이트가 아니라 AI가 방문했을 때 저장한 화면입니다.</b> 지금 사이트와 다를 수 있습니다. AI가 지나간 화면만 볼 수 있고, 스크롤과 마우스 올리기 메뉴는 제한됩니다. AI가 지나가지 않은 곳을 누르면 ‘미관찰 경로’로 기록하며, 틀린 선택으로 세지 않습니다.
 </aside>

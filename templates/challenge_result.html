@@ -31,7 +31,7 @@
       <td>행동 {{ am.agent_action_count }}번<small>클릭·완료 선언 등 실행 기록의 행동</small></td></tr>
   </tbody>
 </table>
-<p class="me-help ch-method">사람과 AI는 성공 판정과 시간 측정 방식이 달라 승패를 매기지 않습니다. AI는 이 과제를 {{ ch.snapshot.model or '' }} 모델로 1회 실행했고({{ (ch.snapshot.agent_started_at or '')[:10] }}), 다른 길도 정답일 수 있습니다. 저장된 화면이라 지금 사이트와 다를 수 있습니다.
+<p class="me-help ch-method">사람과 AI는 성공 판정과 시간 측정 방식이 달라 승패를 매기지 않습니다. AI는 이 과제를 {{ ch.snapshot.model or '' }} 모델로 1회 실행했고({{ (ch.snapshot.agent_started_at or '')[:10] }}), 다른 길도 정답일 수 있습니다. 저장된 화면이라 지금 사이트와 다를 수 있습니다.{% if ch.snapshot.operator_seed %} <span data-testid="ops-demo-note">운영팀 데모: 운영팀이 정한 과제를 운영팀 컴퓨터에서 진단과 같은 코드로 실행한 기록이고, 최종 화면은 운영팀이 직접 확인했습니다.</span>{% endif %}
   {% if a.time_check == 'failed' %} 이 시도는 기기 시간과 서버 시간이 맞지 않아 시간 지표를 비교에서 뺐습니다.{% endif %}</p>
 
 <div class="ch-paths">
@@ -46,5 +46,5 @@
       {% if s.action == 'click' and s.effect not in ('navigation', 'dom_changed') %}<span class="me-help">화면 변화 없음</span>{% endif %}</li>{% endfor %}</ol></section>
 </div>
 <p class="inline-actions"><a class="me-btn primary" href="{{ url_for('challenge_intro', cid=ch.id) }}">다시 하기</a> <a class="me-btn" href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
-  {% if ch.status == 'open' %}<a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=ch.diagnosis_id) }}">이 과제의 AI 진단 리포트</a>{% endif %}</p>
+  {% if ch.status == 'open' and not ch.snapshot.operator_seed %}<a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=ch.diagnosis_id) }}">이 과제의 AI 진단 리포트</a>{% endif %}</p>
 {% endblock %}
