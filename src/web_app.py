@@ -3325,7 +3325,7 @@ SITE_CONTACT = "12wonbin1@gmail.com"
 POLICY_EFFECTIVE = "2026년 11월 8일"
 # 개인정보 처리방침만 따로 시행일을 둔다(D-055 챌린지 반영). 운영 배포 날짜로 PRIVACY_EFFECTIVE를 바꾸고,
 # PRIVACY_PREVIOUS에 직전 시행일을 넣으면 처리방침 맨 위에 변경 안내가 보인다(None이면 안내 없음)
-PRIVACY_EFFECTIVE = "2026년 11월 18일"  # D-066: 첫 클릭 테스트·익명 통계·화면 이미지 분석, 저장소 정정(Neon)
+PRIVACY_EFFECTIVE = "2026년 11월 22일"  # D-066: 첫 클릭 테스트·익명 통계·화면 이미지 분석, 저장소 정정(Neon)
 PRIVACY_PREVIOUS = "2026년 11월 15일"
 
 
