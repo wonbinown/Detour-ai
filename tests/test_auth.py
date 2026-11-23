@@ -91,7 +91,9 @@ class AuthTest(unittest.TestCase):
             self.assertIn("/auth/login", r.headers["Location"])
         self.assertEqual(c.get("/auth/login").status_code, 200)
         self.assertEqual(c.get("/auth/signup").status_code, 200)
-        self.assertEqual(c.get("/about").status_code, 404)
+        about = c.get("/about")  # D-042의 '방법과 한계'는 없앴고, D-072의 서비스 소개는 로그인 없이 연다
+        self.assertEqual(about.status_code, 200)
+        self.assertNotIn("방법과 한계", about.data.decode("utf-8"))
         self.assertEqual(c.get("/static/ac.css").status_code, 200)
         self.assertEqual(c.post("/analyze", data={}, headers=ORIGIN).status_code, 404)  # 예전 경로는 닫힘
 

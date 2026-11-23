@@ -141,25 +141,26 @@ class AdsensePagePolicyTest(SeoTest):
             self.assertFalse(noindex, path)
 
     def test_registered_site_without_records_is_thin_until_a_post_covers_it(self):
+        # 운영팀 관찰 글(3차)이 없는 등록 사이트로 확인한다
         community_hub.seed_sites(self.root)
-        code, ads, noindex, _t, html = self.page("/explore/kmooc.kr")
+        code, ads, noindex, _t, html = self.page("/explore/vercel.com")
         self.assertEqual(code, 200)
         self.assertFalse(ads)
         self.assertTrue(noindex)
         self.assertNotIn('data-testid="site-posts"', html)
-        self.assertNotIn(f"{SITE}/explore/kmooc.kr<", self.client.get("/sitemap.xml").get_data(as_text=True))
+        self.assertNotIn(f"{SITE}/explore/vercel.com<", self.client.get("/sitemap.xml").get_data(as_text=True))
         with community_hub._db(self.root) as conn:
             conn.execute("INSERT INTO hub_posts (id, slug, kind, title, summary, body, tags, visibility, status, author_id, "
                          "author_name, sources, related, created_at, updated_at, published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                         ("p_km", "kmooc-walk", "case", "K-MOOC 이수증 조건 찾기", "요약", "본문", "", "public", "published", "team_seed",
-                          "운영팀", "[]", '{"site": "www.kmooc.kr"}', "2026-11-23T00:00:00+00:00", "2026-11-23T00:00:00+00:00",
+                         ("p_vc", "vercel-walk", "case", "Vercel 무료 요금제 한도 찾기", "요약", "본문", "", "public", "published", "team_seed",
+                          "운영팀", "[]", '{"site": "www.vercel.com"}', "2026-11-23T00:00:00+00:00", "2026-11-23T00:00:00+00:00",
                           "2026-11-23T00:00:00+00:00"))
             conn.commit()
-        code, ads, noindex, _t, html = self.page("/explore/kmooc.kr")
+        code, ads, noindex, _t, html = self.page("/explore/vercel.com")
         self.assertTrue(ads)
         self.assertFalse(noindex)
-        self.assertIn("/community/p/kmooc-walk", html)
-        self.assertIn(f"{SITE}/explore/kmooc.kr<", self.client.get("/sitemap.xml").get_data(as_text=True))
+        self.assertIn("/community/p/vercel-walk", html)
+        self.assertIn(f"{SITE}/explore/vercel.com<", self.client.get("/sitemap.xml").get_data(as_text=True))
 
     def test_tab_title_is_page_title_only_on_indexed_pages(self):
         post = community_hub.get_post(self.root, self.seeded[0])

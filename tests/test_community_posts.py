@@ -22,12 +22,22 @@ SLUGS = ["error-suggestion", "ai-judgement-review", "explore-empty-next-step", "
          "tree-testing-menu-only", "pick-ux-issues-for-release",
          "error-message-wording", "loading-or-stuck", "keyboard-focus-visible", "checkout-error-recovery", "signup-lost-input",
          "ai-users-vs-people", "what-automation-cannot-check", "dropdown-three-options", "can-ai-replace-ux-testing",
-         "pretty-vs-findable", "menu-click-nothing-changes"]
+         "pretty-vs-findable", "menu-click-nothing-changes"] + [x["slug"] for x in SEED if x["seed_key"].startswith("v3-")]
 
 
 def titles(page: str) -> list:
     """화면에 보이는 글(맨 위 추천 글 + 목록). 추천 글은 목록에서 다시 나열하지 않는다."""
     return re.findall(r'<h2 class="cm-(?:feat-)?title"[^>]*><a href="/community/p/([^"]+)">', page)
+
+
+def all_titles(client, query: str = "") -> list:
+    """한 쪽에 15개씩 나뉘므로(POST_PAGE) 모든 쪽의 글을 모은다. 맨 위 추천 글은 쪽마다 다시 보여도 한 번만 센다."""
+    seen = []
+    for n in range(1, len(SEED) // community_hub.POST_PAGE + 3):
+        for s in titles(client.get(f"/community?{query}{'&' if query else ''}page={n}").get_data(as_text=True)):
+            if s not in seen:
+                seen.append(s)
+    return seen
 
 
 @unittest.skipUnless((SRC / "path_runs" / RUN).exists(), "실제 실행 기록이 필요합니다")
@@ -71,7 +81,7 @@ class CommunityPostsTest(PgLoginBase):
         새 내용으로 맞춰 공개한다. 사람이 고친 글은 건드리지 않는다. 다시 돌려도 바뀌는 것이 없다."""
         visitor = self.visitor()
         page = visitor.get("/community").get_data(as_text=True)
-        self.assertEqual(sorted(titles(page)), sorted(SLUGS))
+        self.assertEqual(sorted(all_titles(visitor)), sorted(SLUGS))
         self.assertIn('data-testid="community-featured"', page)
         self.assertEqual(visitor.get("/community/p/tree-testing-menu-only").status_code, 200)
         with community_hub._db(self.root) as conn:
@@ -159,15 +169,23 @@ class CommunityPostsTest(PgLoginBase):
         self.assertEqual(community_hub.get_post(self.root, slug)["title"], "고친 질문")
 
         # 유형·주제·검색·정렬
-        self.assertEqual(titles(visitor.get("/community?kind=question").get_data(as_text=True)), [slug])
+        # 기대값은 초기 글 파일에서 센다(운영팀 글이 늘어도 맞게, 2·3차 글 추가 뒤 고침 D-072)
+        questions = [x["slug"] for x in SEED if x["kind"] == "question"]
+        self.assertEqual(sorted(all_titles(visitor, "kind=question")), sorted([slug] + questions))
         guides = [x["slug"] for x in SEED if x["kind"] == "guide"]
-        self.assertEqual(sorted(titles(visitor.get("/community?kind=guide").get_data(as_text=True))), sorted(guides))
+        self.assertEqual(sorted(all_titles(visitor, "kind=guide")), sorted(guides))
         ai_trust = [x["slug"] for x in SEED if "ai_trust" in x["tags"]]
-        self.assertEqual(sorted(titles(visitor.get("/community?tag=ai_trust").get_data(as_text=True))), sorted([slug] + ai_trust))
-        self.assertEqual(titles(visitor.get("/community?q=Amershi").get_data(as_text=True)), ["ai-judgement-review"])  # 본문 검색
-        self.assertEqual(titles(visitor.get("/community?q=AI 판정·신뢰&kind=question").get_data(as_text=True)), [slug])  # 태그 검색 + 유형
+        self.assertEqual(sorted(all_titles(visitor, "tag=ai_trust")), sorted([slug] + ai_trust))
+        amershi = [x["slug"] for x in SEED if "amershi" in (x["title"] + x["summary"] + x["body"]).lower()]
+        self.assertIn("ai-judgement-review", amershi)
+        self.assertEqual(sorted(all_titles(visitor, "q=Amershi")), sorted(amershi))  # 본문 검색
+        trust_q = [x["slug"] for x in SEED if x["kind"] == "question" and "ai_trust" in x["tags"]]
+        self.assertEqual(sorted(all_titles(visitor, "q=AI 판정·신뢰&kind=question")), sorted([slug] + trust_q))  # 태그 검색 + 유형
         self.assertIn("검색·필터 초기화", visitor.get("/community?q=없는낱말").get_data(as_text=True))
-        self.assertIn("사례 분석 · 접근성에 아직 글이 없습니다", visitor.get("/community?kind=case&tag=accessibility").get_data(as_text=True))
+        used = {(x["kind"], t) for x in SEED for t in x["tags"]} | {("question", "ai_trust")}
+        kind, tag = next((k, t) for k in community_hub.POST_KINDS for t in community_hub.POST_TAGS if (k, t) not in used)
+        self.assertIn(f"{community_hub.POST_KINDS[kind]} · {community_hub.POST_TAGS[tag]}에 아직 글이 없습니다",
+                      visitor.get(f"/community?kind={kind}&tag={tag}").get_data(as_text=True))
         picked = [x["slug"] for x in SEED if x.get("featured")] + ["ai-judgement-review"]
         self.assertIn(titles(visitor.get("/community?sort=picked").get_data(as_text=True))[0], picked)  # 추천 글 먼저
 

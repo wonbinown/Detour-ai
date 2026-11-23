@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from community_posts_v2 import POSTS_V2  # 2차 운영팀 글(2026-11-17)
+from community_posts_v3 import POSTS_V3, SUMMARY_REWRITE  # 3차: 실제 사이트 관찰 기록, 1·2차 요약 다듬기(2026-11-24, D-072)
 
 OUT = Path(__file__).resolve().parents[1] / "src" / "knowledge" / "community_posts_v1.json"
 CHECKED = "2026-11-05"
@@ -447,7 +448,9 @@ AI가 내린 판정을 사용자가 그대로 믿어도 되는지 알 수 없으
     },
 ]
 
+ALL = [{**p, "summary": SUMMARY_REWRITE.get(p["slug"], p["summary"])} for p in POSTS + POSTS_V2] + POSTS_V3
+
 if __name__ == "__main__":
     OUT.write_text(json.dumps({"version": 1, "note": "UX 커뮤니티 초기 글(운영팀 글, 공개). tools/build_community_posts.py로 만든다.",
-                               "posts": POSTS + POSTS_V2}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(POSTS) + len(POSTS_V2)}개 → {OUT}")
+                               "posts": ALL}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(ALL)}개 → {OUT}")
