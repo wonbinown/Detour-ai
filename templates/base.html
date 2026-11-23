@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# 탭 제목은 'DETOUR AI'로 고정(사용자 요청 2026-11-15). 페이지별 제목 블록은 공유 미리보기(og:title)에 쓴다(SEO-01) #}
-  <title>DETOUR AI</title>
+  {# 탭 제목: 앱 화면은 'DETOUR AI'로 고정(사용자 요청 2026-11-15). 검색에 내보내는 글·사이트·소개 화면만 페이지 제목을 쓴다(D-072).
+     페이지별 제목 블록은 공유 미리보기(og:title)에도 쓴다(SEO-01) #}
+  <title>{% if titled_page %}{% filter trim %}{{ self.title() }}{% endfilter %}{% else %}DETOUR AI{% endif %}</title>
+  {# 검색 제외(D-072): 로그인·가입·내 작업 같은 앱 화면, 오류 화면, 내용이 아직 없는 사이트 기록 #}
+  {% if noindex %}<meta name="robots" content="noindex, follow">{% endif %}
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
   {# 검색·공유 요약(SEO-01, D-054): 페이지마다 description 블록을 채운다. 비우면 서비스 소개 문장 #}
   <meta name="description" content="{% filter trim %}{% block description %}{{ site_description }}{% endblock %}{% endfilter %}">
@@ -17,9 +20,10 @@
   <meta property="og:url" content="{{ canonical_url }}">
   <meta name="twitter:card" content="summary">
   <meta name="naver-site-verification" content="{{ naver_site_verification }}">
-  {# Google AdSense(광고). 허용 도메인은 server_config.CSP, 쿠키 고지는 개인정보 처리방침 1·6항 #}
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7484055882614428"
-     crossorigin="anonymous"></script>
+  {# Google AdSense(광고). 허용 도메인은 server_config.CSP, 쿠키 고지는 개인정보 처리방침 1·6항.
+     글·소개처럼 읽을 내용이 있는 화면에만 싣는다(D-072, web_app.AD_ENDPOINTS). 로그인·빈 화면·오류 화면에는 싣지 않는다 #}
+  {% if show_ads %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7484055882614428"
+     crossorigin="anonymous"></script>{% endif %}
   <link rel="alternate" type="application/rss+xml" title="{{ site_name }} RSS" href="{{ url_for('rss_xml') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='diagnosis.css') }}">
@@ -32,15 +36,11 @@
 <body{% block body_attr %}{% endblock %}>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
   {% set here = request.endpoint %}
-  {# 앱 메뉴(PLAT-02 1단계, D-032): 구현된 화면만 보인다. 개요·개선 작업·설정·공동 연구는 기능이 생길 때 추가한다 #}
+  {# 앱 메뉴(PLAT-02 1단계, D-032 → 사이드바 정리 D-072): 맨 위 주 버튼은 '새 진단' 하나, 계정(로그인·작업 공간)은 맨 아래.
+     '처음 화면' 메뉴는 로고가 대신한다. 구현된 화면만 보인다 #}
   {% macro app_menu(here) %}
-    {% if can_write %}<a class="btn solid sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endif %}
-    {% if auth_on and not current_user %}
-    <nav class="side-group appnav" aria-label="둘러보기">
-      <h2>둘러보기</h2>
-      <a href="{{ url_for('index') }}"{% if here == 'index' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>처음 화면</a>
-    </nav>
-    {% else %}
+    {% if can_write %}<a class="btn amber sm side-new" href="{{ url_for('diagnoses_page') }}#new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 진단</a>{% endif %}
+    {% if not auth_on or current_user or login_optional %}
     <nav class="side-group appnav" aria-label="내 작업">
       <h2>내 작업</h2>
       <a href="{{ url_for('diagnoses_page') }}"{% if here in ('diagnoses_page', 'diagnosis_page', 'diagnosis_task') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg>진단</a>
@@ -48,51 +48,62 @@
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>과제 기록</a>
     </nav>
     {% endif %}
-    <nav class="side-group appnav" aria-label="커뮤니티" data-testid="nav-community">
-      <h2>커뮤니티</h2>
+    <nav class="side-group appnav" aria-label="둘러보기" data-testid="nav-community">
+      <h2>둘러보기</h2>
+      <a href="{{ url_for('community_page') }}"{% if here in ('community_page', 'community_post') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>UX 커뮤니티</a>
       <a href="{{ url_for('explore_page') }}"{% if here in ('explore_page', 'explore_site') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>사이트 탐색</a>
-      <a href="{{ url_for('community_page') }}"{% if here == 'community_page' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>UX 커뮤니티</a>
       <a href="{{ url_for('challenges_page') }}"{% if here and here.startswith('challenge') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>60초 챌린지</a>
-      {% if current_user %}<a href="{{ url_for('profile_page') }}"{% if here == 'profile_page' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4.5-6 8-6s7 2 8 6"/></svg>내 정보</a>{% endif %}
-      {% if is_platform_admin %}<a href="{{ url_for('admin_flags') }}"{% if here == 'admin_flags' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>신고 처리</a>{% endif %}
     </nav>
     {% if auth_on and current_user %}
     <nav class="side-group appnav" aria-label="공동 연구">
       <h2>공동 연구</h2>
-      <a href="{{ url_for('sites_page') }}"{% if here in ('sites_page', 'site_page', 'site_suggest') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>연구 대상 사이트</a>
+      <a href="{{ url_for('sites_page') }}"{% if here in ('sites_page', 'site_page', 'site_suggest') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z"/></svg>연구 대상 사이트</a>
       <a href="{{ url_for('groups_page') }}"{% if here in ('groups_page', 'group_page', 'group_contribution', 'group_invite_accept') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 19c.6-3 2.6-4.5 5-4.5s4.4 1.5 5 4.5M11 19c.6-3 2.6-4.5 5-4.5s4.4 1.5 5 4.5"/></svg>참여 중인 연구</a>
       <a href="{{ url_for('contributions_page') }}"{% if here in ('contributions_page', 'contribution_page', 'contribution_new') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>내 데이터 제공</a>
-      {% if is_platform_admin %}<a href="{{ url_for('admin_contributions') }}"{% if here == 'admin_contributions' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 10l3 3 5-5"/></svg>제공 검토</a>{% endif %}
-      {% if is_platform_admin %}<a href="{{ url_for('admin_sites') }}"{% if here == 'admin_sites' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>사이트 심사</a>{% endif %}
     </nav>
     {% endif %}
-    <nav class="side-group appnav side-foot" aria-label="도움말">
-      {% if auth_on and current_user %}<a href="{{ url_for('members_page') }}"{% if here == 'members_page' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.5"/><path d="M3 19c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5M16 6.5a3 3 0 0 1 0 5.5M18 14.5c1.6.6 2.6 2 3 4.5"/></svg>구성원·공간</a>{% endif %}
+    {% if is_platform_admin %}
+    <nav class="side-group appnav" aria-label="운영">
+      <h2>운영</h2>
+      <a href="{{ url_for('admin_flags') }}"{% if here == 'admin_flags' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>신고 처리</a>
+      <a href="{{ url_for('admin_contributions') }}"{% if here == 'admin_contributions' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 10l3 3 5-5"/></svg>제공 검토</a>
+      <a href="{{ url_for('admin_sites') }}"{% if here == 'admin_sites' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>사이트 심사</a>
+    </nav>
+    {% endif %}
+    <nav class="side-group appnav side-foot" aria-label="안내">
       {% if auth_on and is_operator %}<a href="{{ url_for('local_records') }}"{% if here == 'local_records' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6"/></svg>이 컴퓨터의 기록</a>{% endif %}
-      {% if auth_on and current_user %}<form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm side-logout" type="submit">로그아웃</button></form>{% endif %}
+      <p class="side-links"><a href="{{ url_for('about_page') }}"{% if here == 'about_page' %} aria-current="page"{% endif %}>소개</a><a href="{{ url_for('contact_page') }}"{% if here == 'contact_page' %} aria-current="page"{% endif %}>문의</a></p>
     </nav>
   {% endmacro %}
-  {# 작업 공간(PLAT-01, D-034): 로그인 모드면 현재 공간·전환·로그아웃, 아니면 ‘이 컴퓨터’ #}
+  {# 계정(PLAT-01, D-034 → 맨 아래로 D-072): 로그인했으면 이름·현재 공간을 누르면 내 정보·구성원·공간 바꾸기·로그아웃,
+     안 했으면 로그인·가입, 로그인 기능이 없으면 ‘이 컴퓨터’ #}
   {% macro ws_block(main) %}
     {% if auth_on and current_user %}
-    <div class="ws"{% if main %} data-testid="workspace"{% endif %}>
-      {% if my_workspaces|length > 1 %}
-      <form method="post" action="{{ url_for('workspace_switch') }}" class="ws-switch">
-        <label class="sr" for="ws-{{ 'a' if main else 'b' }}">작업 공간</label>
-        <select id="ws-{{ 'a' if main else 'b' }}" name="workspace_id" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
-          {% for w in my_workspaces %}<option value="{{ w.id }}"{% if w.id == current_workspace %} selected{% endif %}>{{ w.name }}</option>{% endfor %}
-        </select>
-        <noscript><button class="btn line sm" type="submit">바꾸기</button></noscript>
-      </form>
-      {% else %}<b>{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}</b>{% endif %}
-      <span>{{ current_user.display_name }}{% for w in my_workspaces if w.id == current_workspace %} · {{ {'owner': '소유자', 'admin': '관리자', 'editor': '편집자', 'viewer': '보기 전용'}[w.role] }}{% endfor %}</span>
-    </div>
+    {% set roles = {'owner': '소유자', 'admin': '관리자', 'editor': '편집자', 'viewer': '보기 전용'} %}
+    <details class="ws side-account"{% if main %} data-testid="workspace"{% endif %}>
+      <summary><span class="ws-avatar" aria-hidden="true">{{ (current_user.display_name or '?')[:1] }}</span>
+        <span class="ws-who"><b>{{ current_user.display_name }}</b><span>{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }} · {{ roles[w.role] }}{% endfor %}</span></span></summary>
+      <div class="ws-menu">
+        {% if my_workspaces|length > 1 %}
+        <form method="post" action="{{ url_for('workspace_switch') }}" class="ws-switch">
+          <label for="ws-{{ 'a' if main else 'b' }}">작업 공간 바꾸기</label>
+          <select id="ws-{{ 'a' if main else 'b' }}" name="workspace_id" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+            {% for w in my_workspaces %}<option value="{{ w.id }}"{% if w.id == current_workspace %} selected{% endif %}>{{ w.name }}</option>{% endfor %}
+          </select>
+          <noscript><button class="btn line sm" type="submit">바꾸기</button></noscript>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('profile_page') }}"{% if request.endpoint == 'profile_page' %} aria-current="page"{% endif %}>내 정보</a>
+        <a href="{{ url_for('members_page') }}"{% if request.endpoint == 'members_page' %} aria-current="page"{% endif %}>구성원·공간</a>
+        <form method="post" action="{{ url_for('auth_logout') }}"><button class="side-logout" type="submit">로그아웃</button></form>
+      </div>
+    </details>
     {% else %}
     {% if auth_on %}
-    <div class="ws ws-guest"{% if main %} data-testid="workspace"{% endif %}><b>로그인하지 않음</b><span>로그인하면 내 진단 기록이 보입니다</span>
-      <p class="guest-acts"><a class="btn solid sm" href="{{ url_for('auth_login') }}">로그인</a> <a class="btn line sm" href="{{ url_for('auth_signup') }}">가입</a></p></div>
+    <div class="ws ws-guest side-account"{% if main %} data-testid="workspace"{% endif %}><span>로그인하면 진단 기록을 다른 기기에서도 볼 수 있습니다.</span>
+      <p class="guest-acts"><a class="btn line sm" href="{{ url_for('auth_login') }}">로그인</a> <a class="text-link" href="{{ url_for('auth_signup') }}">가입</a></p></div>
     {% else %}
-    <p class="ws"{% if main %} data-testid="workspace"{% endif %}><b>이 컴퓨터</b><span>로컬 작업 공간 · 로그인 없음</span></p>
+    <p class="ws side-account"{% if main %} data-testid="workspace"{% endif %}><b>이 컴퓨터</b><span>로컬 작업 공간 · 로그인 없음</span></p>
     {% endif %}
     {% endif %}
   {% endmacro %}
@@ -101,13 +112,15 @@
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
       {% if auth_on and not current_user and not login_optional %}
-      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
       <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
+      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
+      <a href="{{ url_for('about_page') }}">소개</a>
       <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
       <a class="btn line sm top-guest" href="{{ url_for('auth_signup') }}">가입</a>
       {% else %}
-      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
       <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
+      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
+      <a href="{{ url_for('about_page') }}">소개</a>
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
       {% if can_write %}<a class="btn line sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endif %}
@@ -127,13 +140,13 @@
   <div class="app">
   <aside class="sidebar" aria-label="앱 메뉴">
     <a class="brand" href="{{ url_for('diagnoses_page') if (not auth_on or current_user) else url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
-    {{ ws_block(true) }}
     {{ app_menu(here) }}
+    {{ ws_block(true) }}
   </aside>
   <div class="app-main">
   <div class="mobile-bar">
     <a class="brand" href="{{ url_for('diagnoses_page') if (not auth_on or current_user) else url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
-    <details><summary>메뉴</summary><div class="drawer">{{ ws_block(false) }}{{ app_menu(here) }}</div></details>
+    <details><summary>메뉴</summary><div class="drawer">{{ app_menu(here) }}{{ ws_block(false) }}</div></details>
   </div>
   {% endif %}
   {% if llm_provider == 'fake' %}
@@ -159,6 +172,7 @@
   <footer class="footer" data-testid="site-footer">
     <p>DETOUR AI는 AI 에이전트가 사이트를 직접 사용해 본 기록을 보여 줍니다. 실제 사용자 테스트를 대신하지 않습니다.</p>
     <nav class="footer-links" aria-label="정책">
+      <a href="{{ url_for('about_page') }}">소개</a>
       <a href="{{ url_for('privacy_page') }}"><b>개인정보 처리방침</b></a>
       <a href="{{ url_for('terms_page') }}">이용약관</a>
       <a href="{{ url_for('contact_page') }}">문의</a>

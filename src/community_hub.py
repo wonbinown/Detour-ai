@@ -559,6 +559,7 @@ BLOCK_LABELS = {"연구 결과": "research", "공식 기준": "official", "원�
                 "확인된 사실": "fact", "관찰": "observed", "추정": "inferred", "구현 완료": "done", "구현 예정": "planned"}
 POST_SEED_FILE = Path(__file__).resolve().parent / "knowledge" / "community_posts_v1.json"
 POST_TARGET = "post:"
+POST_IMAGE = re.compile(r"^!\[([^\]]{0,200})\]\((/static/posts/[a-z0-9][a-z0-9\-]{0,80}/[a-z0-9\-]{1,40}\.(?:jpg|png|webp))\)$")
 MAX_POST = 30000
 POST_PAGE = 15
 
@@ -600,6 +601,10 @@ def parse_body(text: str) -> list:
         elif line.startswith("> "):
             flush()
             cur["blocks"].append({"type": "label", "label": "원문 인용", "key": "quote", "text": line[2:].strip()})
+        elif POST_IMAGE.match(line.strip()):
+            flush()  # 관찰 기록의 화면 캡처(D-072): 이 서비스의 /static/posts/ 아래 그림만, 바깥 주소는 글자로 남긴다
+            m = POST_IMAGE.match(line.strip())
+            cur["blocks"].append({"type": "image", "alt": m.group(1).strip(), "src": m.group(2)})
         elif not line.strip():
             flush()
         else:

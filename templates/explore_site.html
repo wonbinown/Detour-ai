@@ -33,6 +33,15 @@
 </section>
 {% endif %}
 
+{% if site_posts %}
+<section class="me-sec" aria-labelledby="xp-posts-h" data-testid="site-posts">
+  <div class="me-sec-head"><h2 class="me-h" id="xp-posts-h">이 사이트를 다룬 글 {{ site_posts|length }}개</h2></div>
+  <p class="me-help">운영팀이 이 사이트에서 과제를 직접 따라가 보고 남긴 관찰 기록입니다. 기록한 날의 화면 기준이라 지금은 다를 수 있습니다.</p>
+  <ul class="xp-posts">{% for p in site_posts %}<li><a class="xp-post" href="{{ url_for('community_post', slug=p.slug) }}">
+    <span class="xp-post-kind">{{ p.kind_text }} · {{ (p.published_at or '')[:10] }}</span><b>{{ p.title }}</b><span class="xp-post-sum">{{ p.summary }}</span></a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 <section class="me-sec" aria-labelledby="xp-reports-h">
   <div class="me-sec-head"><h2 class="me-h" id="xp-reports-h">공개 진단 {{ reports|length }}건</h2></div>
   {% if reports %}
@@ -56,7 +65,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <div class="xp-empty"><p><b>아직 이 사이트에 공개된 진단이 없습니다.</b> 진단을 실행하고 리포트 아래 ‘커뮤니티’에서 공개하면 여기에 모입니다.</p></div>
+  <div class="xp-empty"><p><b>아직 이 사이트에 공개된 진단이 없습니다.</b> 진단을 실행하고 리포트 아래 ‘커뮤니티’에서 공개하면 여기에 모입니다.</p></div></div>
   {% endif %}
 </section>
 

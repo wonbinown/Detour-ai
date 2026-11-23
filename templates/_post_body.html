@@ -6,6 +6,7 @@
     {% if s.heading %}<h2 class="cm-sec" id="{{ 'pv-' if preview }}{{ s.id }}" tabindex="-1">{{ s.heading }}</h2>{% endif %}
     {% for b in s.blocks %}
     {% if b.type == 'list' %}<ul class="cm-ul">{% for it in b['items'] %}<li>{{ it }}</li>{% endfor %}</ul>
+    {% elif b.type == 'image' %}<figure class="cm-fig"><img src="{{ b.src }}" alt="{{ b.alt }}" loading="lazy" decoding="async">{% if b.alt %}<figcaption>{{ b.alt }}</figcaption>{% endif %}</figure>
     {% elif b.type == 'label' %}<div class="cm-block k-{{ b.key }}"><p class="cm-label">{{ b.label }}</p><p class="cm-body-p">{{ b.text }}</p></div>
     {% else %}<p class="cm-body-p">{{ b.text }}</p>{% endif %}
     {% endfor %}

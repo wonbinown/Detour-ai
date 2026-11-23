@@ -142,7 +142,7 @@ _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challeng
             "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
             "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-063)
-            "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page",
+            "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
             "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
 
@@ -530,18 +530,21 @@ DIAG_URLS = {
 
 @app.errorhandler(404)
 def not_found(_e):
+    g.thin_page = True  # 오류 화면에는 광고를 싣지 않고 검색에서도 뺀다(D-072)
     return render_template("error.html", stage="찾을 수 없음",
                            message="주소에 해당하는 진단이나 기록이 없습니다. 진단 목록에서 다시 찾아 주세요."), 404
 
 
 @app.errorhandler(403)
 def forbidden(_e):
+    g.thin_page = True
     return render_template("error.html", stage="권한 없음",
                            message="이 작업 공간에서 이 일을 할 권한이 없거나, 다른 사이트에서 보낸 요청입니다."), 403
 
 
 @app.errorhandler(400)
 def bad_request(_e):
+    g.thin_page = True
     return render_template("error.html", stage="잘못된 요청",
                            message="보낸 값이 올바르지 않습니다. 화면을 새로 고친 뒤 다시 시도해 주세요."), 400
 
@@ -1253,6 +1256,7 @@ def explore_page():
                                            args["page"])
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트 탐색 목록을 읽지 못함")
+        g.thin_page = True
         return render_template("explore.html", error=True, args=args, data=None, featured=[], card_tasks={}, qs=_explore_url(args),
                                categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES), 503
     card_tasks, featured = {}, []
@@ -1265,6 +1269,8 @@ def explore_page():
     if not any(args[k] for k in ("q", "category", "state", "type")) and args["page"] == 1:
         featured = _featured_cases()
     mine = _my_site_records()
+    # 공개 진단이 하나도 없으면 목록은 등록 정보뿐이라 광고를 싣지 않는다(검색에는 둔다, D-072)
+    g.no_ads = not featured and not any(x.get("public_count") for x in data["sites"])
     return render_template("explore.html", error=False, args=args, data=data, featured=featured, card_tasks=card_tasks, qs=_explore_url(args),
                            categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES, mine=mine)
 
@@ -1275,7 +1281,8 @@ def explore_site(host):
         site = community_hub.explore_site(PROJECT_ROOT, host[:200])
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트 기록을 읽지 못함")
-        return render_template("explore_site.html", error=True, site=None, reports=[]), 503
+        g.thin_page = True
+        return render_template("explore_site.html", error=True, site=None, reports=[], site_posts=[]), 503
     mine = _my_site_records().get(community_hub.site_key(host[:200]))
     if not site and mine:  # 등록·공개 전 사이트라도 내 진단이 있으면 내 기록을 보여 준다(D-070)
         h = mine["host"]
@@ -1291,8 +1298,21 @@ def explore_site(host):
             continue
         reports.append({**rep, "tasks": got["tasks"], "mock": got["mock"], "models": got["models"], "comments": counts.get(rep["diagnosis_id"], 0),
                         "start_url": got["diag"].get("url"), "run_date": (rep.get("diagnosed_at") or "")[:10]})
-    return render_template("explore_site.html", error=False, site=site, reports=reports, mine=mine,
+    site_posts = _site_posts(site["key"])
+    # 공개 진단도, 이 사이트를 다룬 글도 없으면 등록 정보뿐인 빈 화면: 광고를 싣지 않고 검색에서도 뺀다(D-072)
+    g.thin_page = not reports and not site_posts
+    return render_template("explore_site.html", error=False, site=site, reports=reports, mine=mine, site_posts=site_posts,
                            new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
+
+
+def _site_posts(key: str) -> list:
+    """이 사이트를 다룬 공개 글(글의 관련 사이트가 이 사이트, D-072). 못 읽으면 빈 목록."""
+    try:
+        return [p for p in community_hub.public_posts(PROJECT_ROOT)
+                if community_hub.site_key(p["related"].get("site") or "") == key]
+    except Exception:  # noqa: BLE001
+        app.logger.exception("사이트 기록: 관련 글을 읽지 못함")
+        return []
 
 
 def _diag_comment_context(rows: list) -> list:
@@ -3383,6 +3403,35 @@ def _seo_context():
             "canonical_url": _site_url() + request.path}
 
 
+# 광고·검색 노출 규칙(D-072, 애드센스 '가치가 별로 없는 콘텐츠' 대응).
+# 광고는 읽을 내용이 있는 화면에만 싣는다. 검색에는 공개 안내·글·사이트 기록만 내보내고, 로그인·내 작업 같은 앱 화면은 뺀다.
+# 화면이 내용 없이 열리면(공개 기록·관련 글이 없는 사이트, 오류) 라우트가 g.thin_page를 켜서 광고를 빼고 검색에서도 뺀다.
+# g.no_ads는 검색에는 두되 광고만 뺀다(공개 진단이 아직 없는 사이트 탐색 목록).
+AD_ENDPOINTS = frozenset({"index", "community_page", "community_post", "explore_page", "explore_site", "about_page"})
+INDEX_ENDPOINTS = AD_ENDPOINTS | {"contact_page", "privacy_page", "terms_page", "challenges_page"}
+
+
+@app.context_processor
+def _page_policy():
+    endpoint = request.endpoint or ""
+    thin = bool(g.get("thin_page"))
+    return {"show_ads": endpoint in AD_ENDPOINTS and not thin and not g.get("no_ads"),
+            "noindex": endpoint not in INDEX_ENDPOINTS or thin,
+            "titled_page": endpoint in INDEX_ENDPOINTS and endpoint != "index"}
+
+
+@app.route("/about")
+def about_page():
+    """서비스 소개(D-072): 누가, 왜, 어떻게 만들고 기록하는지. 운영 정보는 푸터·처리방침과 같은 값을 쓴다."""
+    try:
+        posts = community_hub.public_posts(PROJECT_ROOT)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("소개: 커뮤니티 글을 읽지 못함")
+        posts = []
+    cases = [p for p in posts if p["kind"] == "case"][:6]
+    return render_template("about.html", cases=cases, post_total=len(posts))
+
+
 @app.route("/privacy")
 def privacy_page():
     return render_template("privacy.html", effective=PRIVACY_EFFECTIVE, previous=PRIVACY_PREVIOUS, auth_on=access.enabled())
@@ -3412,7 +3461,8 @@ def ads_txt():
 
 
 # 로그인 없이 열리는 고정 페이지(SEO-01). /sites는 로그인 전용이라 넣지 않는다(검색엔진은 404를 받는다)
-SITEMAP_STATIC = (("/", "1.0"), ("/explore", "0.8"), ("/community", "0.8"), ("/contact", "0.3"), ("/privacy", "0.2"), ("/terms", "0.2"))
+SITEMAP_STATIC = (("/", "1.0"), ("/explore", "0.8"), ("/community", "0.8"), ("/about", "0.5"), ("/contact", "0.3"), ("/privacy", "0.2"),
+                  ("/terms", "0.2"))
 RSS_LIMIT = 20
 
 
@@ -3426,8 +3476,15 @@ def sitemap_xml():
     try:
         entries += [(url_for("community_post", slug=p["slug"]), p["updated_at"] or p["published_at"], "0.7")
                     for p in community_hub.public_posts(PROJECT_ROOT)]
-        entries += [(url_for("explore_site", host=x["key"]), x["latest_published"] or None, "0.6")
-                    for x in community_hub.public_sites(PROJECT_ROOT)]
+        sites = community_hub.public_sites(PROJECT_ROOT)
+        site_keys = [x["key"] for x in sites]
+        entries += [(url_for("explore_site", host=x["key"]), x["latest_published"] or None, "0.6") for x in sites]
+        # 공개 진단은 없어도 이 사이트를 다룬 글이 있으면 사이트 기록 화면에 읽을 내용이 있다(D-072)
+        for p in community_hub.public_posts(PROJECT_ROOT):
+            k = community_hub.site_key(p["related"].get("site") or "")
+            if k and k not in site_keys and community_hub.explore_site(PROJECT_ROOT, k):
+                site_keys.append(k)
+                entries.append((url_for("explore_site", host=k), p["updated_at"] or p["published_at"], "0.6"))
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트맵: 커뮤니티 저장소를 읽지 못해 고정 페이지만 냄")
     urls = "".join(f"<url><loc>{escape(base + path)}</loc>" + (f"<lastmod>{escape(mod)}</lastmod>" if mod else "")

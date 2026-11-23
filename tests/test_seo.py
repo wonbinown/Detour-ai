@@ -114,6 +114,78 @@ class SeoTest(unittest.TestCase):
         self.assertEqual(len(set(descriptions.values())), 4)
         self.assertIn("open.example", descriptions["/explore/open.example"])
 
+class AdsensePagePolicyTest(SeoTest):
+    """D-072: 광고는 읽을 내용이 있는 화면에만, 검색에는 공개 안내·글·사이트 기록만. 탭 제목은 그런 화면만 페이지 제목."""
+
+    def page(self, path, client=None):
+        r = (client or self.client).get(path)
+        html = r.get_data(as_text=True)
+        title = re.search(r"<title>(.*?)</title>", html, re.S).group(1).strip()
+        return r.status_code, "adsbygoogle" in html, 'name="robots" content="noindex' in html, title, html
+
+    def test_ads_only_on_content_pages(self):
+        post = self.seeded[0]
+        for path in ("/", "/community", f"/community/p/{post}", "/about"):
+            code, ads, noindex, _t, _h = self.page(path)
+            self.assertEqual(code, 200, path)
+            self.assertTrue(ads, path)
+            self.assertFalse(noindex, path)
+        for path in ("/auth/login", "/auth/signup", "/projects", "/runs", "/challenges/mine", "/no-such-page"):
+            code, ads, noindex, _t, _h = self.page(path)
+            self.assertFalse(ads, path)
+            self.assertTrue(noindex or code in (301, 302, 303), path)  # 로그인 필수 화면은 로그인으로 넘긴다
+        for path in ("/privacy", "/terms", "/contact", "/challenges"):  # 검색에는 두되 광고는 없음
+            code, ads, noindex, _t, _h = self.page(path)
+            self.assertEqual(code, 200, path)
+            self.assertFalse(ads, path)
+            self.assertFalse(noindex, path)
+
+    def test_registered_site_without_records_is_thin_until_a_post_covers_it(self):
+        community_hub.seed_sites(self.root)
+        code, ads, noindex, _t, html = self.page("/explore/kmooc.kr")
+        self.assertEqual(code, 200)
+        self.assertFalse(ads)
+        self.assertTrue(noindex)
+        self.assertNotIn('data-testid="site-posts"', html)
+        self.assertNotIn(f"{SITE}/explore/kmooc.kr<", self.client.get("/sitemap.xml").get_data(as_text=True))
+        with community_hub._db(self.root) as conn:
+            conn.execute("INSERT INTO hub_posts (id, slug, kind, title, summary, body, tags, visibility, status, author_id, "
+                         "author_name, sources, related, created_at, updated_at, published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         ("p_km", "kmooc-walk", "case", "K-MOOC 이수증 조건 찾기", "요약", "본문", "", "public", "published", "team_seed",
+                          "운영팀", "[]", '{"site": "www.kmooc.kr"}', "2026-11-23T00:00:00+00:00", "2026-11-23T00:00:00+00:00",
+                          "2026-11-23T00:00:00+00:00"))
+            conn.commit()
+        code, ads, noindex, _t, html = self.page("/explore/kmooc.kr")
+        self.assertTrue(ads)
+        self.assertFalse(noindex)
+        self.assertIn("/community/p/kmooc-walk", html)
+        self.assertIn(f"{SITE}/explore/kmooc.kr<", self.client.get("/sitemap.xml").get_data(as_text=True))
+
+    def test_tab_title_is_page_title_only_on_indexed_pages(self):
+        post = community_hub.get_post(self.root, self.seeded[0])
+        self.assertTrue(self.page(f"/community/p/{post['slug']}")[3].startswith(post["title"][:10].replace("'", "&#39;")))
+        self.assertEqual(self.page("/about")[3], "소개 — DETOUR AI")
+        self.assertEqual(self.page("/")[3], "DETOUR AI")
+        self.assertEqual(self.page("/auth/login")[3], "DETOUR AI")
+
+    def test_about_page_is_public_and_in_sitemap(self):
+        code, _a, _n, _t, html = self.page("/about", web_app.app.test_client())
+        self.assertEqual(code, 200)
+        self.assertIn('data-testid="about"', html)
+        self.assertIn(f"<loc>{SITE}/about</loc>", self.client.get("/sitemap.xml").get_data(as_text=True))
+
+    def test_sidebar_puts_new_diagnosis_on_top_and_account_at_bottom(self):
+        with patch.object(access, "login_optional", return_value=True):  # 운영은 로그인 선택 모드(D-046)
+            html = self.page("/community")[4]
+        aside = html[html.index('<aside class="sidebar"'):html.index("</aside>")]
+        self.assertNotIn("처음 화면", aside)
+        self.assertNotIn("로그인하지 않음", aside)
+        self.assertLess(aside.index("side-new"), aside.index('aria-label="둘러보기"'))
+        self.assertLess(aside.index('aria-label="둘러보기"'), aside.index('data-testid="workspace"'))
+        self.assertLess(aside.index("UX 커뮤니티"), aside.index("사이트 탐색"))
+        self.assertIn('href="/auth/login"', aside[aside.index('data-testid="workspace"'):])
+        self.assertIn('href="/about"', aside)
+
 
 if __name__ == "__main__":
     unittest.main()

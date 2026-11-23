@@ -51,6 +51,26 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 .appnav svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .side-foot { margin-top: auto; }
 .mobile-bar { display: none; }
+/* 사이드바 정리(D-072): 맨 위 주 버튼은 '새 진단' 하나, 계정(로그인·작업 공간)은 맨 아래 */
+.side-new svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.side-links { display: flex; gap: 16px; margin: 4px 0 0; padding: 0 10px; font-size: 13px; }
+.side-links a { color: var(--ink-2); text-decoration: none; }
+.side-links a:hover, .side-links a[aria-current="page"] { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ws.side-account { position: relative; padding: 14px 4px 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; }
+.ws-guest.side-account span { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.sidebar .ws-guest .guest-acts .btn, .drawer .ws-guest .guest-acts .btn { width: auto; flex: 1; }
+details.side-account summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 6px; border-radius: 10px; cursor: pointer; }
+details.side-account summary::-webkit-details-marker { display: none; }
+details.side-account summary:hover, details.side-account[open] summary { background: var(--sheet); }
+.ws-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 700; }
+.ws-who { display: grid; min-width: 0; }
+.ws-who b, .ws-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-who span { font-size: 12px; color: var(--ink-2); }
+.ws-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 5; display: grid; gap: 2px; padding: 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.35); }
+.ws-menu > a, .ws-menu .side-logout { display: flex; align-items: center; width: 100%; min-height: 38px; margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.ws-menu > a:hover, .ws-menu .side-logout:hover, .ws-menu > a[aria-current="page"] { background: var(--sheet); }
+.ws-menu .ws-switch { display: grid; gap: 4px; padding: 4px 10px 8px; border-bottom: 1px solid var(--rule); margin-bottom: 4px; }
+.ws-menu .ws-switch label { font-size: 12px; color: var(--ink-2); }
 .app .footer { border-top: 1px solid var(--rule); }
 .app .mock-banner { border-radius: 0; }
 
@@ -119,6 +139,7 @@ body { letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
 @media (max-width: 1080px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .sidebar { display: none; }
+  .drawer .ws-menu { position: static; box-shadow: none; margin-top: 6px; }
   .mobile-bar { display: flex; position: sticky; top: 0; z-index: 30; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(16px, 4vw, 32px); background: rgba(255,255,255,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); }
   .mobile-bar details { position: relative; }
   .mobile-bar summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid #CFD2CE; border-radius: 999px; font-weight: 650; font-size: 14px; }
@@ -590,6 +611,16 @@ a.cm-tag:hover { background: var(--mute-bg); }
 .cm-label { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 .cm-block.k-official, .cm-block.k-research, .cm-block.k-quote { border-left-color: var(--ink); background: var(--sheet); }
 .cm-block.k-quote .cm-body-p { font-style: italic; }
+/* 글 본문 그림(D-072): 관찰 기록의 화면 캡처. '![캡션](/static/posts/...)' 줄 하나가 그림 하나 */
+.cm-fig { margin: 4px 0 18px; }
+.cm-fig img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); }
+.cm-fig figcaption { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+/* 사이트 기록의 '이 사이트를 다룬 글'(D-072) */
+.xp-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.xp-post { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; color: var(--ink); text-decoration: none; }
+.xp-post:hover { border-color: var(--ink-2); }
+.xp-post-kind { font-size: 12px; color: var(--ink-2); }
+.xp-post-sum { font-size: 14px; line-height: 1.6; color: var(--ink-2); }
 .cm-block.k-proposal { border-left-color: var(--amber); }
 .cm-block.k-proposal .cm-label { color: var(--amber-ink); }
 .cm-block.k-verify, .cm-block.k-inferred, .cm-block.k-planned { border-left-style: dashed; border-left-color: var(--field-line); }
