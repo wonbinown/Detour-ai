@@ -9,8 +9,12 @@
     <p class="xp-domain">{{ s.domain }}</p>
     {% if s.description %}<p class="xp-desc">{{ s.description }}</p>{% endif %}
     <p class="xp-stat">{% if s.public_count %}공개 진단 {{ s.public_count }}건 · 최근 진단 {{ s.latest_run }}{% else %}아직 공개 진단 없음{% endif %}</p>
+    {% set m = mine.get(s.key) if mine else None %}
+    {% if m %}<p class="xp-mine-stat" data-testid="card-mine"><span class="xp-src">나만 보임</span> 내 진단 {{ m.count }}건 · 최근 {{ m.latest.date }}{% if m.latest.done %} · 과제 {{ m.latest.done }}개 중 도달 {{ m.latest.reached }}{% else %} · {{ m.latest.status_text }}{% endif %}</p>{% endif %}
     {% if card_tasks.get(s.key) %}
     <div class="xp-tasks"><p class="xp-tasks-h">공개 진단의 과제</p><ul>{% for t in card_tasks[s.key] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>
+    {% elif m and m.card_tasks %}
+    <div class="xp-tasks"><p class="xp-tasks-h">내 진단의 과제 <span class="sub">(나만 보임)</span></p><ul>{% for t in m.card_tasks[:2] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>
     {% elif s.candidate_tasks %}
     <div class="xp-tasks"><p class="xp-tasks-h">진단해 볼 과제 <span class="sub">(아직 실행하지 않음)</span></p><ul>{% for t in s.candidate_tasks[:2] %}<li>{{ t }}</li>{% endfor %}</ul></div>
     {% endif %}
@@ -47,6 +51,15 @@
 
 <p class="xp-count" role="status" data-testid="explore-count">등록 사이트 <b>{{ data.total }}</b>개 · 공개 진단이 있는 사이트 <b>{{ data.with_public }}</b>개{% if args.q or args.category or args.state or args.type %} · 조건에 맞는 사이트 <b>{{ data.matched }}</b>개{% endif %}</p>
 
+{% if mine and not (args.q or args.category or args.state or args.type) and args.page == 1 %}
+<section class="xp-mine" aria-labelledby="xp-mine-h" data-testid="explore-mine">
+  <div class="me-sec-head"><h2 class="me-h" id="xp-mine-h">내가 진단한 사이트 <span class="xp-n">{{ mine|length }}</span></h2></div>
+  <p class="me-help">나에게만 보입니다. 리포트 아래 ‘커뮤니티’에서 공개하면 다른 사람도 이 사이트의 진단을 볼 수 있습니다.</p>
+  <ul class="xp-mine-list">{% for key, m in mine.items() %}<li><a class="xp-mine-item" href="{{ url_for('explore_site', host=key) }}">
+    <span class="xp-mine-site">{{ m.host }}</span>
+    <span class="xp-meta">진단 {{ m.count }}건 · 최근 {{ m.latest.date }} · {% if m.latest.done %}과제 {{ m.latest.done }}개 중 도달 {{ m.latest.reached }}{% else %}{{ m.latest.status_text }}{% endif %}{% if m.latest.public %} · 공개함{% endif %}</span></a></li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if featured %}
 <section class="xp-featured" aria-labelledby="xp-feat-h" data-testid="explore-featured">
   <h2 class="me-h" id="xp-feat-h">공개 진단 사례</h2>

@@ -1143,6 +1143,40 @@ def issue_status_new(diagnosis_id):
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id) + "#issues", code=303)
 
 
+def _my_site_records(task_limit: int = 3) -> dict:
+    """사이트 탐색의 '내 진단'(D-070): 이 방문자(계정 공간 또는 이 브라우저)가 소유한 진단을 사이트별로 모은다.
+    본인 화면에만 그린다. 탐색 응답은 private, no-store라 CDN에 남지 않는다. 공개 여부와 상관없이 본인 기록을 보인다."""
+    store, _ = _diag_runtime()
+    by_site: dict = {}
+    for d in store.list(limit=300):
+        if not access.owns_diag(d):
+            continue
+        key = community_hub.site_key(urlparse(d.get("url") or "").netloc)
+        if key:
+            by_site.setdefault(key, []).append(d)
+    out = {}
+    for key, diags in by_site.items():
+        diags.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+        rows = []
+        for d in diags[:10]:
+            tasks = []
+            for t in d.get("tasks") or []:
+                if t.get("status") != "done" or not t.get("path_run_id"):
+                    continue
+                kind = diagnosis.task_outcome(PROJECT_ROOT, t)["kind"]
+                tasks.append({"goal": t.get("goal"), "kind": kind, "kind_text": diagnosis.KIND_TEXT.get(kind, kind),
+                              "url": url_for("diagnosis_task", diagnosis_id=d["diagnosis_id"], task_id=t["task_id"])})
+            rows.append({"diagnosis_id": d["diagnosis_id"], "date": (d.get("created_at") or "")[:10], "status": d.get("status"),
+                         "status_text": diagnosis_view.STATUS_TEXT.get(d.get("status"), d.get("status")),
+                         "public": access.is_community(d), "tasks": tasks, "done": len(tasks),
+                         "reached": sum(1 for x in tasks if x["kind"] == "reached"),
+                         "url": url_for("diagnosis_page", diagnosis_id=d["diagnosis_id"])})
+        latest = next((r for r in rows if r["done"]), rows[0])
+        out[key] = {"count": len(diags), "latest": latest, "rows": rows, "card_tasks": latest["tasks"][:task_limit],
+                    "host": urlparse(diags[0].get("url") or "").netloc}
+    return out
+
+
 def _public_tasks(report: dict) -> dict | None:
     """공개 진단 하나의 실제 수행 과제(판정·증거). 진단 파일도 공개 상태여야 한다 — 색인과 파일이 어긋나면 보이지 않는다."""
     store, _ = _diag_runtime()
@@ -1229,8 +1263,9 @@ def explore_page():
                 break
     if not any(args[k] for k in ("q", "category", "state", "type")) and args["page"] == 1:
         featured = _featured_cases()
+    mine = _my_site_records()
     return render_template("explore.html", error=False, args=args, data=data, featured=featured, card_tasks=card_tasks, qs=_explore_url(args),
-                           categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES)
+                           categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES, mine=mine)
 
 
 @app.route("/explore/<host>")
@@ -1240,6 +1275,11 @@ def explore_site(host):
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트 기록을 읽지 못함")
         return render_template("explore_site.html", error=True, site=None, reports=[]), 503
+    mine = _my_site_records().get(community_hub.site_key(host[:200]))
+    if not site and mine:  # 등록·공개 전 사이트라도 내 진단이 있으면 내 기록을 보여 준다(D-070)
+        h = mine["host"]
+        site = {"key": community_hub.site_key(h), "name": h, "url": f"https://{h}/", "domain": h, "category_text": "분류 전",
+                "description": None, "candidate_tasks": [], "source": "mine", "reports": []}
     if not site:
         abort(404)
     counts = community_hub.comment_counts(PROJECT_ROOT, [r["diagnosis_id"] for r in site["reports"]])
@@ -1250,7 +1290,7 @@ def explore_site(host):
             continue
         reports.append({**rep, "tasks": got["tasks"], "mock": got["mock"], "models": got["models"], "comments": counts.get(rep["diagnosis_id"], 0),
                         "start_url": got["diag"].get("url"), "run_date": (rep.get("diagnosed_at") or "")[:10]})
-    return render_template("explore_site.html", error=False, site=site, reports=reports,
+    return render_template("explore_site.html", error=False, site=site, reports=reports, mine=mine,
                            new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
 
 

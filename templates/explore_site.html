@@ -11,13 +11,27 @@
 {% else %}
 <header class="xp-head" data-testid="site-head">
   <div>
-    <p class="xp-card-top"><span class="xp-cat">{{ site.category_text }}</span>{% if site.source == 'operator' %}<span class="xp-src">운영팀 등록 정보</span>{% else %}<span class="xp-src">공개 진단에서 생긴 사이트</span>{% endif %}</p>
+    <p class="xp-card-top"><span class="xp-cat">{{ site.category_text }}</span>{% if site.source == 'operator' %}<span class="xp-src">운영팀 등록 정보</span>{% elif site.source == 'mine' %}<span class="xp-src">내가 진단한 사이트</span>{% else %}<span class="xp-src">공개 진단에서 생긴 사이트</span>{% endif %}</p>
     <h1 class="page-title">{{ site.name }}</h1>
     <p class="xp-domain"><a class="text-link" href="{{ site.url }}" rel="noopener nofollow" target="_blank">{{ site.domain }}</a></p>
     {% if site.description %}<p class="lede">{{ site.description }}</p>{% endif %}
   </div>
   <a class="me-btn primary" href="{{ new_url }}" data-testid="site-new-diagnosis">이 사이트 새 진단</a>
 </header>
+
+{% if mine %}
+<section class="me-sec xp-mine" aria-labelledby="xp-mine-h" data-testid="site-mine">
+  <div class="me-sec-head"><h2 class="me-h" id="xp-mine-h">내 진단 {{ mine.count }}건 <span class="xp-src">나만 보임</span></h2></div>
+  <ul class="xp-reports">{% for r in mine.rows %}
+    <li class="xp-report">
+      <div class="xp-report-head"><p class="xp-meta">실행일 {{ r.date }} · {{ r.status_text }}{% if r.done %} · 과제 {{ r.done }}개 중 도달 {{ r.reached }}{% endif %} · {{ '공개함' if r.public else '비공개' }}</p></div>
+      {% if r.tasks %}<ul class="xp-report-tasks">{% for t in r.tasks %}<li><a class="xp-task" href="{{ t.url }}"><span class="xp-task-goal">{{ t.goal }}</span><span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></a></li>{% endfor %}</ul>
+      {% else %}<p class="me-help">아직 수행을 마친 과제가 없습니다.</p>{% endif %}
+      <div class="xp-report-acts"><a class="me-btn" href="{{ r.url }}">진단 리포트</a>
+        {% if not r.public and r.done %}<a class="me-btn primary" href="{{ r.url }}#community" data-testid="mine-publish">사이트 탐색에 공개하기</a>{% endif %}</div>
+    </li>{% endfor %}</ul>
+</section>
+{% endif %}
 
 <section class="me-sec" aria-labelledby="xp-reports-h">
   <div class="me-sec-head"><h2 class="me-h" id="xp-reports-h">공개 진단 {{ reports|length }}건</h2></div>

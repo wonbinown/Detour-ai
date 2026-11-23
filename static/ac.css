@@ -787,6 +787,14 @@ a.cm-tag:hover { background: var(--mute-bg); }
   .cm-replies { margin-left: 4px; padding-left: 12px; }
 }
 
+/* 사이트 탐색의 내 진단(D-070) */
+.xp-mine { margin: 0 0 28px; }
+.xp-mine-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.xp-mine-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 10px; color: var(--ink); text-decoration: none; }
+.xp-mine-item:hover { background: var(--sheet); }
+.xp-mine-site { font-weight: 700; overflow-wrap: anywhere; }
+.xp-mine-stat { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+.publish-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; }
 /* ── 60초 챌린지(D-055) ── */
 .ch-note { margin: 0 0 20px; padding: 12px 16px; border-radius: 10px; background: var(--sheet); box-shadow: inset 3px 0 0 var(--amber); font-size: var(--fs-s); line-height: 1.6; color: var(--ink-2); }
 .ch-note b { color: var(--ink); }
