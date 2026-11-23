@@ -362,6 +362,34 @@ _CONTENT_EXTRACTION_JS = r"""
 """
 
 
+def _navigated_away(err: Exception) -> bool:
+    """읽는 도중 페이지가 다른 주소로 넘어가 실행 문맥이 사라진 오류인가(Playwright 문구)."""
+    text = str(err)
+    return "Execution context was destroyed" in text or "because of a navigation" in text
+
+
+def extract_with_retry(page, policy=None) -> tuple:
+    """첫 화면의 요소·본문·제목을 읽는다. 읽는 도중 사이트가 스스로 이동하면(2026-11-23 gov.kr 3회) 로딩을 기다렸다가
+    한 번만 다시 읽는다(D-069). 두 번째도 실패하면 그 오류를 그대로 낸다. 반환: (요소, 본문 후보, 제목, 이동 전 주소 또는 None)"""
+    before = page.url
+    try:
+        return page.evaluate(_EXTRACTION_JS), page.evaluate(_CONTENT_EXTRACTION_JS), page.title(), None
+    except PlaywrightError as e:
+        if not _navigated_away(e):
+            raise
+    try:
+        page.wait_for_load_state("load", timeout=NAVIGATION_TIMEOUT_MS)
+    except PlaywrightTimeoutError:
+        pass
+    page.wait_for_timeout(RENDER_SETTLE_MS)
+    if policy is not None:  # 넘어간 주소도 안전 정책을 다시 확인한다
+        decision = browser_safety.check_final_url(page, policy)
+        if not decision.allowed:
+            raise ObserverError(f"읽는 도중 이동한 주소가 정책상 허용되지 않습니다({decision.reason}): "
+                                f"{browser_safety.redact_url(page.url)}")
+    return page.evaluate(_EXTRACTION_JS), page.evaluate(_CONTENT_EXTRACTION_JS), page.title(), before
+
+
 def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None) -> dict:
     # 실행마다 새 컨텍스트(쿠키·저장소 격리), 다운로드 금지, 모든 요청에 네트워크 가드.
     context = browser.new_context(
@@ -407,10 +435,8 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
                 f"{browser_safety.redact_url(page.url)}"
             )
 
-    raw_elements = page.evaluate(_EXTRACTION_JS)
-    raw_content_candidates = page.evaluate(_CONTENT_EXTRACTION_JS)
+    raw_elements, raw_content_candidates, title, moved_from = extract_with_retry(page, policy)
     final_url = page.url
-    title = page.title()
     screenshot_bytes = page.screenshot(full_page=False)
 
     if not headless:
@@ -420,6 +446,7 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
         "raw_elements": raw_elements,
         "raw_content_candidates": raw_content_candidates,
         "final_url": final_url,
+        "moved_during_observe_from": moved_from,  # D-069: 읽는 도중 이동했으면 이동 전 주소(아니면 None)
         "title": title,
         "screenshot_bytes": screenshot_bytes,
     }
@@ -737,6 +764,8 @@ def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) 
             "observation_scope": "initial_viewport",
             "content_scope": "rendered_document_text",
             "screenshot_path": f"data/runs/{run_id}/screenshot.png",
+            **({"moved_during_observe_from": page_data["moved_during_observe_from"]}
+               if page_data.get("moved_during_observe_from") else {}),
         },
         "network_guard": guard_log.summary(),
         "elements": elements,

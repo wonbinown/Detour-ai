@@ -34,6 +34,10 @@ SANDBOX_REQUIREMENTS = ["playwright==1.63.0", "openai==3.22.1", "python-dotenv==
 PASS_ENV = re.compile(r"^(OPENAI_|DETOUR_LLM_PROVIDER$|DETOUR_DIAGNOSIS_|BLOB_READ_WRITE_TOKEN$|BLOB_STORE_ID$|VERCEL_ENV$)")
 REFRESH_EVERY = 2.0
 START_GRACE = 240                          # Sandbox가 사라졌는데 결과가 없으면 이 시간 뒤 중단으로 본다
+# D-069: 작업 환경 준비(코드 풀기·설치) 한도. 정상은 약 35~45초다. 2026-11-23 저녁에 이 단계가 10~26분 걸려
+# 준비 한도(15분)까지 결과 없이 기다린 일이 있었다. 넘으면 바로 멈추고 이유를 남긴다(결과가 없으니 이용 횟수는 돌려준다, D-058)
+SETUP_LIMIT = int(os.environ.get("DETOUR_SANDBOX_SETUP_LIMIT", "120"))
+SETUP_SLOW_ERROR = "진단 작업 환경을 준비하는 데 너무 오래 걸려 멈췄습니다. DETOUR AI 쪽 문제입니다. 잠시 뒤 다시 시도해 주세요."
 
 JOB_SH = r"""#!/bin/bash
 # DETOUR 진단 작업(Sandbox 안). 인자: kind diagnosis_id
@@ -44,11 +48,13 @@ cd "$H"
 mkdir -p app work/data
 tar -xzf app.tar.gz -C app
 tar -xzf data.tar.gz -C work/data
+date +%s > "$H/setup_started"   # D-069: 준비(설치) 시작 — 웹이 SETUP_LIMIT 넘게 끝나지 않으면 멈춘다
 if [ ! -x "$V/bin/python" ]; then
   python3 -m venv "$V" && "$V/bin/pip" install -q -r app/requirements-sandbox.txt \
     && "$V/bin/python" -m playwright install-deps chromium >/dev/null \
     && "$V/bin/python" -m playwright install chromium >/dev/null || { echo setup_failed > "$H/done"; }
 fi
+date +%s > "$H/setup_done"
 set -a; . "$H/job.env"; set +a
 export DETOUR_STORAGE_ROOT="$H/work" PYTHONIOENCODING=utf-8
 cd app && "$V/bin/python" -m src.cloud_job "$1" "$2" > "$H/job.log" 2>&1
@@ -319,6 +325,8 @@ class CloudStore(diagnosis.DiagnosisStore):
         if sb is not None and status in ("pending", "running"):
             fs = sb.fs
             done = fs.exists(f"{SBX_HOME}/done")
+            if not done and self._setup_too_slow(fs, job):
+                return self._stop_slow_setup(did, sb, job)
             if not done:
                 remote = f"{SBX_WORK}/data/diagnoses/{did}/diagnosis.json"
                 if fs.exists(remote):
@@ -353,6 +361,42 @@ class CloudStore(diagnosis.DiagnosisStore):
                 fresh = self.update(did, mark)
                 self._finished(job)
             return fresh
+        self._finished(job)
+        return fresh
+
+    @staticmethod
+    def _setup_too_slow(fs, job: dict) -> bool:
+        """준비(설치)가 SETUP_LIMIT 넘게 끝나지 않았는가. 시작 기록이 아직 없으면 Sandbox 배정 시각부터 센다(명령이 시작조차 못 한 경우)."""
+        try:
+            if fs.exists(f"{SBX_HOME}/setup_done"):
+                return False
+            started = None
+            if fs.exists(f"{SBX_HOME}/setup_started"):
+                started = datetime.fromtimestamp(int(fs.read_text(f"{SBX_HOME}/setup_started").strip()), timezone.utc)
+        except Exception:  # noqa: BLE001 — 읽기 실패는 다음 확인 때 다시 본다
+            return False
+        if started is None:
+            started = datetime.fromisoformat(job["started_at"])
+        return (datetime.now(timezone.utc) - started).total_seconds() > SETUP_LIMIT
+
+    def _stop_slow_setup(self, did: str, sb, job: dict) -> dict | None:
+        """준비가 너무 늦은 Sandbox를 멈추고 진단을 실패(준비)·중단(수행)으로 둔다. 사이트·AI 문제로 판정하지 않는다."""
+        try:
+            sb.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+        def mark(d):
+            if (d.get("cloud_job") or {}).get("sandbox") != job["sandbox"]:
+                return  # 그사이 다른 작업으로 바뀌었다
+            if d["status"] == "preparing":
+                d["status"], d["error"] = "failed", SETUP_SLOW_ERROR
+                d.update(_system_failure(), error_detail="setup_slow")
+            else:
+                diagnosis._mark_interrupted(d, "setup_slow")
+            if d.get("job"):
+                d["job"]["state"] = "failed"
+        fresh = self.update(did, mark)
         self._finished(job)
         return fresh
 
@@ -649,7 +693,7 @@ class CloudWorker:
             d["job"].update(state="assigned", assigned_at=_now())
             d["cloud_job"] = record
             if kind == "prepare":
-                d["stage"] = "observe"
+                d["stage"] = "setup"
 
         with self._lock:
             fresh = self.store.update(did, mark)

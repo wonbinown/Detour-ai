@@ -215,6 +215,7 @@ class Engine:
         from . import browser_safety, observer, task_discovery, task_validator
 
         policy = browser_safety.default_policy()
+        set_stage("observe")
         obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root, policy=policy)
         diag["observation_run_id"] = obs["run_id"]
         set_stage("discover")
@@ -231,6 +232,7 @@ class Engine:
         """과제 세트로 다시 진단할 때(F3): 관찰만 한다. 과제·성공 기준은 세트에서 이미 정해져 있다(LLM 호출 없음)."""
         from . import browser_safety, observer, task_discovery
 
+        set_stage("observe")
         obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root,
                                     policy=browser_safety.default_policy())
         diag["observation_run_id"] = obs["run_id"]
@@ -321,7 +323,7 @@ def create_for_task_set(store: "DiagnosisStore", ts: dict, version_no: int, chan
 # ---------------------------------------------------------------------------
 
 
-STAGE_TEXT = {"waiting": "실행 차례를 기다리는 중", "observe": "사이트 첫 화면을 관찰하는 중", "discover": "사용자가 하려 할 과제를 찾는 중",
+STAGE_TEXT = {"waiting": "실행 차례를 기다리는 중", "setup": "작업 환경을 준비하는 중(보통 1분 이내)", "observe": "사이트 첫 화면을 관찰하는 중", "discover": "사용자가 하려 할 과제를 찾는 중",
               "validate": "과제마다 성공 기준을 만드는 중"}
 PHASE_TEXT = {"execute": "에이전트가 길을 찾는 중", "judge": "독립 판정자가 도착 화면을 확인하는 중",
               "analyze": "단계별 마찰 지표를 계산하는 중"}
@@ -597,6 +599,8 @@ INTERRUPT_TEXT = {
     "launch_failed": ("진단 작업 환경(클라우드)을 시작하지 못해 과제를 수행하지 않았습니다. DETOUR AI 쪽 문제이니 "
                       "잠시 뒤 이어서 수행해 주세요."),
     "user_cancel": "수행을 멈춰 달라는 요청으로 멈췄습니다. 남은 과제는 수행하지 않았습니다.",
+    "setup_slow": ("진단 작업 환경(클라우드)을 준비하는 데 너무 오래 걸려 멈췄습니다. DETOUR AI 쪽 문제이며 사이트의 사용성 문제로 "
+                   "판정하지 않았습니다. 잠시 뒤 이어서 수행해 주세요."),
 }
 
 

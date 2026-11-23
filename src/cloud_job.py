@@ -16,6 +16,16 @@ from pathlib import Path
 from . import cloud_store, diagnosis
 
 
+def record_setup_seconds(store, diagnosis_id: str, home: Path) -> int | None:
+    """job.sh가 남긴 준비 시작·끝 시각(초)으로 준비 시간을 진단 기록 timings.setup_s에 적는다(D-069). 기록이 없으면 그대로 둔다."""
+    try:
+        seconds = int((home / "setup_done").read_text().strip()) - int((home / "setup_started").read_text().strip())
+    except (OSError, ValueError):
+        return None
+    store.update(diagnosis_id, lambda d: d.setdefault("timings", {}).update(setup_s=max(0, seconds)))
+    return seconds
+
+
 def main(kind: str, diagnosis_id: str) -> int:
     logging.basicConfig(level=logging.INFO)
     root = Path(os.environ["DETOUR_STORAGE_ROOT"])
@@ -31,6 +41,7 @@ def main(kind: str, diagnosis_id: str) -> int:
             print(f"oidc token minutes left: {(get_token_payload(tok)['exp'] - time.time()) / 60:.0f}", flush=True)
         except Exception:  # noqa: BLE001
             pass
+    record_setup_seconds(store, diagnosis_id, root.parent)
     before = cloud_store.snapshot(root)
     code = 0
     try:
