@@ -362,6 +362,33 @@ _CONTENT_EXTRACTION_JS = r"""
 """
 
 
+_INTERACTIVE_COUNT_JS = """() => [...document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[role=tab],[role=menuitem]')]
+  .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length"""
+STABLE_MAX_MS, STABLE_POLL_MS = 4_000, 300
+
+
+def wait_until_stable(page, max_ms: int = STABLE_MAX_MS, poll_ms: int = STABLE_POLL_MS) -> dict:
+    """누를 수 있는 요소 수가 두 번 연속 같고 0보다 클 때까지(최대 max_ms) 기다린다. 그 사이 페이지가 옮겨 가면(읽기 오류) 계속 기다린다.
+    2026-11-23 gov.kr: 열린 뒤 1~2초 동안 plus.gov.kr로 네 번 옮겨 가, 1초 뒤에 읽으면 빈 화면(요소 0개)이었다(D-071). 실행기의 wait_render_stable과 같은 기준."""
+    import time as _t
+
+    t0, counts = _t.perf_counter(), []
+    while True:
+        try:
+            counts.append(int(page.evaluate(_INTERACTIVE_COUNT_JS)))
+        except PlaywrightError:
+            counts.append(-1)
+        stable = len(counts) >= 2 and counts[-1] == counts[-2] and counts[-1] > 0
+        if stable or (_t.perf_counter() - t0) * 1000 >= max_ms:
+            break
+        page.wait_for_timeout(poll_ms)
+    try:
+        page.wait_for_load_state("load", timeout=NAVIGATION_TIMEOUT_MS)  # 마지막으로 옮겨 간 페이지의 로딩
+    except PlaywrightError:
+        pass
+    return {"waited_ms": round((_t.perf_counter() - t0) * 1000), "counts": counts[-8:], "stable": stable}
+
+
 def _navigated_away(err: Exception) -> bool:
     """읽는 도중 페이지가 다른 주소로 넘어가 실행 문맥이 사라진 오류인가(Playwright 문구)."""
     text = str(err)
@@ -427,6 +454,8 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
     # 짧고 제한된 렌더링 대기. 모든 동적 콘텐츠 로딩 완료를 보장하지 않는다.
     page.wait_for_timeout(RENDER_SETTLE_MS)
 
+    render = wait_until_stable(page)
+
     if policy is not None:
         final_decision = browser_safety.check_final_url(page, policy)
         if not final_decision.allowed:
@@ -437,6 +466,15 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
 
     raw_elements, raw_content_candidates, title, moved_from = extract_with_retry(page, policy)
     final_url = page.url
+    # D-071: 첫 화면이 자동화 차단 화면이면 관찰을 멈춘다(실행기와 같은 판정). 차단 화면을 과제 찾기에 넘기지 않는다
+    try:
+        text_head = page.evaluate("() => (document.body && document.body.innerText || '').slice(0, 2000)")
+    except PlaywrightError:
+        text_head = ""
+    blocked = browser_safety.detect_automation_block(title, text_head, len(raw_elements or []))
+    if blocked:
+        raise ObserverError(f"사이트가 자동 접속을 막는 화면을 보였습니다(자동화 차단: {blocked}): "
+                            f"{browser_safety.redact_url(final_url)}")
     screenshot_bytes = page.screenshot(full_page=False)
 
     if not headless:
@@ -447,6 +485,7 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
         "raw_content_candidates": raw_content_candidates,
         "final_url": final_url,
         "moved_during_observe_from": moved_from,  # D-069: 읽는 도중 이동했으면 이동 전 주소(아니면 None)
+        "render_wait": render,  # D-071: 첫 화면이 안정될 때까지 기다린 시간·요소 수
         "title": title,
         "screenshot_bytes": screenshot_bytes,
     }
@@ -766,6 +805,7 @@ def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) 
             "screenshot_path": f"data/runs/{run_id}/screenshot.png",
             **({"moved_during_observe_from": page_data["moved_during_observe_from"]}
                if page_data.get("moved_during_observe_from") else {}),
+            "render_wait": page_data.get("render_wait"),
         },
         "network_guard": guard_log.summary(),
         "elements": elements,

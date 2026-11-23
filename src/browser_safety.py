@@ -317,7 +317,9 @@ class ActionDecision:
 _AUTOMATION_BLOCK_STRONG_RE = re.compile(
     r"검색\s*서비스\s*이용이\s*제한|비정상적인\s*(검색|접근|트래픽|움직임|요청)|자동\s*입력\s*방지|보안\s*절차를\s*통과|"
     r"로봇이\s*아닙니다|unusual traffic|are you a robot|verify (that )?you are (a )?human|checking your browser|"
-    r"attention required", re.I)
+    r"attention required|"
+    # 2026-11-23 정부24: 자동 브라우저에 '서비스 접속이 차단되었습니다 / 현재 접속하신 단말에서는 접속이 불가능합니다'(요소 0개)
+    r"(서비스\s*)?(접속|접근)이\s*(차단|제한)되었습니다|접속하신\s*단말에서는\s*접속이\s*불가능", re.I)
 _AUTOMATION_BLOCK_TITLE_RE = re.compile(r"captcha|access denied|request blocked|just a moment", re.I)
 AUTOMATION_BLOCK_MAX_ELEMENTS = 15
 

@@ -552,7 +552,8 @@ def validation_text(code):
 
 
 # 첫 화면 '예시로 해보기' 주소: 사이트 탐색의 운영팀 등록 사이트 가운데 로그인 없이 과제를 해 볼 수 있는 곳(D-049·D-052)
-HOME_EXAMPLES = [("정부24", "https://www.gov.kr/"), ("K-MOOC", "https://www.kmooc.kr/"), ("GitHub Docs", "https://docs.github.com/")]
+# 정부24는 자동 브라우저에 접속 차단 화면을 보여 진단이 늘 실패한다(2026-11-23 국내망·운영 모두 확인, D-071)
+HOME_EXAMPLES = [("K-MOOC", "https://www.kmooc.kr/"), ("교보문고", "https://www.kyobobook.co.kr/"), ("GitHub Docs", "https://docs.github.com/")]
 
 
 def _home(form_error=None, prefill_url=None, status=200):

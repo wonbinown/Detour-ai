@@ -659,6 +659,9 @@ def classify_access_failure(e: Exception) -> tuple[str, str] | None:
         return "browser", "진단용 브라우저를 실행하지 못했습니다. DETOUR AI 쪽 문제이니 잠시 뒤 다시 시도해 주세요."
     if "결과 저장에 실패" in text:
         return "service", "진단 결과를 저장하지 못했습니다. DETOUR AI 쪽 문제이니 잠시 뒤 다시 시도해 주세요."
+    if "자동화 차단" in text:
+        return "site_blocked", ("사이트가 자동화된 브라우저의 접속을 막는 화면을 보였습니다. 다시 시도해도 진단할 수 없을 가능성이 큽니다."
+                                + _NOT_JUDGED)
     if "정책상 허용되지 않습니다" in text:
         return "policy", "주소를 연 뒤 진단할 수 없는 주소(내부망 등)로 이동해 멈췄습니다. 공개 인터넷 주소만 분석할 수 있습니다."
     m = _HTTP_STATUS_RE.search(text)
