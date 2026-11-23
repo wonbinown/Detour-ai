@@ -1,0 +1,56 @@
+{
+ "site_key": "supabase.com",
+ "site_name": "Supabase",
+ "url": "https://supabase.com/docs",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "Supabase를 처음 쓰는 사람이 프로젝트를 만들고 시작하는 안내 문서를 찾는다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 10,
+   "llm_calls": 9,
+   "path": [
+    "‘Start’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "https://supabase.com/docs/guides/getting-started",
+   "final_img": "supabase-com-1.jpg",
+   "path_run_id": "20261123T161526386550Z_e6f571bb",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:11+00:00",
+    "note": "[근거 문구·주소 확인] 'Getting Started | Supabase Docs'(/docs/guides/getting-started)가 열림."
+   }
+  },
+  {
+   "goal": "앱에 회원 로그인 기능을 붙이는 방법을 설명하는 문서를 찾는다.",
+   "kind": "not_reached",
+   "kind_text": "도달하지 못함",
+   "line": "목표 도달 못 함 · 오류로 종료",
+   "clicks": 4,
+   "seconds": 32,
+   "llm_calls": 14,
+   "path": [
+    "‘Auth Add and manage emai…’ 클릭 (안전 정책이 차단)",
+    "‘Search Ctrl K’ 클릭",
+    "‘Search the Supabase docu…’ 클릭 (변화 미관측)",
+    "‘React’ 클릭 (클릭 실행 실패(자동화))"
+   ],
+   "observation": null,
+   "quote": null,
+   "final_img": "supabase-com-2.jpg",
+   "path_run_id": "20261123T161612188609Z_474f58be",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:13+00:00",
+    "note": "[화면 확인] 'Auth' 문서 링크를 DETOUR 안전 정책이 로그인 시도로 잘못 보고 막아 문서 홈에 머묾(우리 쪽 오탐). 사이트 문제로 단정하지 않음."
+   }
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "site_key": "gov.kr",
+ "site_name": "정부24",
+ "url": "https://www.gov.kr/",
+ "tasks": [],
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "skipped": "접속 방식에 따라 '서비스 접속이 차단되었습니다' 화면이 나옴(2026-11-23 국내망·운영)"
+}

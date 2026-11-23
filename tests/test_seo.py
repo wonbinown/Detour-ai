@@ -141,7 +141,14 @@ class AdsensePagePolicyTest(SeoTest):
             self.assertFalse(noindex, path)
 
     def test_registered_site_without_records_is_thin_until_a_post_covers_it(self):
-        # 운영팀 관찰 글(3차)이 없는 등록 사이트로 확인한다
+        # 운영팀 관찰 글(3차)이 없는 등록 사이트로 확인한다. 운영팀 정밀 진단(D-077)도 없는 상태로 본다
+        from unittest.mock import patch as _patch
+        from src import ops_diagnoses
+        empty = self.root / "no_ops"
+        empty.mkdir()
+        self._ops = _patch.object(ops_diagnoses, "DIR", empty)
+        self._ops.start()
+        self.addCleanup(self._ops.stop)
         community_hub.seed_sites(self.root)
         code, ads, noindex, _t, html = self.page("/explore/vercel.com")
         self.assertEqual(code, 200)
@@ -161,6 +168,24 @@ class AdsensePagePolicyTest(SeoTest):
         self.assertFalse(noindex)
         self.assertIn("/community/p/vercel-walk", html)
         self.assertIn(f"{SITE}/explore/vercel.com<", self.client.get("/sitemap.xml").get_data(as_text=True))
+
+    def test_site_with_operator_diagnosis_has_content_ads_and_sitemap(self):
+        """D-077: 사람이 도착 화면을 확인한 운영팀 정밀 진단이 있는 사이트 기록은 읽을 내용이 있는 화면이다."""
+        from src import ops_diagnoses
+        community_hub.seed_sites(self.root)
+        rec = ops_diagnoses.load_all().get("vercel.com")
+        self.assertTrue(rec and rec["tasks"], "저장소에 vercel.com 운영팀 정밀 진단이 있어야 한다")
+        code, ads, noindex, _t, html = self.page("/explore/vercel.com")
+        self.assertEqual(code, 200)
+        self.assertIn('data-testid="site-ops"', html)
+        self.assertTrue(ads)
+        self.assertFalse(noindex)
+        self.assertIn(f"{SITE}/explore/vercel.com<", self.client.get("/sitemap.xml").get_data(as_text=True))
+        img = rec["tasks"][0]["final_img"]
+        self.assertEqual(self.client.get(f"/explore-ops/img/{img}").status_code, 200)
+        self.assertEqual(self.client.get("/explore-ops/img/..%2Fvercel.com.json").status_code, 404)
+        skipped = self.page("/explore/gov.kr")[4]
+        self.assertIn("이 사이트는 지금 진단할 수 없습니다", skipped)
 
     def test_tab_title_is_page_title_only_on_indexed_pages(self):
         post = community_hub.get_post(self.root, self.seeded[0])

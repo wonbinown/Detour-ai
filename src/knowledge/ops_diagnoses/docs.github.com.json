@@ -1,0 +1,57 @@
+{
+ "site_key": "docs.github.com",
+ "site_name": "GitHub Docs",
+ "url": "https://docs.github.com/ko",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "Copilot을 유료로 쓸 때 어떤 플랜이 있고 무엇이 다른지 설명하는 문서를 찾는다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 12,
+   "llm_calls": 9,
+   "path": [
+    "‘요금제’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "GitHub Copilot 계획 … 아래 표에서는 가격 책정, 사용량 허용량, 에이전트 및 모델을 비교합니다. … Copilot Pro \n$10 USD 한달에 … Copilot Pro+ \n$39 USD 월 단위…",
+   "final_img": "docs-github-com-1.jpg",
+   "path_run_id": "20261123T154528789258Z_3aa4b5ca",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:41:56+00:00",
+    "note": "[화면 확인] 도착 화면이 'GitHub Copilot 계획' 문서이고 Copilot Free·Student·Pro 플랜 설명이 보여 성공 기준과 맞음."
+   }
+  },
+  {
+   "goal": "GitHub를 처음 쓰는 사람을 위한 기본 개념과 첫 설정 안내 문서를 찾는다.",
+   "kind": "not_reached",
+   "kind_text": "도달하지 못함",
+   "line": "목표 도달 못 함 · 정상 종료",
+   "clicks": 4,
+   "seconds": 31,
+   "llm_calls": 18,
+   "path": [
+    "‘시작하기’ 클릭",
+    "‘여정 시작’ 클릭",
+    "‘GitHub란?’ 클릭",
+    "‘GitHub 프로젝트에 대한 리포지토리 만들…’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": null,
+   "final_img": "docs-github-com-2.jpg",
+   "path_run_id": "20261123T154618186968Z_198a7da0",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:41:58+00:00",
+    "note": "[화면 확인] 에이전트가 '시작하기 → 여정 시작 → GitHub란? → 리포지토리 만들기'까지 더 들어가 멈춤. 'GitHub란?' 문서에서 멈췄다면 맞았을 과제로, 판정 실패가 화면과 맞음."
+   }
+  }
+ ]
+}

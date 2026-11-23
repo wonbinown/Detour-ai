@@ -1,0 +1,54 @@
+{
+ "site_key": "vercel.com",
+ "site_name": "Vercel",
+ "url": "https://vercel.com/docs",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "Vercel에 처음 프로젝트를 올려 배포하는 시작 안내 문서를 찾는다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 11,
+   "llm_calls": 9,
+   "path": [
+    "‘Getting Started’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "URL: https://vercel.com/docs/getting-started-with-vercel … Getting started with Vercel",
+   "final_img": "vercel-com-1.jpg",
+   "path_run_id": "20261123T161350893500Z_a31e29c1",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:10+00:00",
+    "note": "[근거 문구·주소 확인] 'Getting started with Vercel' 문서(/docs/getting-started-with-vercel)가 열림."
+   }
+  },
+  {
+   "goal": "서버를 따로 운영하지 않고 코드를 실행하는 함수 기능을 설명하는 문서를 찾는다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 11,
+   "llm_calls": 9,
+   "path": [
+    "‘Functions Run server-sid…’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "Vercel Functions … Run server-side code with Vercel Functions … You don't need to manage servers or handle scaling.",
+   "final_img": "vercel-com-2.jpg",
+   "path_run_id": "20261123T161437767627Z_c67df310",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:10+00:00",
+    "note": "[근거 문구·주소 확인] 'Vercel Functions' 문서(/docs/functions)에 서버 관리 없이 코드를 실행한다는 설명이 보임."
+   }
+  }
+ ]
+}

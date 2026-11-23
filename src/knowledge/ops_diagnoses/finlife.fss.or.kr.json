@@ -1,0 +1,54 @@
+{
+ "site_key": "finlife.fss.or.kr",
+ "site_name": "금융상품한눈에",
+ "url": "https://finlife.fss.or.kr/",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "은행에 목돈을 맡길 때 받는 금리를 은행별로 비교하는 화면을 연다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 14,
+   "llm_calls": 9,
+   "path": [
+    "‘정기예금’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "정기예금 비교 표 … 머스트삼일저축은행 비대면정기예금 4.20% 3.55%",
+   "final_img": "finlife-fss-or-kr-1.jpg",
+   "path_run_id": "20261123T161116143056Z_dac4e280",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:06+00:00",
+    "note": "[근거 문구·주소 확인] 정기예금 비교 화면(/fdrmDpst/list.do)에 금융회사별 세전·세후 금리 표가 보임."
+   }
+  },
+  {
+   "goal": "전세 보증금을 빌리는 대출 상품을 금융회사별로 비교하는 화면을 연다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 13,
+   "llm_calls": 9,
+   "path": [
+    "‘전세자금대출’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "전세자금대출 비교 표 … 검색된 금융 상품은 총 138건 입니다. … 농협은행주식회사 NH전세대출(서울보증보험) 만기일시상환",
+   "final_img": "finlife-fss-or-kr-2.jpg",
+   "path_run_id": "20261123T161209087649Z_6ce4afb4",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:07+00:00",
+    "note": "[근거 문구·주소 확인] 전세자금대출 비교 화면(/lfstsFunds/list.do)에 '검색된 금융 상품은 총 138건'과 금융회사별 상품이 보임."
+   }
+  }
+ ]
+}

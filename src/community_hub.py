@@ -291,6 +291,9 @@ def _site_entries(root: Path) -> dict:
         x["latest_published"] = max((r["published_at"] or "" for r in x["reports"]), default="")
         x["latest_run"] = max(((r.get("diagnosed_at") or "")[:10] for r in x["reports"]), default="")
         x["types"] = sorted({t for r in x["reports"] for t in r["types"]})
+        from . import ops_diagnoses  # D-077: 운영팀 정밀 진단(사람이 도착 화면을 확인한 과제만)
+        x["ops"] = ops_diagnoses.load_all().get(x["key"])
+        x["ops_count"] = len((x["ops"] or {}).get("tasks") or [])
         if not x["candidate_tasks"] and x["category"] in CATEGORY_TASKS:
             x["candidate_tasks"] = [CATEGORY_TASKS[x["category"]]]
     return sites

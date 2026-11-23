@@ -1,0 +1,32 @@
+{
+ "site_key": "kakaobank.com",
+ "site_name": "카카오뱅크",
+ "url": "https://www.kakaobank.com/",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "카카오뱅크가 설립된 뒤 지금까지 걸어온 연혁이 나온 페이지를 찾는다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 17,
+   "llm_calls": 9,
+   "path": [
+    "‘소개’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "URL: https://www.kakaobank.com/view/about/corp/history … 제목: 회사소개 | 카카오뱅크 … 오늘도 카카오뱅크는 혁신을 만들고 있습니다 … 2025 … 2016 … 한…",
+   "final_img": "kakaobank-com-1.jpg",
+   "path_run_id": "20261123T161256393187Z_fc30cc0d",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:09+00:00",
+    "note": "[근거 문구·주소 확인] 회사소개 연혁 페이지(/view/about/corp/history)에 연도별 연혁이 보임. 과제 문장에 메뉴 이름('소개')이 겹쳐 쉽게 찾았을 수 있음."
+   }
+  }
+ ]
+}

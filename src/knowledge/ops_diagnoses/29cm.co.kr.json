@@ -1,0 +1,60 @@
+{
+ "site_key": "29cm.co.kr",
+ "site_name": "29CM",
+ "url": "https://www.29cm.co.kr/",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "지금 가장 많이 팔리는 상품 순위를 본다.",
+   "kind": "not_reached",
+   "kind_text": "도달하지 못함",
+   "line": "목표 도달 못 함 · 에이전트가 실패를 선언하고 종료",
+   "clicks": 7,
+   "seconds": 51,
+   "llm_calls": 24,
+   "path": [
+    "‘BEST’ 클릭",
+    "‘다시 시도하기’ 클릭 (변화 미관측)",
+    "‘전체’ 클릭 (변화 미관측)",
+    "‘일간’ 클릭",
+    "‘다시 시도하기’ 클릭 (변화 미관측)",
+    "‘실시간’ 클릭",
+    "‘다시 시도하기’ 클릭 (변화 미관측)",
+    "더 갈 곳이 없다고 판단"
+   ],
+   "observation": null,
+   "quote": null,
+   "final_img": "29cm-co-kr-1.jpg",
+   "path_run_id": "20261123T155016456490Z_65a72e37",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:00+00:00",
+    "note": "[화면 확인] BEST 페이지에는 도착했지만 '상품을 불러올 수 없어요'만 보여 판정 실패. 실행 중 안전장치가 데이터 요청(POST) 70건을 막아 목록이 비었을 가능성이 큼 — 사이트 문제로 단정하지 않음."
+   }
+  },
+  {
+   "goal": "29CM가 직접 발행하는 매거진 기사 목록을 본다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 11,
+   "llm_calls": 9,
+   "path": [
+    "‘29Magazine’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "29Magazine",
+   "final_img": "29cm-co-kr-2.jpg",
+   "path_run_id": "20261123T155208341750Z_bea09e9d",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:01+00:00",
+    "note": "[화면 확인] 도착 화면이 29Magazine 'Latest Post'이고 매거진 기사 제목들이 보여 성공 기준과 맞음."
+   }
+  }
+ ]
+}

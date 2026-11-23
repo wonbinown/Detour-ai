@@ -818,6 +818,14 @@ a.cm-tag:hover { background: var(--mute-bg); }
   .cm-replies { margin-left: 4px; padding-left: 12px; }
 }
 
+/* 운영팀 정밀 진단(D-077) */
+.xp-ops-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 18px; }
+.xp-ops-task { padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; display: grid; gap: 6px; }
+.xp-ops-goal { margin: 0; overflow-wrap: anywhere; }
+.xp-ops-path { margin: 0; padding-left: 20px; font-size: var(--fs-s); color: var(--ink-2); display: grid; gap: 2px; }
+.xp-ops-shot { margin: 6px 0 0; max-width: 640px; }
+.xp-ops-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 8px; }
+.xp-ops-shot figcaption { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
 /* 사이트 탐색의 내 진단(D-070) */
 .xp-mine { margin: 0 0 28px; }
 .xp-mine-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }

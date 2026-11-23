@@ -1,0 +1,54 @@
+{
+ "site_key": "kmooc.kr",
+ "site_name": "K-MOOC",
+ "url": "https://www.kmooc.kr/",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "언제든 바로 들을 수 있는 상시 운영 강좌들을 모아 보여 주는 페이지를 찾는다.",
+   "kind": "not_reached",
+   "kind_text": "도달하지 못함",
+   "line": "목표 도달 못 함 · 정상 종료",
+   "clicks": 1,
+   "seconds": 15,
+   "llm_calls": 9,
+   "path": [
+    "‘상시강좌’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": null,
+   "final_img": "kmooc-kr-1.jpg",
+   "path_run_id": "20261123T154137979986Z_113aadde",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:41:51+00:00",
+    "note": "[화면 확인] 도착 화면은 '상시강좌' 목록 페이지가 맞지만 '총 0강좌'로 목록이 비어 있어 판정은 실패. 실행 중 안전장치가 이 사이트의 데이터 요청(POST) 7건을 막아 목록이 비었을 가능성이 있음 — 사이트 문제로 단정하지 않음."
+   }
+  },
+  {
+   "goal": "K-MOOC 강좌를 듣고 대학 학점으로 인정받는 제도에 대한 안내를 찾는다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 16,
+   "llm_calls": 9,
+   "path": [
+    "‘학점은행’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "본 강좌를 이수한 학습자는 학점은행제로 학점 인정을 받을 수 있습니다.",
+   "final_img": "kmooc-kr-2.jpg",
+   "path_run_id": "20261123T154233799176Z_ed58fd1e",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:41:52+00:00",
+    "note": "[화면 확인] 도착 화면에 'K-MOOC 학점은행제 학습과정이란?'과 '본 강좌를 이수한 학습자는 학점은행제로 학점 인정을 받을 수 있습니다'가 보여 성공 기준과 맞음."
+   }
+  }
+ ]
+}

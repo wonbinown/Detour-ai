@@ -33,6 +33,27 @@
 </section>
 {% endif %}
 
+{% if site.ops %}
+<section class="me-sec xp-ops-sec" aria-labelledby="xp-ops-h" data-testid="site-ops">
+  <div class="me-sec-head"><h2 class="me-h" id="xp-ops-h">운영팀 정밀 진단{% if site.ops.tasks %} <span class="xp-n">과제 {{ site.ops.tasks|length }}개 중 도달 {{ site.ops.reached }}</span>{% endif %}</h2></div>
+  {% if site.ops.skipped %}<div class="xp-empty"><p><b>이 사이트는 지금 진단할 수 없습니다.</b> {{ site.ops.skipped }}</p></div>{% endif %}
+  {% if site.ops.tasks %}
+  <p class="me-help">운영팀이 정한 과제를 진단과 같은 코드와 AI 모델({{ site.ops.model }})로 {{ site.ops.run_date }}에 과제마다 1회 실행했고, 도착 화면은 운영팀이 직접 확인했습니다.
+    운영팀 컴퓨터(국내망)에서 실행해 해외 서버에서 돌리는 일반 진단과 접속 결과가 다를 수 있습니다. 과제 하나의 결과이며 사이트 전체 평가가 아닙니다.</p>
+  <ul class="xp-ops-list">{% for t in site.ops.tasks %}
+    <li class="xp-ops-task" data-testid="ops-task">
+      <p class="xp-ops-goal"><b>{{ t.goal }}</b> <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></p>
+      <p class="xp-meta">{{ t.line }} · 클릭 {{ t.clicks }}번 · {{ t.seconds }}초{% if t.llm_calls %} · AI 호출 {{ t.llm_calls }}회{% endif %}</p>
+      {% if t.path %}<ol class="xp-ops-path">{% for st in t.path %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
+      {% if t.observation %}<p class="xp-feat-obs">{{ t.observation }}</p>{% endif %}
+      {% if t.quote %}<blockquote class="quote">{{ t.quote }}</blockquote>{% endif %}
+      {% if t.final_img %}<figure class="xp-ops-shot"><img src="{{ url_for('explore_ops_image', name=t.final_img) }}" alt="도착 화면: {{ t.goal }}" loading="lazy" width="1280" height="800"><figcaption>AI가 멈춘 화면(저장 시점)</figcaption></figure>{% endif %}
+      <p class="small">확인: {{ t.verified.note }}</p>
+    </li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if site_posts %}
 <section class="me-sec" aria-labelledby="xp-posts-h" data-testid="site-posts">
   <div class="me-sec-head"><h2 class="me-h" id="xp-posts-h">이 사이트를 다룬 글 {{ site_posts|length }}개</h2></div>
@@ -69,7 +90,7 @@
   {% endif %}
 </section>
 
-{% if site.candidate_tasks %}
+{% if site.candidate_tasks and not (site.ops and (site.ops.tasks or site.ops.skipped)) %}
 <section class="me-sec" aria-labelledby="xp-cand-h">
   <h2 class="me-h" id="xp-cand-h">진단해 볼 과제</h2>
   <p class="me-help">운영팀이 제안한 과제 후보입니다. 아직 실행한 결과가 아닙니다. 새 진단에서 AI가 첫 화면을 보고 과제를 다시 찾으며, 과제는 수행 전에 직접 고를 수 있습니다.</p>

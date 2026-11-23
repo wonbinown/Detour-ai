@@ -1,0 +1,54 @@
+{
+ "site_key": "82cook.com",
+ "site_name": "82쿡",
+ "url": "https://www.82cook.com/",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "회원들이 자유롭게 이야기를 나누는 게시판을 연다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 15,
+   "llm_calls": 9,
+   "path": [
+    "‘COMMUNITY 커뮤니티’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "자유게시판 … 1853765 남의 일인데도 너무 열받아서 분이 사그라들지 않네요",
+   "final_img": "82cook-com-1.jpg",
+   "path_run_id": "20261123T162112366429Z_b3b2d50c",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:18+00:00",
+    "note": "[근거 문구·주소 확인] '자유게시판'(enti.php?bn=15)과 게시글 목록이 보임."
+   }
+  },
+  {
+   "goal": "요리와 음식에 관한 글과 레시피를 모아 둔 메뉴를 연다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 16,
+   "llm_calls": 9,
+   "path": [
+    "‘FOOD & COOKING 푸드 앤 쿠킹’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "FOOD & COOKING 푸드 앤 쿠킹",
+   "final_img": "82cook-com-2.jpg",
+   "path_run_id": "20261123T162200730414Z_1297c8d2",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:19+00:00",
+    "note": "[화면 확인] '푸드 앤 쿠킹 › 키친토크' 게시판과 요리 글 목록이 보여 성공 기준과 맞음."
+   }
+  }
+ ]
+}

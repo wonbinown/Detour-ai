@@ -11,7 +11,12 @@
     <p class="xp-stat">{% if s.public_count %}공개 진단 {{ s.public_count }}건 · 최근 진단 {{ s.latest_run }}{% else %}아직 공개 진단 없음{% endif %}</p>
     {% set m = mine.get(s.key) if mine else None %}
     {% if m %}<p class="xp-mine-stat" data-testid="card-mine"><span class="xp-src">나만 보임</span> 내 진단 {{ m.count }}건 · 최근 {{ m.latest.date }}{% if m.latest.done %} · 과제 {{ m.latest.done }}개 중 도달 {{ m.latest.reached }}{% else %} · {{ m.latest.status_text }}{% endif %}</p>{% endif %}
-    {% if card_tasks.get(s.key) %}
+    {% if s.ops and s.ops.tasks and not card_tasks.get(s.key) %}
+    <div class="xp-tasks xp-ops" data-testid="card-ops"><p class="xp-tasks-h">운영팀 정밀 진단 <span class="sub">{{ s.ops.run_date }} · 과제 {{ s.ops.tasks|length }}개 중 도달 {{ s.ops.reached }}</span></p>
+      <ul>{% for t in s.ops.tasks[:2] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>
+    {% elif s.ops and s.ops.skipped %}
+    <div class="xp-tasks xp-ops" data-testid="card-ops-skipped"><p class="xp-tasks-h">운영팀 정밀 진단</p><p class="me-help">진단하지 못함: {{ s.ops.skipped }}</p></div>
+    {% elif card_tasks.get(s.key) %}
     <div class="xp-tasks"><p class="xp-tasks-h">공개 진단의 과제</p><ul>{% for t in card_tasks[s.key] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>
     {% elif m and m.card_tasks %}
     <div class="xp-tasks"><p class="xp-tasks-h">내 진단의 과제 <span class="sub">(나만 보임)</span></p><ul>{% for t in m.card_tasks[:2] %}<li>{{ t.goal }} <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></li>{% endfor %}</ul></div>

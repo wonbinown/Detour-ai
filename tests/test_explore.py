@@ -71,6 +71,14 @@ class ExploreTest(PgLoginBase):
             self.assertEqual(conn.execute("SELECT description FROM hub_sites WHERE site_key = 'inflearn.com'").fetchone()[0], "운영 중 고친 설명")
 
     def test_filters_counts_and_empty_states(self):
+        # 공개 진단이 없는 상태를 본다. 운영팀 정밀 진단(D-077)은 따로 확인하므로 여기서는 비운다
+        from unittest.mock import patch as _patch
+        from src import ops_diagnoses
+        empty = self.root / "no_ops"
+        empty.mkdir(exist_ok=True)
+        p = _patch.object(ops_diagnoses, "DIR", empty)
+        p.start()
+        self.addCleanup(p.stop)
         c = self.visitor()
         page = c.get("/explore").get_data(as_text=True)
         self.assertEqual(counts(page), (18, 0))  # 사이트 정보만으로는 '공개 진단이 있는 사이트'가 늘지 않는다

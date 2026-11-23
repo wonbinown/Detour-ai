@@ -1270,9 +1270,22 @@ def explore_page():
         featured = _featured_cases()
     mine = _my_site_records()
     # 공개 진단이 하나도 없으면 목록은 등록 정보뿐이라 광고를 싣지 않는다(검색에는 둔다, D-072)
-    g.no_ads = not featured and not any(x.get("public_count") for x in data["sites"])
+    g.no_ads = not featured and not any(x.get("public_count") or x.get("ops_count") for x in data["sites"])
     return render_template("explore.html", error=False, args=args, data=data, featured=featured, card_tasks=card_tasks, qs=_explore_url(args),
                            categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES, mine=mine)
+
+
+@app.route("/explore-ops/img/<name>")
+def explore_ops_image(name):
+    """운영팀 정밀 진단의 도착 화면 사진(공개 사이트의 공개 화면, D-077)."""
+    from . import ops_diagnoses
+
+    p = ops_diagnoses.image_path(name)
+    if not p:
+        abort(404)
+    resp = send_from_directory(p.parent, p.name)
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 @app.route("/explore/<host>")
@@ -1300,7 +1313,7 @@ def explore_site(host):
                         "start_url": got["diag"].get("url"), "run_date": (rep.get("diagnosed_at") or "")[:10]})
     site_posts = _site_posts(site["key"])
     # 공개 진단도, 이 사이트를 다룬 글도 없으면 등록 정보뿐인 빈 화면: 광고를 싣지 않고 검색에서도 뺀다(D-072)
-    g.thin_page = not reports and not site_posts
+    g.thin_page = not reports and not site_posts and not site.get("ops_count")  # 운영팀 정밀 진단도 읽을 내용(D-077)
     return render_template("explore_site.html", error=False, site=site, reports=reports, mine=mine, site_posts=site_posts,
                            new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
 
@@ -3485,6 +3498,12 @@ def sitemap_xml():
             if k and k not in site_keys and community_hub.explore_site(PROJECT_ROOT, k):
                 site_keys.append(k)
                 entries.append((url_for("explore_site", host=k), p["updated_at"] or p["published_at"], "0.6"))
+        # 운영팀 정밀 진단(사람이 도착 화면을 확인한 과제)이 있는 사이트도 읽을 내용이 있다(D-077)
+        from . import ops_diagnoses
+        for k, rec in ops_diagnoses.load_all().items():
+            if rec.get("tasks") and k not in site_keys and community_hub.explore_site(PROJECT_ROOT, k):
+                site_keys.append(k)
+                entries.append((url_for("explore_site", host=k), rec.get("run_date") or None, "0.6"))
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트맵: 커뮤니티 저장소를 읽지 못해 고정 페이지만 냄")
     urls = "".join(f"<url><loc>{escape(base + path)}</loc>" + (f"<lastmod>{escape(mod)}</lastmod>" if mod else "")

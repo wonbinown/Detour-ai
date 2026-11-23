@@ -1,0 +1,54 @@
+{
+ "site_key": "clien.net",
+ "site_name": "클리앙",
+ "url": "https://www.clien.net/",
+ "model": "gpt-6-luna",
+ "run_date": "2026-11-23",
+ "code": "6bb6edd",
+ "tasks": [
+  {
+   "goal": "회원끼리 중고 물건을 사고파는 장터 게시판을 연다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 14,
+   "llm_calls": 9,
+   "path": [
+    "‘S 회원중고장터’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "제목: 클리앙 : 회원중고장터 … 주요 제목들: CLIEN / 회원중고장터",
+   "final_img": "clien-net-1.jpg",
+   "path_run_id": "20261123T161729834826Z_d1316ca2",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:14+00:00",
+    "note": "[근거 문구·주소 확인] '클리앙 : 회원중고장터'(/service/board/sold) 게시판이 열림."
+   }
+  },
+  {
+   "goal": "아이폰을 쓰는 사람들이 모인 소모임 게시판을 연다.",
+   "kind": "reached",
+   "kind_text": "목표 도달",
+   "line": "목표 도달 확인 · 정상 종료",
+   "clicks": 1,
+   "seconds": 13,
+   "llm_calls": 9,
+   "path": [
+    "‘아이포니앙’ 클릭",
+    "여기서 목표를 이룰 수 있다고 판단"
+   ],
+   "observation": null,
+   "quote": "제목: 클리앙 : 아이포니앙",
+   "final_img": "clien-net-2.jpg",
+   "path_run_id": "20261123T161819692836Z_c61fe8bb",
+   "verified": {
+    "by": "운영팀",
+    "at": "2026-11-23T22:42:15+00:00",
+    "note": "[근거 문구·주소 확인] '클리앙 : 아이포니앙'(/service/board/cm_iphonien) 게시판이 열리고 '아이폰, 아이패드, 터치 소모임입니다'가 보임."
+   }
+  }
+ ]
+}
