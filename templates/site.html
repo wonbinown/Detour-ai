@@ -5,7 +5,8 @@
    공동 결과·사례·과제는 승인되고 해당 목적에 동의한 제공만, 철회되면 바로 빠진다 #}
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('sites_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span aria-current="page">{{ site.name }}</span></nav>
 <h1 class="page-title" data-testid="site-name">{% if site.institution_name %}{{ site.institution_name }} · {% endif %}{{ site.name }}</h1>
-{% if site.status != 'approved' %}<p class="notice" role="status" data-testid="site-pending">{{ '관리자 확인을 기다리는 제안입니다. 승인 전에는 목록에 나오지 않습니다.' if site.status == 'pending' else '관리자가 거절한 제안입니다.' }}{% if site.review_note %} 메모: {{ site.review_note }}{% endif %}</p>{% endif %}
+{% if site.status != 'approved' %}<p class="notice" role="status" data-testid="site-pending">{{ '관리자 확인을 기다리는 제안입니다. 승인 전에는 목록에 나오지 않습니다.' if site.status == 'pending' else '관리자가 거절한 제안입니다.' }}{% if site.review_note %} 메모: {{ site.review_note }}{% endif %}</p>
+{% if site.status == 'pending' and current_user and current_user.id == site.created_by %}<form method="post" action="{{ url_for('site_withdraw', site_id=site.id) }}" onsubmit="return confirm('이 제안을 철회할까요?')"><button class="btn line sm" type="submit" data-testid="site-withdraw">제안 철회</button></form>{% endif %}{% endif %}
 <p class="lede">참여자가 제공하고 검토된 탐색 기록입니다. 전체 이용자의 사용성을 대표하지 않습니다.</p>
 {% if site.status == 'approved' %}
 <nav class="cat-filter" aria-label="사이트 화면">

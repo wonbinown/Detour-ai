@@ -77,6 +77,7 @@
       }).length;
       var total = on + added;
       if (counter) counter.textContent = String(total);
+      if (!form.dataset.sending) button.textContent = "과제 " + total + "개 실행";
       var reason = total === 0 ? "수행할 과제를 하나 이상 켜거나 직접 적어 주세요."
         : (total > max ? "한 번에 최대 " + max + "개까지 수행할 수 있습니다. " + (total - max) + "개를 끄거나 지워 주세요." : "");
       button.disabled = reason !== "";
@@ -94,7 +95,7 @@
         dlg.showModal();
         return;
       }
-      button.disabled = true; button.textContent = "시작하는 중…";
+      form.dataset.sending = "1"; button.disabled = true; button.textContent = "시작하는 중…";
     });
     if (dlg) {
       dlg.querySelector("[data-cancel]").addEventListener("click", function () { dlg.close(); });
@@ -104,21 +105,76 @@
         if (form.requestSubmit) form.requestSubmit(button); else form.submit();
       });
     }
-    // 과제 근거 상자: 과제를 가리키거나 초점이 들어오면 첫 화면 위에 근거 요소 영역을 그린다(근거가 기록된 과제만)
-    var stage = document.querySelector("[data-evidence-stage]");
-    if (stage) {
-      var layer = document.createElement("div"); layer.className = "evidence-layer"; layer.setAttribute("aria-hidden", "true"); stage.appendChild(layer);
-      var show = function (li) {
-        var img = stage.querySelector("img"); if (img) { layer.style.width = img.offsetWidth + "px"; layer.style.height = img.offsetHeight + "px"; layer.style.left = img.offsetLeft + "px"; layer.style.top = img.offsetTop + "px"; }
-        var boxes = []; try { boxes = JSON.parse(li && li.dataset.evidence || "[]"); } catch (err) { boxes = []; }
-        layer.innerHTML = boxes.map(function (b) { return '<i style="left:' + b.left + '%;top:' + b.top + '%;width:' + b.width + '%;height:' + b.height + '%"></i>'; }).join("");
+    // 과제 번호 표시(D-074): 과제를 가리키거나 초점이 들어오면 첫 화면의 같은 번호 칸을 강조한다(근거가 기록된 과제만)
+    var pick = document.getElementById("task-pick");
+    if (pick) {
+      var mark = function (no) {
+        pick.querySelectorAll("[data-mark-task]").forEach(function (m) { m.classList.toggle("is-on", no !== null && m.dataset.markTask === no); });
+        pick.querySelectorAll("[data-why-no]").forEach(function (w) { w.classList.toggle("is-on", no !== null && w.dataset.whyNo === no); });
       };
-      form.addEventListener("mouseover", function (e) { var li = e.target.closest && e.target.closest(".task-edit"); if (li) show(li); });
-      form.addEventListener("focusin", function (e) { var li = e.target.closest && e.target.closest(".task-edit"); if (li) show(li); });
-      form.addEventListener("mouseleave", function () { layer.innerHTML = ""; });
+      var from = function (e) { var li = e.target.closest && e.target.closest("[data-task-no]"); if (li) mark(li.dataset.taskNo); };
+      form.addEventListener("mouseover", from);
+      form.addEventListener("focusin", from);
+      form.addEventListener("mouseleave", function () { mark(null); });
+    }
+    // 직접 과제 추가: 버튼을 누르면 입력칸을 연다(입력칸 이름·전송은 그대로)
+    var addBtn = form.querySelector("[data-add-task]");
+    var addBox = form.querySelector("[data-task-add]");
+    if (addBtn && addBox) {
+      addBtn.addEventListener("click", function () {
+        addBox.hidden = false; addBtn.setAttribute("aria-expanded", "true"); addBtn.hidden = true;
+        var first = addBox.querySelector("input"); if (first) first.focus();
+      });
     }
     update();
   }
   bindReview();
+
+  // 과제 검토의 두 보기(D-074): '과제 선택'(기본)과 '첫 화면 점검'. JS가 없으면 두 보기가 차례로 모두 보인다
+  function bindTabs() {
+    var root = document.querySelector("[data-tr]");
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = "1";
+    var tabs = Array.prototype.slice.call(root.querySelectorAll("[data-tr-tab]"));
+    if (!tabs.length) return;
+    root.classList.add("tr-js");
+    var select = function (tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab, panel = document.getElementById(t.getAttribute("aria-controls"));
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        if (panel) panel.hidden = !on;
+      });
+      if (focus) tab.focus();
+    };
+    var byHash = function (hash) { return tabs.filter(function (t) { return t.getAttribute("href") === hash; })[0]; };
+    select(byHash(window.location.hash) || tabs[0], false);
+    tabs.forEach(function (t, i) {
+      t.addEventListener("keydown", function (e) {
+        var k = e.key === "ArrowRight" ? 1 : (e.key === "ArrowLeft" ? -1 : 0);
+        if (k) { e.preventDefault(); select(tabs[(i + k + tabs.length) % tabs.length], true); }
+      });
+    });
+    // 탭과, 같은 보기로 가는 다른 링크(#quick-check 등) 모두 보기를 바꾼다
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a[href^='#']");
+      var tab = a && byHash(a.getAttribute("href"));
+      if (!tab) return;
+      e.preventDefault();
+      select(tab, a !== tab);
+      if (history.replaceState) history.replaceState(null, "", tab.getAttribute("href"));
+    });
+    // 점검 항목을 펼치면 그 항목의 근거 위치만 스크린샷에 같은 번호로 표시한다
+    var check = document.getElementById("quick-check");
+    if (check) {
+      var sync = function () {
+        var open = Array.prototype.map.call(check.querySelectorAll("details[data-check-item][open]"), function (d) { return d.dataset.checkItem; });
+        check.querySelectorAll("[data-mark-check]").forEach(function (m) { m.hidden = open.indexOf(m.dataset.markCheck) < 0; });
+      };
+      check.querySelectorAll("details[data-check-item]").forEach(function (d) { d.addEventListener("toggle", sync); });
+      sync();
+    }
+  }
+  bindTabs();
   if (body) announce();
 })();

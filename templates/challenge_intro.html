@@ -1,20 +1,30 @@
 {% extends "base.html" %}
-{% block title %}60초 챌린지 — DETOUR AI{% endblock %}
+{% block title %}사람 vs AI 챌린지 — DETOUR AI{% endblock %}
+{% block body_attr %} class="is-challenge"{% endblock %}
 {% block content %}
 {% set snap = ch.snapshot %}
-<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>{{ ch.site_key }}</span></nav>
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>{{ ch.site_key }}</span></nav>
 <p class="cm-kind">{% if ch.origin_kind == 'demo' %}<span class="cm-badge">운영팀 데모</span>{% endif %}<span class="cm-kind-chip">{{ ch.site_key }}</span></p>
-<h1 class="page-title">{{ ch.goal }}</h1>
+<h1 class="page-title">{{ title }}</h1>
+{% if title != ch.goal %}<p class="ch-goal-line" data-testid="goal-full"><span class="me-help">과제</span> {{ ch.goal }}</p>{% endif %}
 {% if ch.status != 'open' %}
 <div class="rl-empty" role="status" data-testid="challenge-closed"><p><b>닫힌 챌린지입니다.</b> {{ '만든 사람이 원본 진단의 공개를 취소했습니다.' if ch.close_reason == 'source_withdrawn' else '' }}</p>
   <a class="me-btn" href="{{ url_for('challenges_page') }}">다른 챌린지 보기</a></div>
 {% else %}
-<p class="lede">{{ seconds }}초 안에 이 목적지를 찾아보세요. AI는 같은 과제를 {{ snap.pages|length - 1 }}번의 화면 이동으로 해냈습니다.</p>
+<p class="lede">{{ seconds }}초 안에 이 목적지를 찾아보세요. AI는 같은 과제를 {{ level.moves }}번의 화면 이동으로 해냈습니다.</p>
+{% if blurb %}<p class="chx-blurb" data-testid="blurb">{{ blurb }}</p>{% endif %}
+<ul class="chx-intro-facts" data-testid="intro-facts">
+  <li><span class="chx-level l{{ level.no }}"><i></i><i></i><i></i><span>{{ level.name }}</span></span></li>
+  <li>화면 <b>{{ level.moves }}번</b> 넘김</li>
+  <li>제한 <b>{{ seconds }}초</b></li>
+  <li>{% if ch.agent and ch.agent.metrics and ch.agent.metrics.agent_execution_time %}AI <b>{{ '%.0f'|format(ch.agent.metrics.agent_execution_time / 1000) }}초</b>에 도달(1회 실행){% else %}AI 도달(1회 실행){% endif %}</li>
+</ul>
 {% if snap.operator_seed %}<p class="me-help" data-testid="ops-demo-note">운영팀이 정한 과제입니다. 진단과 같은 코드와 AI 모델({{ snap.model or '' }})로 {{ (snap.agent_started_at or '')[:10] }}에 1회 실행했고, AI 판정(목적지 도달)과 최종 화면을 운영팀이 직접 확인했습니다. 진단 서버가 아니라 운영팀 컴퓨터에서 실행해서, AI가 걸린 시간에는 그 컴퓨터의 인터넷 속도가 들어 있습니다.</p>{% endif %}
 <aside class="ch-note" aria-label="플레이 방식 안내" data-testid="capture-notice">
   <b>실제 사이트가 아니라 AI가 방문했을 때 저장한 화면입니다.</b> 지금 사이트와 다를 수 있습니다. AI가 지나간 화면만 볼 수 있고, 스크롤과 마우스 올리기 메뉴는 제한됩니다. AI가 지나가지 않은 곳을 누르면 ‘미관찰 경로’로 기록하며, 틀린 선택으로 세지 않습니다.
 </aside>
 <p class="ch-small-note" data-testid="small-screen-note">화면이 작은 기기에서는 저장된 화면(가로 1280px)이 작게 줄어 보여 누르기 어렵습니다. 두 손가락으로 확대해서 누르거나, 컴퓨터에서 해 보세요.</p>
+{% include "_challenge_crowd.html" %}
 {% if not can_play %}
 <p class="notice">참여하려면 로그인하거나 브라우저 쿠키를 허용해 주세요.</p>
 {% else %}
@@ -31,7 +41,7 @@
       <li>로그인하지 않았다면 이 브라우저의 쿠키로만 구분합니다. 쿠키를 지우면 기록을 다시 찾을 수 없습니다.</li>
     </ul>
     <label class="cm-check"><input type="checkbox" name="consent" value="yes" required> 위 내용에 동의하고 기록을 남깁니다.</label>
-    <label class="cm-check" data-testid="share-stats"><input type="checkbox" name="share_stats" value="yes"> (선택) 내 결과를 다른 참여자 결과와 합친 익명 통계에 포함합니다. 서로 다른 참여자가 5명 이상일 때만 도달률·평균 시간처럼 합친 값으로 공개되며, 내 개인 결과는 계속 나만 봅니다.</label>
+    <label class="cm-check" data-testid="share-stats"><input type="checkbox" name="share_stats" value="yes"> (선택) 내 결과를 다른 참여자 결과와 합친 익명 통계에 포함합니다. 서로 다른 참여자가 5명 이상일 때만 목적지에 온 시도 수·걸린 시간 중앙값·많이 갈라진 화면처럼 합친 값으로 이 챌린지와 UX 대시보드에 공개되며, 내 개인 결과는 계속 나만 봅니다.</label>
   </div>
   <input type="hidden" name="vw" data-vw><input type="hidden" name="vh" data-vh><input type="hidden" name="input" data-input>
   <button class="me-btn primary" type="submit">동의하고 시작</button>

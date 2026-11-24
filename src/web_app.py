@@ -60,6 +60,7 @@ from . import (
     browser_safety,
     diagnosis,
     diagnosis_view,
+    challenge_stats,
     feature_lab,
     first_click,
     image_ux,
@@ -327,7 +328,7 @@ def _inject_quick_ux():
         except Exception:  # noqa: BLE001 — 점검이 실패해도 진단 화면은 그대로
             app.logger.exception("빠른 UX 점검을 만들지 못함")
             return None
-    return {"quick_ux_for": quick_ux_for}
+    return {"quick_ux_for": quick_ux_for, "quick_ux_view": quick_ux.review_view}
 
 
 def _quota_owner() -> str | None:
@@ -561,7 +562,7 @@ HOME_EXAMPLES = [("K-MOOC", "https://www.kmooc.kr/"), ("교보문고", "https://
 
 def _home(form_error=None, prefill_url=None, status=200):
     store, _ = _diag_runtime()
-    diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
+    diags = store.list(limit=30, where=access.owns_diag)
     cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
     # 판정 검수 집계는 공간 구분 없이 세므로 로그인 모드에서는 보이지 않는다(다른 공간 수치 누출 금지)
     quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.scoped() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
@@ -587,11 +588,21 @@ def index():
 def _diagnoses_page(form_error=None, prefill_url=None, status=200):
     """작업 공간 안의 '진단'(D-042): 사이드바를 유지한 채 새 진단과 내 진단 목록."""
     store, _ = _diag_runtime()
-    diags = [d for d in store.list(limit=200) if access.owns_diag(d)][:30]
+    q = (request.args.get("q") or "").strip()[:100].lower()
+    page = max(1, min(request.args.get("page", 1, type=int) or 1, 200))
+    # 내 진단만, 주소·사이트 이름 검색, 한 쪽에 DIAG_PAGE개(D-075). 하나 더 읽어 다음 쪽이 있는지 안다
+    mine = store.list(limit=page * DIAG_PAGE + 1, where=lambda d: access.owns_diag(d) and (
+        not q or q in (d.get("url") or "").lower() or q in (d.get("site") or "").lower()))
+    has_next = len(mine) > page * DIAG_PAGE
+    diags = mine[(page - 1) * DIAG_PAGE: page * DIAG_PAGE]
     cards = diagnosis_view.home_cards(PROJECT_ROOT, diags, DIAG_URLS)
     quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.scoped() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
     prefill = prefill_url or (request.args.get("url") or "")[:500].strip() or None
-    return render_template("diagnoses.html", cards=cards, quality=quality, form_error=form_error, prefill_url=prefill), status
+    return render_template("diagnoses.html", cards=cards, quality=quality, form_error=form_error, prefill_url=prefill,
+                           q=q, page=page, has_next=has_next), status
+
+
+DIAG_PAGE = 30
 
 
 @app.route("/diagnoses", methods=["GET"])
@@ -655,6 +666,21 @@ def task_set_page(set_id):
                            saved=request.args.get("saved"), error=request.args.get("error"))
 
 
+@app.route("/task-sets")
+def task_sets_page():
+    """내 공간의 과제 세트 전체(D-075). 지운 세트는 빠진다."""
+    sets = [ts for ts in task_sets.list_sets(PROJECT_ROOT) if access.owns_task_set(PROJECT_ROOT, ts)]
+    return render_template("task_sets.html", sets=sets, conditions_text=task_sets.conditions_text, latest=task_sets.latest)
+
+
+@app.route("/task-sets/<set_id>/delete", methods=["POST"])
+def task_set_delete(set_id):
+    _task_set_or_404(set_id)
+    task_sets.delete(PROJECT_ROOT, set_id, (g.get("user") or {}).get("id"))
+    flash("과제 세트를 지웠습니다. 이 세트로 한 진단 기록은 그대로 남습니다.")
+    return redirect(url_for("task_sets_page"), code=303)
+
+
 @app.route("/task-sets/<set_id>/versions", methods=["POST"])
 def task_set_new_version(set_id):
     _task_set_or_404(set_id)
@@ -690,9 +716,11 @@ def task_set_run(set_id):
         abort(400)
     if _unsafe_url_reason(url):
         abort(400)
-    store, worker = _diag_runtime()
-    diag = diagnosis.create_for_task_set(store, ts, number, request.form.get("change_note") or "", access.workspace_for_new())
-    worker.submit("prepare", diag["diagnosis_id"])
+    diag, error, _status = _admit_diagnosis(lambda store: diagnosis.create_for_task_set(
+        store, ts, number, request.form.get("change_note") or "", access.workspace_for_new()))
+    if error:  # 하루 한도·진행 중 진단·저장소 상태(새 진단과 같은 관문, D-073)
+        flash(error)
+        return redirect(url_for("task_set_page", set_id=set_id), code=303)
     return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
 
 
@@ -766,27 +794,41 @@ def create_diagnosis():
         return page("올바른 주소가 아닙니다. http:// 또는 https://로 시작하는 주소를 입력하세요.", url, 400)
     if _unsafe_url_reason(url):
         return page(UNSAFE_URL_MESSAGE, url, 400)
+
+    def make(store):
+        diag = store.create(url, access.workspace_for_new())
+        if request.form.get("lab") == "1" and feature_on("lab"):  # 기능 하나 더하기(D-063): 대표 과제 1개 자동 수행·가져온 아이디어
+            seed = _lab_seed(request.form.get("seed_token"), request.form.get("seed_slot"))
+            diag = store.update(diag["diagnosis_id"], lambda d: d.update(lab={"seed": seed})) or diag
+        return diag
+
+    diag, error, status = _admit_diagnosis(make)
+    if error:
+        return page(error, url, status)
+    return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
+
+
+def _admit_diagnosis(make):
+    """새 진단 접수의 공통 관문: 새 주소 진단과 과제 세트 다시 진단(task_set_run)이 같은 한도·저장소 점검을 거친다(D-073).
+    make(store) → 만든 진단. 돌려주는 값: (진단, None, None) 또는 (None, 사용자 문구, HTTP 상태)."""
     store, worker = _diag_runtime()
     # Vercel: 하루 한도·대기열 길이·방문자별 한도(cloud_runner). 다른 진단이 돌고 있으면 막지 않고 대기열에 넣는다(D-044)
     with _CREATE_LOCK:
         busy = getattr(worker, "start_blocked_reason", lambda **_: None)(
             workspace=access.workspace_for_new(), owner=_quota_owner(), member=bool(g.get("user")))
         if busy:
-            return page(busy, url, 429)
+            return None, busy, 429
         if not cloud_store.healthy(PROJECT_ROOT):  # 저장소 장애·명시적 중단 중에는 만들지 않는다(D-060: 만들기 직전 작은 읽기로 확인)
-            return page(STORAGE_DOWN_MESSAGE, url, 503)
+            return None, STORAGE_DOWN_MESSAGE, 503
         if cloud_store.neon_mode():  # 저장 공간이 거의 찼으면 받지 않는다(INFRA-01 §7, 전송량만으로는 막지 않는다)
             from . import storage_guard
 
             full = storage_guard.blocked_reason(PROJECT_ROOT)
             if full:
-                return page(full, url, 503)
-        diag = store.create(url, access.workspace_for_new())
+                return None, full, 503
+        diag = make(store)
         if _quota_owner():  # 계정별로 센다(공간이 여러 개여도 한 사람은 한 한도, D-058)
             diag = store.update(diag["diagnosis_id"], lambda d: d.update(quota_owner=_quota_owner())) or diag
-        if request.form.get("lab") == "1" and feature_on("lab"):  # 기능 하나 더하기(D-063): 대표 과제 1개 자동 수행·가져온 아이디어
-            seed = _lab_seed(request.form.get("seed_token"), request.form.get("seed_slot"))
-            diag = store.update(diag["diagnosis_id"], lambda d: d.update(lab={"seed": seed})) or diag
     try:
         worker.submit("prepare", diag["diagnosis_id"])
     except Exception as e:  # noqa: BLE001 — 저장소 장애만 처리하고 나머지는 그대로 올린다
@@ -795,8 +837,8 @@ def create_diagnosis():
         app.logger.exception("저장소 장애로 새 진단을 접수하지 못함: %s", diag["diagnosis_id"])
         store.update(diag["diagnosis_id"], lambda d: d.update(status="failed", error=STORAGE_DOWN_MESSAGE,
                                                               error_kind="service", error_label="DETOUR AI 오류"))
-        return page(STORAGE_DOWN_MESSAGE, url, 503)
-    return redirect(url_for("diagnosis_page", diagnosis_id=diag["diagnosis_id"]), code=303)
+        return None, STORAGE_DOWN_MESSAGE, 503
+    return diag, None, None
 
 
 _ID_TIME_RE = re.compile(r"^D?(\d{8})T(\d{6})")
@@ -1050,6 +1092,35 @@ def withdraw_diagnosis(diagnosis_id):
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
 
 
+@app.route("/d/<diagnosis_id>/delete", methods=["POST"])
+def delete_diagnosis(diagnosis_id):
+    """진단 지우기(D-075). 진행 중이면 먼저 멈춰야 한다. 커뮤니티 공개·공유 링크·챌린지를 함께 닫고, 어디에서도 열리지 않게 한다.
+    기록 파일은 하루 사용 한도 계산과 저장소 구조(덧붙이기 동기화) 때문에 남긴다 — 화면 문구에 그대로 밝힌다."""
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if diag["status"] in diagnosis.ACTIVE:
+        flash("진행 중인 진단은 지울 수 없습니다. 먼저 멈춘 뒤 지워 주세요.")
+        return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
+    if access.is_community(diag):
+        community_hub.withdraw(PROJECT_ROOT, diagnosis_id)
+    challenge.close_for_diagnosis(PROJECT_ROOT, diagnosis_id, "source_deleted")
+    try:  # 기능 실험실 공유 링크(실험실이 꺼져 있어도 이전 기록의 링크를 끊는다)
+        feature_lab.unshare_diagnosis(PROJECT_ROOT, diagnosis_id)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("실험실 공유 링크를 끊지 못함: %s", diagnosis_id)
+    who = (g.get("user") or {}).get("id")
+
+    def mark(d):
+        d.pop("visibility", None)
+        d.pop("published_at", None)
+        d.pop("share", None)
+        d.update(deleted_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), deleted_by=who)
+
+    store.update(diagnosis_id, mark)
+    platform_db.record_event(PROJECT_ROOT, "delete_diagnosis", "ok", who, diagnosis_id)
+    flash("진단을 지웠습니다. 목록·공유 링크·커뮤니티·챌린지에서 바로 사라집니다.")
+    return redirect(url_for("diagnoses_page" if access.enabled() and g.get("user") else "index"), code=303)
+
+
 def _public_diag_or_404(diagnosis_id):
     store, worker, diag = _load_diag_or_404(diagnosis_id, write=False)
     if not access.is_community(diag):
@@ -1128,6 +1199,39 @@ def comment_delete(comment_id):
     else:
         fallback = url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + "#discussion"
     return redirect(_local_path(request.form.get("back")) or fallback, code=303)
+
+
+@app.route("/comments/<comment_id>/edit", methods=["POST"])
+def comment_edit(comment_id):
+    """내 의견 고치기(D-075)."""
+    if (r := _login_required()):
+        return r
+    c = community_hub.comment(PROJECT_ROOT, comment_id) or abort(404)
+    try:
+        community_hub.edit_comment(PROJECT_ROOT, comment_id, g.user["id"], request.form.get("body", ""))
+    except PermissionError:
+        abort(403)
+    except community_hub.HubError as e:
+        flash(str(e))
+    if c["diagnosis_id"].startswith(community_hub.POST_TARGET):
+        post = community_hub.get_post_by_id(PROJECT_ROOT, c["diagnosis_id"][len(community_hub.POST_TARGET):])
+        fallback = url_for("community_post", slug=post["slug"]) + "#comments" if post else url_for("community_page")
+    else:
+        fallback = url_for("diagnosis_page", diagnosis_id=c["diagnosis_id"]) + "#discussion"
+    return redirect(_local_path(request.form.get("back")) or fallback, code=303)
+
+
+@app.route("/community/p/<slug>/delete", methods=["POST"])
+def community_delete(slug):
+    """글 지우기(D-075): 글쓴이 본인, 또는 운영팀(사용자 글 관리)."""
+    if (r := _login_required()):
+        return r
+    try:
+        community_hub.delete_post(PROJECT_ROOT, slug, g.user, catalog.is_admin(g.user))
+    except PermissionError:
+        abort(403)
+    flash("글을 지웠습니다.")
+    return redirect(url_for("community_page"), code=303)
 
 
 @app.route("/d/<diagnosis_id>/issues", methods=["POST"])
@@ -1408,6 +1512,7 @@ def community_post(slug):
     team_ids = {a for a in authors if catalog.is_admin(platform_db.get_user(PROJECT_ROOT, a))}
     return render_template("community_post.html", post=post, sections=sections, is_team=is_team,
                            can_edit=community_hub.can_edit_post(post, g.get("user"), is_team),
+                           can_delete=community_hub.can_delete_post(post, g.get("user"), is_team),
                            related=community_hub.related_posts(PROJECT_ROOT, post), related_diags=diags, related_site=site,
                            threads=threads, team_ids=team_ids, read_min=max(1, round(len(post["body"]) / 500)),
                            comment_total=sum(1 + len(t["replies"]) for t in threads), flag_reasons=community_hub.FLAG_REASONS)
@@ -1535,16 +1640,224 @@ def _my_attempt_or_404(ch: dict, aid: str) -> dict:
 
 @app.route("/challenges")
 def challenges_page():
+    """사람 vs AI 챌린지 목록(CHALLENGE-02 §7): 실제 수치, 비교 방식, 난이도 필터·검색, 데모·사용자 챌린지 카드, 첫 클릭 테스트, 만들기."""
     challenge.purge_if_due(PROJECT_ROOT)
+    q = (request.args.get("q") or "").strip()[:100]
+    level = request.args.get("level") if request.args.get("level") in challenge.LEVEL_KEYS else ""
+    page = max(1, min(request.args.get("page", 1, type=int) or 1, 1000))
     try:
-        items = challenge.list_open(PROJECT_ROOT)
+        cards = challenge.list_cards(PROJECT_ROOT, q, level)
+        stats = challenge_stats.overview(PROJECT_ROOT)
     except Exception:  # noqa: BLE001
         app.logger.exception("챌린지 목록을 읽지 못함")
-        items = None
-    paths = [c for c in items or [] if c["mode"] != first_click.MODE]
-    return render_template("challenges.html", items=items, demos=[c for c in paths if c["origin_kind"] == "demo"],
-                           others=[c for c in paths if c["origin_kind"] != "demo"],
-                           first_clicks=[c for c in items or [] if c["mode"] == first_click.MODE] if feature_on("first_click") else [])
+        cards, stats = None, None
+    paths = [c for c in cards or [] if c["mode"] != first_click.MODE]
+    has_next = len(paths) > page * CHALLENGE_PAGE
+    shown = paths[(page - 1) * CHALLENGE_PAGE: page * CHALLENGE_PAGE]
+    ids = [c["id"] for c in shown]
+    people = challenge_stats.people_counts(PROJECT_ROOT, ids) if cards is not None else {}
+    ai_ms = challenge_stats.agent_times(PROJECT_ROOT, ids) if cards is not None else {}
+    for c in shown:
+        c["people"], c["ai_ms"] = people.get(c["id"], 0), ai_ms.get(c["id"])
+    fcs = [c for c in cards or [] if c["mode"] == first_click.MODE] if feature_on("first_click") and not level else []
+    return render_template("challenges.html", items=cards, stats=stats, demos=[c for c in shown if c["origin_kind"] == "demo"],
+                           others=[c for c in shown if c["origin_kind"] != "demo"], first_clicks=fcs, q=q, level=level,
+                           levels=challenge.LEVELS, page=page, has_next=has_next)
+
+
+# ── 챌린지 직접 만들기(CHALLENGE-02 §4): 주소 + 과제 한 문장 → AI 실행(과제 찾기 없이) → 확인 → 공개 → 챌린지 ──
+GOAL_MIN, GOAL_MAX = 10, 120
+
+
+def _draft_form() -> dict:
+    f = request.form
+    return {"url": (f.get("url") or "").strip()[:500], "goal": " ".join((f.get("goal") or "").split())[:GOAL_MAX],
+            "title": " ".join((f.get("title") or "").split())[:challenge.TITLE_MAX],
+            "blurb": " ".join((f.get("blurb") or "").split())[:challenge.BLURB_MAX]}
+
+
+def _draft_page(form=None, error=None, status=200):
+    store, _ = _diag_runtime()
+    mine = []
+    if g.get("user"):
+        mine = store.list(limit=20, where=lambda d: access.owns_diag(d) and d.get("status") in ("completed", "interrupted")
+                          and not d.get("challenge_draft"))
+        drafts = store.list(limit=10, where=lambda d: access.owns_diag(d) and bool(d.get("challenge_draft")))
+    else:
+        drafts = []
+    return render_template("challenge_create.html", form=form or {}, error=error, mine=mine, drafts=drafts,
+                           goal_min=GOAL_MIN, goal_max=GOAL_MAX, title_max=challenge.TITLE_MAX, blurb_max=challenge.BLURB_MAX,
+                           levels=challenge.LEVELS), status
+
+
+@app.route("/challenges/new", methods=["GET", "POST"])
+def challenges_new_entry():
+    if request.method == "GET":
+        return _draft_page()
+    if (r := _login_required()):
+        return r
+    form = _draft_form()
+    try:
+        url = observer.validate_url(form["url"])
+    except observer.ObserverError:
+        return _draft_page(form, "올바른 주소가 아닙니다. http:// 또는 https://로 시작하는 주소를 넣어 주세요.", 400)
+    if _unsafe_url_reason(url):
+        return _draft_page(form, UNSAFE_URL_MESSAGE, 400)
+    if len(form["goal"]) < GOAL_MIN:
+        return _draft_page(form, f"과제는 {GOAL_MIN}자 이상, 무엇을 찾으면 끝나는지 알 수 있게 적어 주세요.", 400)
+    goal = form["goal"]
+
+    def make(store):
+        diag = store.create(url, access.workspace_for_new())
+
+        def fill(d):
+            d["challenge_draft"] = {"goal": goal, "title": form["title"], "blurb": form["blurb"], "by": g.user["id"],
+                                    "created_at": platform_db._now(), "challenge_id": None}
+            d["tasks"] = [{"task_id": "U-001", "goal": goal, "original_goal": goal, "source": "user", "evidence_ids": [],
+                           "validation": {"status": "unvalidated", "issues": [], "warnings": []}, "predicted_met_on_start": False,
+                           "enabled": True, "status": "pending"}]
+
+        return store.update(diag["diagnosis_id"], fill) or diag
+
+    diag, error, status = _admit_diagnosis(make)
+    if error:
+        return _draft_page(form, error, status)
+    platform_db.record_event(PROJECT_ROOT, "challenge_draft", "ok", g.user["id"], diag["diagnosis_id"])
+    return redirect(url_for("challenge_build", diagnosis_id=diag["diagnosis_id"]), code=303)
+
+
+def _draft_or_404(diagnosis_id):
+    if (r := _login_required()):
+        abort(r)
+    store, worker, diag = _load_diag_or_404(diagnosis_id)
+    if not diag.get("challenge_draft"):
+        abort(404)
+    return store, worker, diag
+
+
+BUILD_STEPS = (("observe", "첫 화면 관찰"), ("criteria", "성공 기준 만들기"), ("execute", "AI가 길 찾기"), ("judge", "도착 화면 판정"), ("check", "챌린지 조건 확인"))
+
+
+def _build_state(diag, worker) -> dict:
+    """만들기 진행 상태: 지금 단계(BUILD_STEPS 열쇠), 사람이 읽을 문장, 끝났는지."""
+    task = (diag.get("tasks") or [{}])[0]
+    st = diag["status"]
+    if st == "preparing":
+        return {"step": "observe", "text": diagnosis.STAGE_TEXT.get(diag.get("stage") or "observe", "사이트 첫 화면을 관찰하는 중"), "done": False}
+    if st == "ready":
+        return {"step": "criteria", "text": "관찰을 마쳤습니다. AI 실행을 시작합니다.", "done": False, "auto_run": True}
+    if st == "queued":
+        pos = worker.position(diag["diagnosis_id"])
+        return {"step": "criteria", "text": f"실행 차례를 기다리는 중입니다{f'(앞에 {pos}건)' if pos else ''}.", "done": False}
+    if st == "running":
+        phase = task.get("phase")
+        if task.get("status") in ("queued", "pending") or not phase:
+            return {"step": "criteria", "text": "과제 문장으로 성공 기준을 만드는 중", "done": False}
+        live = task.get("live") or {}
+        text = diagnosis.PHASE_TEXT.get(phase, "진행 중")
+        if phase == "execute" and live.get("step_no"):
+            text += f" · {live['step_no']}단계: {live.get('label') or ''}"
+        return {"step": {"execute": "execute", "judge": "judge", "analyze": "judge"}.get(phase, "execute"), "text": text, "done": False}
+    return {"step": "check", "text": "", "done": True}
+
+
+@app.route("/challenges/new/<diagnosis_id>")
+def challenge_build(diagnosis_id):
+    store, worker, diag = _draft_or_404(diagnosis_id)
+    state = _build_state(diag, worker)
+    draft, task = diag["challenge_draft"], (diag.get("tasks") or [{}])[0]
+    check = preview = level = None
+    if state["done"]:
+        if draft.get("challenge_id") and (ch := challenge.get(PROJECT_ROOT, draft["challenge_id"])):
+            return render_template("challenge_build.html", d=diag, draft=draft, state=state, steps=BUILD_STEPS, done_ch=ch,
+                                   title=challenge.display_title(ch), level=challenge.level_info(ch["snapshot"]))
+        check = challenge.eligibility(PROJECT_ROOT, diag, task) if task.get("task_id") else None
+        if check and (check["ok"] or check["reason"] == "private"):
+            run = result_view.load_run(PROJECT_ROOT, task["path_run_id"])
+            pages = challenge.build_path(PROJECT_ROOT, run) if run else None
+            if pages:
+                level = challenge.level_info({"pages": pages})
+                preview = [{"no": i + 1, "text": (p.get("go") or {}).get("text") or "", "url": p.get("url")} for i, p in enumerate(pages)]
+    sug = diag.get("industry_suggestion") or {}
+    return render_template("challenge_build.html", d=diag, draft=draft, task=task, state=state, steps=BUILD_STEPS, check=check,
+                           preview=preview, level=level, industries=community_hub.INDUSTRIES, industry=sug.get("industry") or "other",
+                           fc_on=feature_on("first_click"), done_ch=None)
+
+
+@app.route("/challenges/new/<diagnosis_id>/state")
+def challenge_build_state(diagnosis_id):
+    """진행 화면이 몇 초마다 묻는 상태(JSON). 끝나면 화면을 다시 읽는다."""
+    store, worker, diag = _draft_or_404(diagnosis_id)
+    st = _build_state(diag, worker)
+    return jsonify(step=st["step"], text=st["text"], done=st["done"], auto_run=bool(st.get("auto_run")), status=diag["status"])
+
+
+@app.route("/challenges/new/<diagnosis_id>/run", methods=["POST"])
+def challenge_build_run(diagnosis_id):
+    """관찰이 끝난 만들기 진단에서 사용자가 쓴 과제 하나만 수행한다(과제 검토 화면을 거치지 않는다)."""
+    store, worker, diag = _draft_or_404(diagnosis_id)
+    if diag["status"] == "ready":
+        task = diag["tasks"][0]
+        form = {"enabled": [task["task_id"]], "goal": {task["task_id"]: diag["challenge_draft"]["goal"]}, "new_goals": []}
+        try:
+            store.update(diagnosis_id, lambda d: diagnosis.apply_task_review(d, form) if d["status"] == "ready" else None)
+        except diagnosis.ReviewError as e:
+            flash(str(e))
+        else:
+            worker.submit("run", diagnosis_id)
+    if request.headers.get("Accept", "").startswith("application/json"):
+        return jsonify(ok=True)
+    return redirect(url_for("challenge_build", diagnosis_id=diagnosis_id), code=303)
+
+
+@app.route("/challenges/new/<diagnosis_id>/finish", methods=["POST"])
+def challenge_build_finish(diagnosis_id):
+    """공개 확인(개인정보·산업 분류) → 챌린지 만들기. 이미 공개한 진단이면 공개 단계는 건너뛴다."""
+    store, worker, diag = _draft_or_404(diagnosis_id)
+    draft, task = diag["challenge_draft"], diag["tasks"][0]
+    back = redirect(url_for("challenge_build", diagnosis_id=diagnosis_id), code=303)
+    if draft.get("challenge_id"):
+        return back
+    if not access.is_community(diag):
+        sug = diag.get("industry_suggestion") or {}
+        industry = request.form.get("industry") or sug.get("industry") or "other"
+        source = "ai" if sug.get("source") == "ai" and industry == sug.get("industry") else "user"
+        try:
+            community_hub.publish(PROJECT_ROOT, diag, diagnosis.build_report(PROJECT_ROOT, diag), g.user, access.diag_workspace(diag),
+                                  industry, source, request.form.get("pii_confirmed") == "yes")
+        except community_hub.HubError as e:
+            flash(str(e))
+            return back
+        diag = store.update(diagnosis_id, lambda d: d.update(visibility="community", published_at=platform_db._now()))
+        platform_db.record_event(PROJECT_ROOT, "publish", "ok", g.user["id"], diagnosis_id)
+    try:
+        cid = challenge.create(PROJECT_ROOT, diag, diag["tasks"][0], _participant() or "local", title=draft.get("title") or "",
+                               blurb=draft.get("blurb") or "")
+    except challenge.ChallengeError as e:
+        flash(str(e))
+        return back
+    store.update(diagnosis_id, lambda d: d["challenge_draft"].update(challenge_id=cid))
+    platform_db.record_event(PROJECT_ROOT, "challenge_create", "ok", g.user["id"], cid)
+    return back
+
+
+CHALLENGE_PAGE = 30
+
+
+@app.route("/c/<cid>/close", methods=["POST"])
+def challenge_close(cid):
+    """만든 사람(또는 원본 진단을 쓸 수 있는 같은 공간 멤버)이 챌린지·첫 클릭 테스트를 닫는다(D-075). 운영팀 데모는 닫을 수 없다."""
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    if challenge.is_seeded(ch) or ch["status"] != "open":
+        abort(404)
+    who = _participant()
+    if not (who and ch["created_by"] == who):
+        store, _ = _diag_runtime()
+        if not access.owns_diag(store.load(ch["diagnosis_id"])):
+            abort(404)
+    challenge.close(PROJECT_ROOT, cid)
+    flash("닫았습니다. 목록에서 빠지고 더 이상 참여할 수 없습니다. 이미 끝난 참여 기록은 참여자에게 그대로 남습니다.")
+    return redirect(url_for("challenges_mine"), code=303)
 
 
 @app.route("/challenges/mine")
@@ -1552,6 +1865,7 @@ def challenges_mine():
     challenge.purge_if_due(PROJECT_ROOT)
     who = _participant()
     return render_template("challenges_mine.html", attempts=challenge.my_attempts(PROJECT_ROOT, who) if who else [],
+                           created=challenge.created_by(PROJECT_ROOT, who) if who else [], fc_mode=first_click.MODE,
                            retention=challenge.RETENTION_DAYS, result_text=challenge.RESULT_TEXT)
 
 
@@ -1683,7 +1997,8 @@ def challenge_intro(cid):
     challenge.purge_if_due(PROJECT_ROOT)
     ch = _challenge_or_404(cid)
     return render_template("challenge_intro.html", ch=ch, personas=challenge.PERSONAS, can_play=bool(_participant()),
-                           seconds=challenge.PLAY_SECONDS, retention=challenge.RETENTION_DAYS)
+                           seconds=challenge.time_limit(ch["snapshot"]), retention=challenge.RETENTION_DAYS, title=challenge.display_title(ch),
+                           blurb=challenge.display_blurb(ch), level=challenge.level_info(ch["snapshot"]), crowd=challenge_stats.crowd(PROJECT_ROOT, ch))
 
 
 @app.route("/c/<cid>/start", methods=["POST"])
@@ -1704,20 +2019,12 @@ def challenge_play(cid, aid):
     a = _my_attempt_or_404(ch, aid)
     if a["status"] != "active":
         return redirect(url_for("challenge_result", cid=cid, aid=aid))
-    return render_template("challenge_play.html", ch=ch, a=a, pages=len(ch["snapshot"]["pages"]), seconds=challenge.PLAY_SECONDS)
+    return render_template("challenge_play.html", ch=ch, a=a, pages=len(ch["snapshot"]["pages"]), seconds=round(challenge.attempt_limit_s(a)),
+                           title=challenge.display_title(ch))
 
 
-@app.route("/c/<cid>/img/<int:page>")
-def challenge_image(cid, page):
-    """요청마다 다시 확인: 챌린지가 열려 있고, 원본 진단이 공개 상태이고, 파일이 스냅숏 경로 안에 있고, 본인의 진행 중 시도다.
-    이미지는 복사하지 않고 원본 실행 파일을 내준다."""
-    ch = _challenge_or_404(cid)
-    if ch["status"] != "open":
-        abort(404)
-    a = _my_attempt_or_404(ch, request.args.get("a", ""))
+def _send_challenge_shot(ch: dict, page: int, cache: str = "private, no-store"):
     pages = ch["snapshot"]["pages"]
-    if a["status"] != "active" or not 0 <= page < len(pages):
-        abort(404)
     seeded = challenge.seed_dir(ch)  # 운영팀 데모(D-066): 화면 이미지는 코드와 함께 배포된 시드 폴더에 있다
     directory = seeded or PROJECT_ROOT / "data" / "path_runs" / ch["source_path_run_id"]
     if not seeded and not (directory / pages[page]["shot"]).exists():
@@ -1730,8 +2037,31 @@ def challenge_image(cid, page):
     if not (directory / pages[page]["shot"]).exists():
         abort(404)
     resp = send_from_directory(directory, pages[page]["shot"])
-    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["Cache-Control"] = cache
     return resp
+
+
+@app.route("/c/<cid>/img/<int:page>")
+def challenge_image(cid, page):
+    """요청마다 다시 확인: 챌린지가 열려 있고, 원본 진단이 공개 상태이고, 파일이 스냅숏 경로 안에 있고, 본인의 진행 중 시도다.
+    이미지는 복사하지 않고 원본 실행 파일을 내준다."""
+    ch = _challenge_or_404(cid)
+    if ch["status"] != "open":
+        abort(404)
+    a = _my_attempt_or_404(ch, request.args.get("a", ""))
+    if a["status"] != "active" or not 0 <= page < len(ch["snapshot"]["pages"]):
+        abort(404)
+    return _send_challenge_shot(ch, page)
+
+
+@app.route("/c/<cid>/start.png")
+def challenge_start_image(cid):
+    """시작 화면(첫 저장 화면)만. 목록 썸네일과 결과의 첫 클릭 표시에 쓴다. 도착 화면·정답 위치·AI 경로는 주지 않는다.
+    열린 챌린지이고 원본이 공개 상태(운영팀 데모는 시드)일 때만."""
+    ch = _challenge_or_404(cid)
+    if ch["status"] != "open" or not ch["snapshot"]["pages"]:
+        abort(404)
+    return _send_challenge_shot(ch, 0, cache="public, max-age=600")
 
 
 @app.route("/c/<cid>/a/<aid>/events", methods=["POST"])
@@ -1757,8 +2087,11 @@ def challenge_result(cid, aid):
     a = _my_attempt_or_404(ch, aid)
     if a["status"] in ("finished", "expired") and not a.get("metrics"):
         a["metrics"] = challenge.finalize_metrics(PROJECT_ROOT, aid)
-    return render_template("challenge_result.html", ch=ch, a=a, events=challenge.events_of(PROJECT_ROOT, aid),
-                           result_text=challenge.RESULT_TEXT, personas=challenge.PERSONAS)
+    events = challenge.events_of(PROJECT_ROOT, aid)
+    return render_template("challenge_result.html", ch=ch, a=a, events=events, first=challenge.first_click(ch, events),
+                           title=challenge.display_title(ch), result_text=challenge.RESULT_TEXT, personas=challenge.PERSONAS,
+                           level=challenge.level_info(ch["snapshot"]), steps=challenge_stats.step_compare(ch, events),
+                           my_far=challenge_stats.replay(events)["far"], crowd=challenge_stats.crowd(PROJECT_ROOT, ch))
 
 
 @app.route("/me")
@@ -1768,7 +2101,7 @@ def profile_page():
         return r
     tab = request.args.get("tab") if request.args.get("tab") in ("overview", "community", "settings") else "overview"
     store, _ = _diag_runtime()
-    diags = [d for d in store.list(limit=500) if access.owns_diag(d)]
+    diags = store.list(limit=100000, where=access.owns_diag)
     sites = platform_db.list_projects(PROJECT_ROOT, g.workspace_id)
     reports = community_hub.my_reports(PROJECT_ROOT, g.user["id"])
     comments = community_hub.my_comments(PROJECT_ROOT, g.user["id"])
@@ -1776,7 +2109,8 @@ def profile_page():
              "sites": len(sites), "public": sum(1 for x in reports if x["visibility"] == "community"), "comments": len(comments)}
     return render_template("profile.html", tab=tab, stats=stats, joined=(g.user.get("created_at") or "")[:10],
                            recent=diagnosis_view.home_cards(PROJECT_ROOT, diags[:5], DIAG_URLS), sites=sites[:5],
-                           reports=reports, comments=comments, visibility_text=community_hub.VISIBILITY_TEXT,
+                           reports=reports, comments=comments, posts=community_hub.my_posts(PROJECT_ROOT, g.user["id"]),
+                           visibility_text=community_hub.VISIBILITY_TEXT,
                            relative_time=diagnosis_view.relative_time, min_password=platform_db.MIN_PASSWORD,
                            status_text=diagnosis_view.STATUS_TEXT, status_tone=diagnosis_view.STATUS_TONE)
 
@@ -1851,7 +2185,20 @@ def admin_flags():
         return r
     if not catalog.is_admin(g.user):
         abort(404)
-    return render_template("admin_flags.html", flags=community_hub.open_flags(PROJECT_ROOT))
+    return render_template("admin_flags.html", flags=community_hub.open_flags(PROJECT_ROOT),
+                           hidden=community_hub.hidden_comments(PROJECT_ROOT))
+
+
+@app.route("/admin/hidden/<comment_id>/unhide", methods=["POST"])
+def admin_comment_unhide(comment_id):
+    """숨긴 의견 다시 보이기(D-075). 관리자만."""
+    if (r := _login_required()):
+        return r
+    if not catalog.is_admin(g.user):
+        abort(404)
+    community_hub.admin_unhide(PROJECT_ROOT, comment_id)
+    flash("의견을 다시 보이게 했습니다.")
+    return redirect(url_for("admin_flags"), code=303)
 
 
 @app.route("/admin/flags/<comment_id>", methods=["POST"])
@@ -2440,26 +2787,38 @@ def _start_session(user_id: str, workspace_id: str | None) -> None:
     if workspace_id:
         session["ws"] = workspace_id
         claimed = _claim_guest_records(workspace_id)
-        if claimed:
-            flash(f"이 브라우저에서 로그인 전에 만든 진단 {claimed}건을 내 작업 공간으로 가져왔습니다.")
+        parts = [f"{label} {n}건" for label, n in (("진단", claimed["diagnoses"]), ("과제 세트", claimed["task_sets"]),
+                                                    ("챌린지 플레이 기록", claimed["attempts"]), ("화면 이미지 분석", claimed["images"])) if n]
+        if parts:
+            flash(f"이 브라우저에서 로그인 전에 만든 {', '.join(parts)}을 내 계정으로 가져왔습니다.")
 
 
-def _claim_guest_records(workspace_id: str) -> int:
-    """로그인 전 익명 진단을 계정 공간으로 옮긴다(D-046). 소유 증명은 그 익명 공간을 만든 브라우저 쿠키뿐이다 —
-    추측할 수 없는 값이고, 공간 ID는 그 해시라 다른 사람의 익명 기록을 가져올 수 없다."""
+def _claim_guest_records(workspace_id: str) -> dict:
+    """로그인 전 익명 기록을 계정으로 옮긴다(D-046, D-073). 소유 증명은 그 익명 공간을 만든 브라우저 쿠키뿐이다 —
+    추측할 수 없는 값이고, 공간 ID는 그 해시라 다른 사람의 익명 기록을 가져올 수 없다.
+    진단·과제 세트는 계정의 작업 공간으로, 챌린지·첫 클릭 시도와 화면 이미지 분석은 계정 참여자 키(u:<id>)로 옮긴다."""
+    out = {"diagnoses": 0, "task_sets": 0, "attempts": 0, "images": 0}
     token = access.guest_token()
     if not token or not access.login_optional():
-        return 0
+        return out
     guest_ws = access.guest_workspace(token)
     store = diagnosis.DiagnosisStore(PROJECT_ROOT)
-    moved = 0
     for d in store.list(limit=100000):
         if d.get("workspace_id") == guest_ws:
             store.update(d["diagnosis_id"], lambda x: x.update(workspace_id=workspace_id) if x.get("workspace_id") == guest_ws else None)
-            moved += 1
-    if moved:
-        platform_db.record_event(PROJECT_ROOT, "claim_guest_records", "ok", session.get("uid"), f"{workspace_id}:{moved}")
-    return moved
+            out["diagnoses"] += 1
+    out["task_sets"] = task_sets.claim(PROJECT_ROOT, guest_ws, workspace_id)
+    uid = session.get("uid")
+    if uid:
+        for key, fn in (("attempts", challenge.claim_attempts), ("images", image_ux.claim)):
+            try:  # 계정 저장소 오류로 로그인 자체가 실패하지 않게 한다(진단은 위에서 이미 옮겼다)
+                out[key] = fn(PROJECT_ROOT, guest_ws, "u:" + uid)
+            except Exception:  # noqa: BLE001
+                app.logger.exception("익명 기록을 옮기지 못함: %s", key)
+    if any(out.values()):
+        platform_db.record_event(PROJECT_ROOT, "claim_guest_records", "ok", uid,
+                                 f"{workspace_id}:{out['diagnoses']}:{out['task_sets']}:{out['attempts']}:{out['images']}")
+    return out
 
 
 @app.route("/auth/login", methods=["GET", "POST"])
@@ -2546,6 +2905,19 @@ def _members_ctx(new_link=None, error=None):
 def members_page():
     _auth_only()
     return render_template("members.html", **_members_ctx())
+
+
+@app.route("/settings/workspace/rename", methods=["POST"])
+def workspace_rename():
+    _auth_only()
+    if (r := _login_required()):
+        return r
+    try:
+        platform_db.rename_workspace(PROJECT_ROOT, g.user["id"], g.workspace_id, request.form.get("name") or "")
+    except platform_db.AuthError as e:
+        return render_template("members.html", **_members_ctx(), error=str(e)), 403
+    flash("작업 공간 이름을 바꿨습니다.")
+    return redirect(url_for("members_page"), code=303)
 
 
 @app.route("/settings/members/invite", methods=["POST"])
@@ -2648,6 +3020,18 @@ def project_category(project_id):
     return redirect(url_for("project_detail", project_id=project_id), code=303)
 
 
+@app.route("/projects/<project_id>/rename", methods=["POST"])
+def project_rename(project_id):
+    """프로젝트 표시 이름(D-075). 비우면 사이트 주소 이름으로 돌아간다."""
+    _project_or_404(project_id)
+    try:
+        catalog.rename_project(PROJECT_ROOT, (g.user or {}).get("id"), project_id, request.form.get("name") or "")
+    except catalog.CatalogError:
+        abort(400)
+    flash("프로젝트 이름을 저장했습니다.")
+    return redirect(url_for("project_detail", project_id=project_id), code=303)
+
+
 @app.route("/projects/<project_id>/site-link", methods=["POST"])
 def project_site_link(project_id):
     _auth_only()
@@ -2673,7 +3057,25 @@ def sites_page():
     counts = catalog.site_counts(PROJECT_ROOT, data["q"])
     # 검색·분류를 고르지 않았으면 분류별 묶음으로 보여 준다(D-043)
     groups = catalog.site_overview(PROJECT_ROOT) if not data["q"] and data["category"] not in catalog.CATEGORIES else None
-    return render_template("sites.html", s=data, categories=catalog.CATEGORIES, counts=counts, groups=groups)
+    mine = catalog.my_suggestions(PROJECT_ROOT, g.user["id"]) if g.get("user") else []
+    return render_template("sites.html", s=data, categories=catalog.CATEGORIES, counts=counts, groups=groups, mine=mine)
+
+
+@app.route("/sites/<site_id>/withdraw", methods=["POST"])
+def site_withdraw(site_id):
+    """심사 전 사이트 등록 제안 철회(D-075)."""
+    _auth_only()
+    if (r := _login_required()):
+        return r
+    try:
+        catalog.withdraw_suggestion(PROJECT_ROOT, g.user["id"], site_id)
+    except PermissionError:
+        abort(404)
+    except catalog.CatalogError as e:
+        flash(str(e))
+        return redirect(url_for("site_page", site_id=site_id), code=303)
+    flash("사이트 등록 제안을 철회했습니다.")
+    return redirect(url_for("sites_page"), code=303)
 
 
 @app.route("/sites/<site_id>")
@@ -3399,8 +3801,8 @@ SITE_CONTACT = "12wonbin1@gmail.com"
 POLICY_EFFECTIVE = "2026년 11월 8일"
 # 개인정보 처리방침만 따로 시행일을 둔다(D-055 챌린지 반영). 운영 배포 날짜로 PRIVACY_EFFECTIVE를 바꾸고,
 # PRIVACY_PREVIOUS에 직전 시행일을 넣으면 처리방침 맨 위에 변경 안내가 보인다(None이면 안내 없음)
-PRIVACY_EFFECTIVE = "2026년 11월 22일"  # D-066: 첫 클릭 테스트·익명 통계·화면 이미지 분석, 저장소 정정(Neon)
-PRIVACY_PREVIOUS = "2026년 11월 15일"
+PRIVACY_EFFECTIVE = "2026년 11월 24일"  # D-076: 사람 vs AI 챌린지 이름, 익명 통계 공개 위치·항목, 직접 만들기(운영 배포일로 맞춘다)
+PRIVACY_PREVIOUS = "2026년 11월 22일"
 
 
 def _site_url() -> str:

@@ -24,7 +24,7 @@
   <li><span class="db-k">AI 과제 수행</span><b>{% if rep %}{{ rep.judged }}개{% else %}—{% endif %}</b><span class="me-help">{% if rep %}판정까지 끝난 과제{% else %}아직 수행하지 않음{% endif %}</span></li>
   <li><span class="db-k">AI 목표 도달</span><b>{% if rep and rep.judged %}{{ rep.counts.reached }}/{{ rep.judged }}{% else %}—{% endif %}</b><span class="me-help">과제마다 AI 1회 실행</span></li>
   <li><span class="db-k">첫 화면 자동 점검</span><b>{% if q %}{{ q.findings|length }}개{% else %}—{% endif %}</b><span class="me-help">첫 화면 관찰 기록 기준</span></li>
-  <li><span class="db-k">사람 참여 테스트</span><b>{{ dash.tests|length }}개</b><span class="me-help">60초 챌린지·첫 클릭</span></li>
+  <li><span class="db-k">사람 참여 테스트</span><b>{{ dash.tests|length }}개</b><span class="me-help">사람 vs AI 챌린지·첫 클릭</span></li>
 </ul>
 
 <section class="db-sec" aria-labelledby="db-ai-h">
@@ -56,7 +56,7 @@
   {% for t in dash.tests %}{% set st = t.stats %}{% set ch = t.ch %}
   <article class="db-test" data-testid="db-test">
     <header class="db-test-head">
-      <p class="cm-kind"><span class="cm-badge">{{ '60초 챌린지' if t.mode == 'agent_first' else '첫 클릭' }}</span></p>
+      <p class="cm-kind"><span class="cm-badge">{{ '사람 vs AI 챌린지' if t.mode == 'agent_first' else '첫 클릭' }}</span></p>
       <h3 class="db-h3">{{ ch.goal }}</h3>
       <a class="me-btn primary" href="{{ url_for('challenge_intro', cid=ch.id) if t.mode == 'agent_first' else url_for('fc_intro', cid=ch.id) }}">직접 참여하기</a>
     </header>
@@ -106,7 +106,7 @@
   <ul>
     <li>AI 값은 과제마다 AI 에이전트 1회 실행 기록입니다. 여러 번 잰 평균이 아닙니다.</li>
     <li>사람 시간은 화면을 본 뒤 누르기까지(화면 불러오는 시간 제외), AI 시간은 페이지 관찰·로딩·AI 판단을 포함합니다. 그래서 승부로 비교하지 않습니다.</li>
-    <li>60초 챌린지의 도달은 ‘저장된 목적지 화면에 도달’입니다. 실제 사이트에서의 과제 성공과 다를 수 있습니다.</li>
+    <li>사람 vs AI 챌린지의 도달은 ‘저장된 목적지 화면에 도달’입니다. 실제 사이트에서의 과제 성공과 다를 수 있습니다.</li>
     <li>점수와 사이트 순위는 만들지 않습니다.</li>
   </ul>
 </aside>

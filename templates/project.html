@@ -20,7 +20,15 @@
 
 {# 분류·사이트 연결(PLAT-03·04, D-036). 연결은 메타데이터일 뿐 기록 공개가 아니다 #}
 <section class="project-meta" aria-labelledby="meta-title" data-testid="project-meta">
-  <h2 class="section-title" id="meta-title">분류{% if auth_on %}와 사이트 연결{% endif %}</h2>
+  <h2 class="section-title" id="meta-title">이름·분류{% if auth_on %}와 사이트 연결{% endif %}</h2>
+  {% if can_write %}
+  <form method="post" action="{{ url_for('project_rename', project_id=p.id) }}" class="inline-form" data-testid="project-rename">
+    <label class="sr" for="p-name">프로젝트 이름</label>
+    <input id="p-name" name="name" maxlength="60" value="{{ p.name if p.name != p.host_name else '' }}" placeholder="{{ p.host_name }}">
+    <button class="btn line sm" type="submit">이름 저장</button>
+  </form>
+  <p class="small">비우면 사이트 주소 이름({{ p.host_name }})으로 돌아갑니다. 주소와 기록은 바뀌지 않습니다.</p>
+  {% endif %}
   {% if can_write %}
   <form method="post" action="{{ url_for('project_category', project_id=p.id) }}" class="inline-form">
     <label class="sr" for="p-cat">사이트 분류</label>

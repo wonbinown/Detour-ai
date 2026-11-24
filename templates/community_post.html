@@ -10,7 +10,8 @@
   <span class="cm-when">{{ c.created_at[:16].replace('T', ' ') }}</span>{% endmacro %}
 {% macro actions(c) %}{% if current_user %}<div class="cm-c-acts">
   <form method="post" action="{{ url_for('comment_agree', comment_id=c.id) }}"><button class="cm-act{% if c.agreed %} on{% endif %}" type="submit" aria-pressed="{{ 'true' if c.agreed else 'false' }}"><span aria-hidden="true">♥</span> 공감 {{ c.agrees }}</button></form>
-  {% if c.mine %}<form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}" data-confirm="이 댓글을 지울까요? 지운 뒤에는 되돌릴 수 없습니다."><input type="hidden" name="back" value="{{ url_for('community_post', slug=post.slug) }}#comments"><button class="cm-act" type="submit">지우기</button></form>
+  {% if c.mine %}<details class="cm-pop"><summary class="cm-act">고치기</summary><form class="cm-pop-body" method="post" action="{{ url_for('comment_edit', comment_id=c.id) }}" data-testid="comment-edit"><input type="hidden" name="back" value="{{ url_for('community_post', slug=post.slug) }}#comments"><textarea class="me-input" name="body" rows="3" maxlength="2000" required aria-label="댓글 고치기">{{ c.body }}</textarea><button class="me-btn" type="submit">고친 내용 저장</button></form></details>
+  <form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}" data-confirm="이 댓글을 지울까요? 지운 뒤에는 되돌릴 수 없습니다."><input type="hidden" name="back" value="{{ url_for('community_post', slug=post.slug) }}#comments"><button class="cm-act" type="submit">지우기</button></form>
   {% else %}<details class="cm-pop"><summary class="cm-act">신고</summary><form class="cm-pop-body" method="post" action="{{ url_for('comment_flag', comment_id=c.id) }}"><label class="me-label" for="fr-{{ c.id }}">신고 이유</label><select class="me-input" id="fr-{{ c.id }}" name="reason">{% for k, v in flag_reasons.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="me-btn" type="submit">신고하기</button><p class="me-help">관리자가 확인한 뒤 숨길지 정합니다.</p></form></details>{% endif %}
 </div>{% endif %}{% endmacro %}
 
@@ -22,6 +23,7 @@
       <div class="cm-art-tools">
         <button class="cm-act" type="button" data-copy-link>링크 복사</button>
         {% if can_edit %}<a class="me-btn" href="{{ url_for('community_edit', slug=post.slug) }}">고치기</a>{% endif %}
+        {% if can_delete %}<form method="post" action="{{ url_for('community_delete', slug=post.slug) }}" data-confirm="이 글을 지울까요? 목록·검색에서 빠지고 되돌릴 수 없습니다."><button class="me-btn" type="submit" data-testid="post-delete">지우기</button></form>{% endif %}
       </div>
     </div>
     <h1 class="page-title" id="post-title">{{ post.title }}</h1>
@@ -61,10 +63,10 @@
   {% else %}
   {% if threads %}<ul class="cm-thread">{% for c in threads %}<li class="cm-comment" id="{{ c.id }}">
     {% if c.gone %}<p class="cm-gone">{{ '관리자가 숨긴 댓글입니다.' if c.hidden_at else '지운 댓글입니다.' }}</p>
-    {% else %}<p class="cm-who">{{ who(c) }}</p><p class="hub-body">{{ c.body }}</p>{{ actions(c) }}{% endif %}
+    {% else %}<p class="cm-who">{{ who(c) }}</p><p class="hub-body">{{ c.body }}{% if c.edited_at %} <span class="cm-when">(고침)</span>{% endif %}</p>{{ actions(c) }}{% endif %}
     {% if c.replies %}<ul class="cm-replies">{% for rp in c.replies %}<li class="cm-comment" id="{{ rp.id }}">
       {% if rp.gone %}<p class="cm-gone">{{ '관리자가 숨긴 답글입니다.' if rp.hidden_at else '지운 답글입니다.' }}</p>
-      {% else %}<p class="cm-who">{{ who(rp) }}</p><p class="hub-body">{{ rp.body }}</p>{{ actions(rp) }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+      {% else %}<p class="cm-who">{{ who(rp) }}</p><p class="hub-body">{{ rp.body }}{% if rp.edited_at %} <span class="cm-when">(고침)</span>{% endif %}</p>{{ actions(rp) }}{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% if current_user and not c.gone %}<details class="cm-reply"><summary class="cm-act">답글 쓰기</summary>
       <form class="cm-c-form" method="post" action="{{ url_for('community_comment', slug=post.slug) }}"><input type="hidden" name="parent_id" value="{{ c.id }}">
         <label class="sr" for="rp-{{ c.id }}">{{ c.author_name }}님 댓글에 답글</label>

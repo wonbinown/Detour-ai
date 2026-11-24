@@ -1,7 +1,7 @@
 {# UX 커뮤니티 칸(D-047): 공개 설정 → 문제 상태 → 토론. AI 진단(위 리포트)과 사람 의견(여기)을 나눠 보여 준다 #}
 <section class="panel hub" id="community" aria-labelledby="community-title" data-testid="community">
   <h2 class="section-title" id="community-title">커뮤니티</h2>
-  {% if hub.can_edit %}<p class="small" data-testid="challenge-link"><a class="text-link" href="{{ url_for('challenge_new', diagnosis_id=d.diagnosis_id) }}">이 진단의 과제로 60초 챌린지 만들기</a> · 사람이 같은 과제를 저장된 화면 위에서 풀어 봅니다.</p>
+  {% if hub.can_edit %}<p class="small" data-testid="challenge-link"><a class="text-link" href="{{ url_for('challenge_new', diagnosis_id=d.diagnosis_id) }}">이 진단의 과제로 사람 vs AI 챌린지 만들기</a> · 사람이 같은 과제를 저장된 화면 위에서 풀어 봅니다.</p>
   {% if feature_on('first_click') %}<p class="small" data-testid="first-click-link"><a class="text-link" href="{{ url_for('fc_new', diagnosis_id=d.diagnosis_id) }}">첫 클릭 테스트 만들기</a> · AI가 과제를 끝내지 못했어도, 첫 화면에서 어디를 먼저 누르는지 사람들에게 물어봅니다.</p>{% endif %}{% endif %}
   {% if hub.public %}<p class="small" data-testid="dashboard-link"><a class="text-link" href="{{ url_for('ux_dashboard', diagnosis_id=d.diagnosis_id) }}">UX 대시보드 보기</a> · AI 분석과 사람 참여 결과를 한 화면에 모아 공유합니다.</p>{% endif %}
   {% if not hub.public %}
@@ -44,8 +44,10 @@
     <li>
       <a href="{{ url_for('diagnosis_task', diagnosis_id=d.diagnosis_id, task_id=f.task_id) }}#{{ f.anchor.split('#')[1] }}">{{ f.title }}</a>
       <span class="sub">{{ f.task_id }} · AI 진단 · {{ '측정' if f.basis == 'measured' else '추정' }}</span>
-      <span class="chip {{ 'chip-ok' if st and st.latest.status in ('fixed', 'rediagnosed', 'not_issue') else 'chip-muted' }}">{{ st.latest.status_text if st else hub.issue_status.open }}</span>
-      {% if st %}<span class="small">{{ st.latest.actor_name }}{% if st.latest.as_operator %}(운영자라고 밝힘 · 확인 안 됨){% endif %} · {{ st.latest.created_at[:10] }}{% if st.latest.note %} · {{ st.latest.note }}{% endif %}</span>{% endif %}
+      {% set off = st.latest if st else none %}
+      <span class="chip {{ 'chip-ok' if off and off.status in ('fixed', 'rediagnosed', 'not_issue') else 'chip-muted' }}">{{ off.status_text if off else hub.issue_status.open }}</span>
+      {% if off %}<span class="small">{{ off.actor_name }} · {{ off.created_at[:10] }}{% if off.note %} · {{ off.note }}{% endif %}</span>{% endif %}
+      {% if st and st.claim %}<span class="small" data-testid="issue-claim">운영자라고 밝힌 사용자 의견(확인 안 됨, 상태에는 반영 안 함): {{ st.claim.status_text }} · {{ st.claim.actor_name }} · {{ st.claim.created_at[:10] }}{% if st.claim.note %} · {{ st.claim.note }}{% endif %}</span>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -57,7 +59,7 @@
       <label class="field-label" for="is-status">상태</label>
       <select id="is-status" name="status">{% for k, v in hub.issue_status.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
       <label class="field-label" for="is-note">메모(선택)</label><input id="is-note" name="note" maxlength="300">
-      {% if not hub.can_edit %}<label class="check"><input type="checkbox" name="as_operator" value="yes" required> 이 사이트의 운영자로서 남깁니다(신원 확인 절차가 없어 ‘운영자라고 밝힘 · 확인 안 됨’으로 보입니다)</label>{% endif %}
+      {% if not hub.can_edit %}<label class="check"><input type="checkbox" name="as_operator" value="yes" required> 이 사이트의 운영자로서 남깁니다(신원 확인 절차가 없어 ‘운영자라고 밝힘 · 확인 안 됨’ 의견으로 보이고, 공식 처리 상태는 바꾸지 않습니다)</label>{% endif %}
       <button class="btn line sm" type="submit">상태 남기기</button>
     </form>
   </details>
@@ -85,14 +87,16 @@
     {% else %}
     <p class="hub-who"><b>{{ c.author_name }}</b> <span class="chip chip-muted">사용자 의견</span>{% if c.as_operator %} <span class="chip">운영자라고 밝힘 · 확인 안 됨</span>{% endif %}
       <span class="small">{{ c.created_at[:16].replace('T', ' ') }}{% if c.anchor_label %} · 문제: {{ c.anchor_label }}{% endif %}</span></p>
-    <p class="hub-body">{{ c.body }}</p>
+    <p class="hub-body">{{ c.body }}{% if c.edited_at %} <span class="small">(고침)</span>{% endif %}</p>
     <div class="inline-actions">
       {% if hub.logged_in %}
       <form method="post" action="{{ url_for('comment_agree', comment_id=c.id) }}"><button class="btn line sm" type="submit" aria-pressed="{{ 'true' if c.agreed else 'false' }}">공감 {{ c.agrees }}</button></form>
       {% if depth == 0 %}<details class="hub-more"><summary>답글</summary>
         <form method="post" action="{{ url_for('comment_new', diagnosis_id=d.diagnosis_id) }}" class="hub-form"><input type="hidden" name="parent_id" value="{{ c.id }}">
           <textarea name="body" rows="2" maxlength="2000" required aria-label="답글"></textarea><button class="btn line sm" type="submit">답글 남기기</button></form></details>{% endif %}
-      {% if c.mine %}<form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}"><button class="btn line sm" type="submit">지우기</button></form>
+      {% if c.mine %}<details class="hub-more"><summary>고치기</summary>
+        <form method="post" action="{{ url_for('comment_edit', comment_id=c.id) }}" class="hub-form" data-testid="comment-edit"><textarea name="body" rows="3" maxlength="2000" required aria-label="의견 고치기">{{ c.body }}</textarea><button class="btn line sm" type="submit">고친 내용 저장</button></form></details>
+      <form method="post" action="{{ url_for('comment_delete', comment_id=c.id) }}"><button class="btn line sm" type="submit">지우기</button></form>
       {% else %}<details class="hub-more"><summary>신고</summary>
         <form method="post" action="{{ url_for('comment_flag', comment_id=c.id) }}" class="hub-form"><select name="reason" aria-label="신고 이유">{% for k, v in hub.flag_reasons.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="btn line sm" type="submit">신고</button></form></details>{% endif %}
       {% else %}<span class="small">공감 {{ c.agrees }}</span>{% endif %}

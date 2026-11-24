@@ -68,7 +68,10 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(u.get(f"/sites/{sid}").status_code, 200)  # 제안한 사람은 승인 전에도 본다
         other = self.user("o@example.com")
         self.assertEqual(other.get(f"/sites/{sid}").status_code, 404)  # 다른 사람은 승인 전 못 본다
-        self.assertNotIn("대표 홈페이지", u.get("/sites").data.decode("utf-8"))
+        self.assertNotIn("대표 홈페이지", other.get("/sites").data.decode("utf-8"))  # 승인 전에는 목록에 없다
+        mine = u.get("/sites").data.decode("utf-8")  # 제안한 사람에게는 '내가 제안한 사이트'(확인 대기)로만 보인다(D-075)
+        self.assertIn('data-testid="my-suggestions"', mine)
+        self.assertNotIn("대표 홈페이지", mine.split('data-testid="my-suggestions"')[0])
         self.assertEqual(u.get("/admin/sites").status_code, 404)  # 관리자만
         self.assertEqual(admin.post(f"/admin/sites/{sid}/review", data={"decision": "approved"}, headers=H).status_code, 303)
         listing = other.get("/sites?q=한빛").data.decode("utf-8")

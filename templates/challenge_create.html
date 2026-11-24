@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}챌린지 만들기 — DETOUR AI{% endblock %}
+{% block body_attr %} class="is-challenge"{% endblock %}
+{% block content %}
+{# 챌린지 직접 만들기(CHALLENGE-02 §4): 주소 + 과제 한 문장 → AI가 먼저 1회 실행(과제 찾기 없이) → 도달하면 공개 확인 → 챌린지.
+   AI가 도착하지 못한 과제는 챌린지가 되지 않는다(가짜 경로를 만들지 않는다) #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>챌린지 만들기</span></nav>
+<h1 class="page-title">챌린지 만들기</h1>
+<p class="lede">사이트 주소와 과제 한 문장을 넣으면 AI가 먼저 그 사이트에서 길을 찾습니다. AI가 목적지에 도착하면 그 화면들로 챌린지를 만들고, 다른 사람이 같은 길을 찾아봅니다.</p>
+
+<div class="chx-wizard">
+  <div>
+    {% if error %}<p class="field-error" role="alert" data-testid="create-error">{{ error }}</p>{% endif %}
+    {% if current_user %}
+    <form class="chx-form" method="post" action="{{ url_for('challenges_new_entry') }}" data-testid="create-form">
+      <div>
+        <label for="cx-url">시작할 사이트 주소</label>
+        <input class="me-input" type="text" id="cx-url" name="url" required value="{{ form.url or '' }}" placeholder="https://www.example.go.kr/"
+          inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" maxlength="500">
+      </div>
+      <p class="chx-hint">로그인 없이 볼 수 있는 공개 화면에서 시작하세요. 로그인·결제·글쓰기가 필요한 과제는 AI가 하지 않습니다.</p>
+      <div>
+        <label for="cx-goal">과제 <span class="chx-count" data-count-for="cx-goal">0/{{ goal_max }}</span></label>
+        <textarea id="cx-goal" name="goal" required minlength="{{ goal_min }}" maxlength="{{ goal_max }}" placeholder="예: 졸업 전 마지막 학기에 신청할 수 있는 계절학기 일정 안내 페이지를 찾는다.">{{ form.goal or '' }}</textarea>
+      </div>
+      <p class="chx-hint">무엇을 찾으면 끝나는지 알 수 있게 한 문장으로 적어 주세요. 메뉴 이름을 그대로 쓰면 길찾기가 아니라 글자 맞추기가 됩니다.</p>
+      <div>
+        <label for="cx-title">목록에 보일 짧은 제목 <span class="me-help">(선택)</span> <span class="chx-count" data-count-for="cx-title">0/{{ title_max }}</span></label>
+        <input class="me-input" type="text" id="cx-title" name="title" maxlength="{{ title_max }}" value="{{ form.title or '' }}" placeholder="예: 계절학기 일정 찾기">
+      </div>
+      <div>
+        <label for="cx-blurb">한 줄 설명 <span class="me-help">(선택)</span> <span class="chx-count" data-count-for="cx-blurb">0/{{ blurb_max }}</span></label>
+        <input class="me-input" type="text" id="cx-blurb" name="blurb" maxlength="{{ blurb_max }}" value="{{ form.blurb or '' }}" placeholder="예: 학사 메뉴가 세 갈래로 나뉜 대학 홈페이지">
+      </div>
+      <button class="me-btn primary" type="submit" data-testid="create-submit">AI 실행하고 챌린지 만들기</button>
+      <p class="chx-hint">AI 진단 1회를 씁니다(하루 이용 한도에 포함). 보통 2~4분 걸리며, 이 화면을 닫아도 진행 상황은 ‘챌린지 만들기’에서 다시 볼 수 있습니다.</p>
+    </form>
+    {% else %}
+    <div class="chx-panel" data-testid="create-login">
+      <h2>로그인하면 챌린지를 만들 수 있습니다</h2>
+      <p class="me-help">챌린지는 만든 사람이 공개한 진단으로 만들어지고, 만든 사람이 닫을 수 있어야 해서 계정이 필요합니다. 플레이는 로그인 없이 할 수 있습니다.</p>
+      <p class="inline-actions"><a class="me-btn primary" href="{{ url_for('auth_login', next=request.path) }}">로그인</a> <a class="me-btn" href="{{ url_for('auth_signup', next=request.path) }}">가입</a></p>
+    </div>
+    {% endif %}
+
+    {% if drafts %}
+    <section class="chx-drafts me-sec" aria-labelledby="cx-drafts-h" data-testid="my-drafts">
+      <div class="me-sec-head"><h2 class="me-h" id="cx-drafts-h">만들고 있는 챌린지</h2></div>
+      <ul class="me-list">{% for d in drafts %}<li><a class="me-row" href="{{ url_for('challenge_build', diagnosis_id=d.diagnosis_id) }}">
+        <span class="me-row-main"><span class="me-row-title">{{ d.challenge_draft.title or d.challenge_draft.goal }}</span><span class="me-row-sub">{{ d.site }} · {{ (d.created_at or '')[:10] }}</span></span>
+        <span class="me-row-side"><span class="chip">{{ '완성' if d.challenge_draft.challenge_id else {'preparing': '관찰 중', 'ready': '실행 대기', 'queued': '실행 대기', 'running': 'AI 실행 중', 'completed': '확인 필요', 'interrupted': '확인 필요', 'failed': '실패'}.get(d.status, d.status) }}</span></span></a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if mine %}
+    <section class="chx-drafts me-sec" aria-labelledby="cx-mine-h" data-testid="make-from-mine">
+      <div class="me-sec-head"><h2 class="me-h" id="cx-mine-h">이미 한 진단에서 만들기</h2></div>
+      <p class="me-help">AI가 목적지에 도달한 과제가 있는 진단이면, 다시 실행하지 않고 그 기록으로 만들 수 있습니다.</p>
+      <ul class="me-list">{% for d in mine %}<li><a class="me-row" href="{{ url_for('challenge_new', diagnosis_id=d.diagnosis_id) }}">
+        <span class="me-row-main"><span class="me-row-title">{{ d.site or d.url }}</span><span class="me-row-sub">과제 {{ (d.tasks or [])|length }}개 · {{ (d.created_at or '')[:10] }}</span></span>
+        <span class="me-row-side"><span class="ch-go">과제 고르기 →</span></span></a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="chx-tips" aria-labelledby="cx-tips-h" data-testid="create-tips">
+    <h2 id="cx-tips-h">좋은 챌린지 과제</h2>
+    <ul>
+      <li>찾을 정보가 분명해야 합니다.<span class="good">○ 외국인 유학생 기숙사 신청 기간이 나온 안내 글을 찾는다</span><span class="bad">기숙사 알아보기</span></li>
+      <li>여러 화면을 거쳐야 재미있습니다. 첫 화면에 답이 있으면 챌린지가 되지 않습니다.</li>
+      <li>검색어 입력·로그인·스크롤이 꼭 필요한 과제는 저장 화면에서 할 수 없습니다.</li>
+    </ul>
+    <table class="chx-levels-table" aria-label="난이도와 제한 시간">
+      <thead><tr><th scope="col">난이도</th><th scope="col">화면 넘김</th><th scope="col">제한 시간</th></tr></thead>
+      <tbody>{% for n, lv in levels.items() %}<tr><td>{{ lv[1] }}</td><td>{{ '1~2번' if n == 1 else ('3번' if n == 2 else '4번 이상') }}</td><td>{{ lv[2] }}초</td></tr>{% endfor %}</tbody>
+    </table>
+    <p class="chx-tips-note">난이도는 AI가 실제로 지나간 화면 수로 정해집니다. 미리 고를 수 없습니다.</p>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  document.querySelectorAll("[data-count-for]").forEach(function (out) {
+    var el = document.getElementById(out.dataset.countFor); if (!el) return;
+    var max = el.getAttribute("maxlength");
+    var sync = function () { out.textContent = el.value.length + "/" + max; };
+    el.addEventListener("input", sync); sync();
+  });
+})();
+</script>
+{% endblock %}

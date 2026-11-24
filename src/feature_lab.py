@@ -229,6 +229,7 @@ def generate(root: Path, diag: dict, owner: str, seed: dict | None = None) -> st
     engine = "fake" if llm_client.current_provider() == "fake" else llm_client.current_model_name()
     data = {"evidence": ev, "result": result, "seed": seed, "site": diag.get("site")}
     sid = "lab_" + secrets.token_hex(6)
+    unshare_diagnosis(root, diag["diagnosis_id"])  # 화면은 최신 세트만 다루므로, 이전 세트의 공유 링크는 끊는다(D-075)
     with _db(root) as conn:
         conn.execute("INSERT INTO lab_sets (id, diagnosis_id, owner, created_at, status, engine, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
                      (sid, diag["diagnosis_id"], owner, _now(), result["status"], engine, json.dumps(data, ensure_ascii=False)))
@@ -267,6 +268,13 @@ def share(root: Path, sid: str, with_shot: bool) -> str:
         conn.execute("UPDATE lab_sets SET share_token = ?, share_shot = ?, shared_at = ? WHERE id = ?", (token, 1 if with_shot else 0, _now(), sid))
         conn.commit()
     return token
+
+
+def unshare_diagnosis(root: Path, diagnosis_id: str) -> None:
+    """이 진단의 모든 세트 공유 링크를 끊는다(다시 만들기·진단 지우기). 투표 기록은 남는다."""
+    with _db(root) as conn:
+        conn.execute("UPDATE lab_sets SET share_token = NULL, share_shot = 0, shared_at = NULL WHERE diagnosis_id = ?", (diagnosis_id,))
+        conn.commit()
 
 
 def unshare(root: Path, sid: str) -> None:

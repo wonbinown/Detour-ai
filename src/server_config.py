@@ -23,7 +23,8 @@ from werkzeug.security import safe_join
 
 # Google AdSense: 광고 스크립트·광고 틀(iframe)·광고 이미지·측정 요청이 Google 도메인에서 온다
 _ADS = "https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.gstatic.com https://*.adtrafficquality.google"
-CSP = ("default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; "
+# img-src blob: — 60초 챌린지 플레이가 미리 받은 저장 화면을 메모리(blob)에서 보여 준다(화면 전환 중 다시 받지 않게, D-067)
+CSP = ("default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; "
        f"script-src 'self' 'unsafe-inline' {_ADS}; connect-src 'self' {_ADS}; frame-src {_ADS}; "
        "font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 

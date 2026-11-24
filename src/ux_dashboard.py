@@ -24,21 +24,14 @@ def _median(xs: list):
 
 
 def path_stats(root: Path, ch: dict) -> dict:
-    """60초 챌린지: 동의한 참여자의 첫 끝난 시도 집계 + AI 1회 실행 지표."""
+    """60초 챌린지: 동의한 참여자의 첫 끝난 시도 집계 + AI 1회 실행 지표.
+    끝난 시도에는 시간 초과(expired)도 넣는다 — 빼면 도달 비율이 실제보다 높게 보인다(CHALLENGE-02, challenge_stats와 같은 규칙)."""
+    from . import challenge_stats
+
     with challenge._db(root) as conn:
-        rows = conn.execute("SELECT a.participant, a.client, a.result, a.started_at, m.data FROM challenge_attempts a "
-                            "LEFT JOIN challenge_metrics m ON m.attempt_id = a.id WHERE a.challenge_id = ? AND a.actor_kind = 'human' "
-                            "AND a.status = 'finished' ORDER BY a.started_at", (ch["id"],)).fetchall()
         agent = conn.execute("SELECT m.data FROM challenge_attempts a JOIN challenge_metrics m ON m.attempt_id = a.id "
                              "WHERE a.challenge_id = ? AND a.actor_kind = 'agent'", (ch["id"],)).fetchone()
-    firsts = {}
-    for r in rows:
-        try:
-            ok = json.loads(r["client"] or "{}").get("share_stats") is True
-        except ValueError:
-            ok = False
-        if ok and r["participant"] not in firsts:
-            firsts[r["participant"]] = r
+    firsts = {f["participant"]: {"result": f["result"], "data": json.dumps(f["metrics"])} for f in challenge_stats.consented_firsts(root, ch["id"])}
     ai = json.loads(agent["data"]) if agent else None
     out = {"people": len(firsts), "min": MIN_PEOPLE, "enough": len(firsts) >= MIN_PEOPLE, "ai": ai}
     if not out["enough"]:

@@ -47,7 +47,16 @@ def _id(prefix: str) -> str:
 
 
 def _conn(root: Path):
-    return contextlib.closing(platform_db.connect(root))
+    """계정 저장소(운영: Neon). 사용자가 만든 데이터라 인스턴스마다 다시 만드는 SQLite 색인에 두지 않는다(D-073)."""
+    return contextlib.closing(platform_db.account_db(root))
+
+
+def _project_origin(root: Path, project_id: str) -> str | None:
+    """프로젝트 주소는 색인(projects, SQLite)에서 읽는다. 진단 기록에서 다시 세므로 어느 인스턴스에서나 같다."""
+    with contextlib.closing(platform_db.connect(root)) as conn:
+        platform_db.sync(root, conn)
+        row = conn.execute("SELECT origin FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return row["origin"] if row else None
 
 
 # ── 프로젝트 분류 ──
@@ -63,12 +72,17 @@ def suggest_category(host: str) -> str | None:
 def set_project_category(root: Path, actor: str | None, project_id: str, category: str) -> None:
     if category not in CATEGORIES:
         raise CatalogError("분류를 골라 주세요.")
-    with _conn(root) as conn:
-        n = conn.execute("UPDATE projects SET category = ? WHERE id = ?", (category, project_id)).rowcount
-        if not n:
-            raise CatalogError("프로젝트를 찾을 수 없습니다.")
-        platform_db.audit(conn, "set_category", "ok", actor, f"{project_id}:{category}")
-        conn.commit()
+    if not _project_origin(root, project_id):
+        raise CatalogError("프로젝트를 찾을 수 없습니다.")
+    platform_db.save_project_setting(root, project_id, actor, category=category)
+
+
+def rename_project(root: Path, actor: str | None, project_id: str, name: str) -> None:
+    """프로젝트 표시 이름(D-075). 비우면 사이트 주소 이름으로 돌아간다. 프로젝트 ID·주소는 바뀌지 않는다."""
+    name = " ".join((name or "").split())[:60]
+    if not _project_origin(root, project_id):
+        raise CatalogError("프로젝트를 찾을 수 없습니다.")
+    platform_db.save_project_setting(root, project_id, actor, name=name or None)
 
 
 # ── 사이트 읽기 ──
@@ -99,8 +113,10 @@ def get_site(root: Path, site_id: str, viewer: dict | None = None) -> dict | Non
 def _site_where(q: str, category: str = "") -> tuple:
     where, args = ["s.status = 'approved'"], []
     if q:
-        where.append("(s.name LIKE ? OR i.name LIKE ? OR EXISTS (SELECT 1 FROM site_origins o WHERE o.site_id = s.id AND o.origin LIKE ?))")
-        like = f"%{q}%"
+        # SQLite LIKE는 영문 대소문자를 가리지 않고 Postgres LIKE는 가린다 — 양쪽 다 LOWER로 맞춘다
+        where.append("(LOWER(s.name) LIKE ? OR LOWER(i.name) LIKE ? OR EXISTS (SELECT 1 FROM site_origins o WHERE o.site_id = s.id "
+                     "AND LOWER(o.origin) LIKE ?))")
+        like = f"%{q.lower()}%"
         args += [like, like, like]
     if category in CATEGORIES:
         where.append("s.category = ?")
@@ -158,12 +174,12 @@ def project_link(root: Path, project_id: str) -> dict | None:
 
 
 def link_project(root: Path, actor: str | None, project_id: str, site_id: str) -> None:
+    origin = _project_origin(root, project_id)
     with _conn(root) as conn:
-        p = conn.execute("SELECT origin FROM projects WHERE id = ?", (project_id,)).fetchone()
         site = _site_row(conn, site_id)
-        if not p or not site or site["status"] != "approved":
+        if not origin or not site or site["status"] != "approved":
             raise CatalogError("연결할 수 있는 사이트가 아닙니다.")
-        if p["origin"] not in {o["origin"] for o in site["origins"]}:
+        if origin not in {o["origin"] for o in site["origins"]}:
             raise CatalogError("프로젝트 주소와 사이트 주소가 같지 않아 연결할 수 없습니다.")
         now = platform_db._now()
         conn.execute("INSERT INTO project_site_links VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET "
@@ -227,6 +243,28 @@ def suggest_site(root: Path, actor: str, name: str, category: str, origins: list
         platform_db.audit(conn, "suggest_site", "ok", actor, site_id)
         conn.commit()
     return site_id
+
+
+def my_suggestions(root: Path, user_id: str) -> list:
+    """내가 제안한 사이트(대기·승인·거절)."""
+    with _conn(root) as conn:
+        rows = conn.execute("SELECT id, name, category, status, created_at, review_note FROM sites WHERE created_by = ? "
+                            "ORDER BY created_at DESC", (user_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def withdraw_suggestion(root: Path, user_id: str, site_id: str) -> None:
+    """심사 전 제안 철회(D-075): 제안한 사람만, 대기 중일 때만. 승인된 사이트는 다른 사람의 연결·제공이 걸려 있어 지우지 않는다."""
+    with _conn(root) as conn:
+        row = conn.execute("SELECT status, created_by FROM sites WHERE id = ?", (site_id,)).fetchone()
+        if not row or row["created_by"] != user_id:
+            raise PermissionError("내가 제안한 사이트만 철회할 수 있습니다.")
+        if row["status"] != "pending":
+            raise CatalogError("심사가 끝난 제안은 철회할 수 없습니다.")
+        conn.execute("DELETE FROM site_origins WHERE site_id = ?", (site_id,))
+        conn.execute("DELETE FROM sites WHERE id = ? AND status = 'pending'", (site_id,))
+        platform_db.audit(conn, "withdraw_site_suggestion", "ok", user_id, site_id)
+        conn.commit()
 
 
 def pending_sites(root: Path) -> list:

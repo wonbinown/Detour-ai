@@ -13,4 +13,13 @@
       <form method="post" action="{{ url_for('admin_flag_resolve', comment_id=f.comment_id) }}"><input type="hidden" name="action" value="keep"><button class="btn line sm" type="submit">그대로 두기</button></form>
     </div></li>{% endfor %}</ul>
 {% else %}<p class="empty">처리할 신고가 없습니다.</p>{% endif %}
+
+<h2 class="section-title">숨긴 의견</h2>
+{% if hidden %}<ul class="run-list" data-testid="admin-hidden">
+  {% for c in hidden %}<li class="hub-flag">
+    <p>{{ c.author_name }} · {{ c.created_at[:16].replace('T', ' ') }} · 숨긴 시각 {{ c.hidden_at[:16].replace('T', ' ') }}</p>
+    <p class="hub-body">{{ c.body }}</p>
+    <form method="post" action="{{ url_for('admin_comment_unhide', comment_id=c.id) }}"><button class="btn line sm" type="submit">다시 보이기</button></form>
+  </li>{% endfor %}</ul>
+{% else %}<p class="empty">숨긴 의견이 없습니다.</p>{% endif %}
 {% endblock %}

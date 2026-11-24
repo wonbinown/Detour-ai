@@ -13,7 +13,11 @@
       <a href="{{ ts.start_url }}" rel="noopener noreferrer" target="_blank">{{ ts.start_url }}</a>
       {% if ts.copied_from %}<a href="{{ url_for('task_set_page', set_id=ts.copied_from.set_id) }}">원본 세트 v{{ ts.copied_from.version }}에서 복제</a>{% endif %}</p>
   </div>
-  <form method="post" action="{{ url_for('task_set_duplicate', set_id=ts.set_id) }}"><button class="btn line sm" type="submit">세트 복제</button></form>
+  <div class="inline-actions">
+    <form method="post" action="{{ url_for('task_set_duplicate', set_id=ts.set_id) }}"><button class="btn line sm" type="submit">세트 복제</button></form>
+    {% if can_write %}<form method="post" action="{{ url_for('task_set_delete', set_id=ts.set_id) }}"
+      onsubmit="return confirm('이 과제 세트를 지울까요? 이 세트로 한 진단 기록은 그대로 남습니다.')"><button class="btn line sm" type="submit" data-testid="task-set-delete">세트 지우기</button></form>{% endif %}
+  </div>
 </header>
 {% if saved %}<p class="notice" role="status">{{ {'created': '과제 세트를 만들었습니다.', 'version': '새 버전을 만들었습니다. 이전 버전과 그 결과는 그대로 남습니다.', 'copied': '복제했습니다. 원래 세트는 그대로입니다.'}[saved] }}</p>{% endif %}
 {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}

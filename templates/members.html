@@ -6,6 +6,13 @@
 <p class="lede">{% for w in my_workspaces if w.id == current_workspace %}‘{{ w.name }}’{% endfor %} 작업 공간에 속한 사람과 역할입니다.
   편집자 이상은 진단을 실행하고, 보기 전용은 기록만 봅니다.</p>
 {% if error %}<p class="field-error" role="alert" data-testid="members-error">{{ error }}</p>{% endif %}
+{% if can_manage %}
+<form method="post" action="{{ url_for('workspace_rename') }}" class="inline-form" data-testid="workspace-rename">
+  <label for="ws-name">공간 이름</label>
+  <input id="ws-name" name="name" maxlength="60" required value="{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}">
+  <button class="btn line sm" type="submit">이름 저장</button>
+</form>
+{% endif %}
 {% if new_link %}
 <div class="notice" role="status" data-testid="invite-link">
   <strong>초대 링크를 만들었습니다. 이 화면을 벗어나면 다시 볼 수 없습니다.</strong>

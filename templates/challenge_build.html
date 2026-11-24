@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}챌린지 만들기 진행 — DETOUR AI{% endblock %}
+{% block body_attr %} class="is-challenge"{% endblock %}
+{% block content %}
+{# 챌린지 만들기 진행(CHALLENGE-02 §4): 관찰 → 성공 기준 → AI 실행 → 판정 → 조건 확인 → (공개 확인) → 완성.
+   판정은 다시 하지 않는다. 조건 확인은 CHALLENGE-01 eligibility 그대로 #}
+{% set order = steps|map(attribute=0)|list %}
+{% set now_i = order.index(state.step) %}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span>
+  <a href="{{ url_for('challenges_new_entry') }}">챌린지 만들기</a><span aria-hidden="true">›</span><span>{{ d.site }}</span></nav>
+<h1 class="page-title">{{ draft.title or '챌린지 만들기' }}</h1>
+<p class="ch-goal-line" data-testid="draft-goal"><span class="me-help">과제</span> {{ draft.goal }}</p>
+<p class="me-help"><a class="text-link" href="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a> · 시작 {{ (d.created_at or '')[:16].replace('T', ' ') }}</p>
+
+<ol class="chx-stepper" aria-label="만들기 단계" data-testid="build-steps">
+  {% for key, label in steps %}<li class="{{ 'done' if loop.index0 < now_i or (state.done and loop.index0 <= now_i and done_ch) else ('now' if loop.index0 == now_i else '') }}"{% if loop.index0 == now_i %} aria-current="step"{% endif %}>
+    <b>{{ loop.index }}단계</b><span>{{ label }}</span></li>{% endfor %}
+</ol>
+
+{% if not state.done %}
+<div class="chx-live" role="status" aria-live="polite" data-build-live data-state-url="{{ url_for('challenge_build_state', diagnosis_id=d.diagnosis_id) }}"
+  data-run-url="{{ url_for('challenge_build_run', diagnosis_id=d.diagnosis_id) }}" data-auto-run="{{ 'yes' if state.auto_run else '' }}" data-testid="build-live">
+  <span data-build-text>{{ state.text }}</span>
+</div>
+<p class="me-help">AI가 실제 사이트에 접속해 길을 찾고 있습니다. 보통 2~4분 걸립니다. 이 화면은 저절로 바뀌며, 닫았다가 ‘챌린지 만들기’에서 다시 열어도 됩니다.</p>
+{% if state.auto_run %}<noscript><form method="post" action="{{ url_for('challenge_build_run', diagnosis_id=d.diagnosis_id) }}"><button class="me-btn primary" type="submit">AI 실행 시작</button></form></noscript>{% endif %}
+<noscript><p><a class="me-btn" href="{{ url_for('challenge_build', diagnosis_id=d.diagnosis_id) }}">새로고침</a></p></noscript>
+
+{% elif done_ch %}
+<section class="chx-panel good" aria-labelledby="bd-done-h" data-testid="build-done">
+  <h2 id="bd-done-h">챌린지를 만들었습니다</h2>
+  <p>{{ title }} · <span class="chx-level l{{ level.no }}"><i></i><i></i><i></i><span>{{ level.name }}</span></span> · 화면 {{ level.moves }}번 넘김 · 제한 {{ level.seconds }}초</p>
+  <div class="chx-share">
+    <label class="sr" for="bd-link">챌린지 주소</label>
+    <input class="me-input" id="bd-link" readonly value="{{ url_for('challenge_intro', cid=done_ch.id, _external=True) }}" onclick="this.select()">
+    <button class="me-btn" type="button" data-copy-link="{{ url_for('challenge_intro', cid=done_ch.id, _external=True) }}">주소 복사</button>
+  </div>
+  <p class="inline-actions"><a class="me-btn primary" href="{{ url_for('challenge_intro', cid=done_ch.id) }}">내가 먼저 해 보기</a>
+    <a class="me-btn" href="{{ url_for('challenges_page') }}">목록에서 보기</a>
+    <a class="text-link" href="{{ url_for('challenges_mine') }}">내가 만든 챌린지 관리</a></p>
+</section>
+
+{% elif d.status == 'failed' %}
+<section class="chx-panel bad" aria-labelledby="bd-fail-h" data-testid="build-failed">
+  <h2 id="bd-fail-h">{{ d.error_label or 'AI 실행을 끝내지 못했습니다' }}</h2>
+  <p>{{ d.error or '사이트에 접속하거나 화면을 저장하지 못했습니다.' }}</p>
+  <p class="inline-actions"><a class="me-btn primary" href="{{ url_for('challenges_new_entry') }}">다른 주소로 다시</a> <a class="me-btn" href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">진단 기록 보기</a></p>
+</section>
+
+{% elif check and (check.ok or check.reason == 'private') and preview %}
+<section class="chx-panel good" aria-labelledby="bd-ok-h" data-testid="build-ready">
+  <h2 id="bd-ok-h">AI가 목적지에 도착했습니다</h2>
+  <p>사람은 아래 {{ preview|length }}개 저장 화면을 지나 목적지에 가야 합니다.
+    <span class="chx-level l{{ level.no }}"><i></i><i></i><i></i><span>{{ level.name }}</span></span> · 화면 {{ level.moves }}번 넘김 · 제한 {{ level.seconds }}초</p>
+  <ol class="chx-preview" aria-label="AI가 지나간 화면">
+    {% for p in preview %}<li class="{{ 'dest' if loop.last }}"><span>{% if loop.last %}<b>목적지</b>{% else %}AI가 누른 곳: <b>‘{{ p.text or '글자 없는 요소' }}’</b>{% endif %}<br><small>{{ p.url }}</small></span></li>{% endfor %}
+  </ol>
+  <p class="me-help">플레이하는 사람에게는 AI가 누른 곳을 미리 보여 주지 않습니다. 결과 화면에서만 나란히 보입니다.</p>
+  <form method="post" action="{{ url_for('challenge_build_finish', diagnosis_id=d.diagnosis_id) }}" data-testid="build-finish">
+    {% if check.reason == 'private' %}
+    <p><b>공개 확인</b> — 챌린지는 공개된 진단에서만 만들 수 있습니다. 공개하면 이 진단의 리포트와 저장 화면을 누구나 볼 수 있고, 언제든 공개를 취소할 수 있습니다(취소하면 챌린지도 닫힙니다).</p>
+    <label class="field-label" for="bd-ind">사이트 분야</label>
+    <select class="me-input" id="bd-ind" name="industry">{% for k, v in industries.items() %}<option value="{{ k }}"{% if k == industry %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    <label class="cm-check"><input type="checkbox" name="pii_confirmed" value="yes" required> 저장 화면과 기록에 개인정보·로그인 화면·민감한 정보가 없는 것을 확인했습니다.</label>
+    {% endif %}
+    <button class="me-btn primary" type="submit">{{ '공개하고 챌린지 만들기' if check.reason == 'private' else '챌린지 만들기' }}</button>
+  </form>
+</section>
+
+{% else %}
+<section class="chx-panel bad" aria-labelledby="bd-no-h" data-testid="build-not-eligible">
+  <h2 id="bd-no-h">{{ check.title if check else '챌린지로 만들 수 없습니다' }}</h2>
+  <p>{{ check.text if check else '수행 기록을 찾지 못했습니다.' }}</p>
+  <p class="me-help">AI가 도착하지 못한 과제로는 챌린지를 만들지 않습니다. 사람이 따라갈 확인된 길이 없기 때문입니다.</p>
+  <p class="inline-actions">
+    <a class="me-btn primary" href="{{ url_for('challenges_new_entry') }}">과제 문장 고쳐 다시</a>
+    <a class="me-btn" href="{{ url_for('diagnosis_task', diagnosis_id=d.diagnosis_id, task_id=task.task_id) if task and task.task_id else url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">AI가 어디서 멈췄는지 보기</a>
+    {% if fc_on %}<a class="text-link" href="{{ url_for('fc_new', diagnosis_id=d.diagnosis_id) }}">첫 클릭 테스트로 만들기</a>{% endif %}
+  </p>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var live = document.querySelector("[data-build-live]");
+  document.querySelectorAll("[data-copy-link]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copyLink).then(function () { b.textContent = "복사했습니다"; });
+    });
+  });
+  if (!live) return;
+  var text = live.querySelector("[data-build-text]"), started = false, lastStep = null;
+  function run() {
+    if (started) return; started = true;
+    fetch(live.dataset.runUrl, { method: "POST", headers: { "Accept": "application/json" }, credentials: "same-origin" })
+      .catch(function () {}).then(poll);
+  }
+  function poll() {
+    fetch(live.dataset.stateUrl, { headers: { "Accept": "application/json" }, credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) {
+        if (!s) { setTimeout(poll, 6000); return; }
+        if (s.done || (lastStep && s.step !== lastStep)) { location.reload(); return; }
+        lastStep = s.step; text.textContent = s.text;
+        if (s.auto_run) { run(); return; }
+        setTimeout(poll, 3000);
+      }).catch(function () { setTimeout(poll, 6000); });
+  }
+  if (live.dataset.autoRun) run(); else setTimeout(poll, 2500);
+})();
+</script>
+{% endblock %}

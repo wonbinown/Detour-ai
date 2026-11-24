@@ -1,0 +1,135 @@
+{
+ "_about": "CHALLENGE-02 §9 운영팀 데모 후보(여러 단계·긴 탐색). 2026-11-24 첫 화면 관찰(LLM 0회)로 접속·차단·출발 메뉴를 확인한 사이트만. 실제 실행은 사용자 승인 뒤 시나리오마다 1회(D-066: 성공할 때까지 반복하지 않는다). 실행: python tools/run_demo_scenario.py <url> \"<goal>\" --evidence \"<evidence>\"",
+ "excluded": {
+  "https://www.nl.go.kr/": "관찰 오류(첫 화면 요소를 읽지 못함)",
+  "https://www.museum.go.kr/": "30초 안에 열리지 않음",
+  "https://www.oliveyoung.co.kr/": "HTTP 403(자동 접속 차단)",
+  "https://www.dongyang.ac.kr/": "첫 화면(1280x800)에 메뉴가 보이지 않음(모바일 메뉴 버튼만)",
+  "https://www.korail.com/": "소개 화면이 열차 조회 위주라 안내 과제의 출발 메뉴가 없음",
+  "https://korean.visitkorea.or.kr/": "'서비스 지연 안내' 화면만 보임(요소 0개)",
+  "https://www.kosaf.go.kr/": "첫 화면 요소 3개(소개 화면)",
+  "https://www.lh.or.kr/": "첫 화면 메뉴가 적어 여러 단계 과제의 출발점이 약함"
+ },
+ "scenarios": [
+  {
+   "slug": "epost-ems-japan-2611",
+   "level_hint": "multi",
+   "site": "인터넷우체국",
+   "url": "https://www.epost.go.kr/",
+   "goal": "EMS로 일본에 소포를 보낼 때 무게별 요금이 나온 요금표 화면을 찾는다",
+   "evidence": "EMS·국제우편",
+   "title": "일본 EMS 요금표 찾기",
+   "blurb": "메뉴가 촘촘한 우체국 첫 화면에서 국제우편 요금까지"
+  },
+  {
+   "slug": "epost-lost-intl-2611",
+   "level_hint": "long",
+   "site": "인터넷우체국",
+   "url": "https://www.epost.go.kr/",
+   "goal": "국제우편이 도착하지 않았을 때 행방조사(분실 신고)를 청구하는 방법을 안내하는 화면을 찾는다",
+   "evidence": "고객센터",
+   "title": "국제우편 행방조사 신청 방법",
+   "blurb": "고객센터 안쪽 깊이 있는 안내 글"
+  },
+  {
+   "slug": "mmca-gwacheon-hours-2611",
+   "level_hint": "multi",
+   "site": "국립현대미술관",
+   "url": "https://www.mmca.go.kr/",
+   "goal": "과천관의 관람 시간과 휴관일이 나온 관람 안내 화면을 찾는다",
+   "evidence": "관람·참여",
+   "title": "과천관 관람 시간 찾기",
+   "blurb": "관 네 곳 중 과천관만 골라 찾기"
+  },
+  {
+   "slug": "mmca-kids-group-2611",
+   "level_hint": "long",
+   "site": "국립현대미술관",
+   "url": "https://www.mmca.go.kr/",
+   "goal": "유치원이나 초등학교가 아이들 단체로 전시를 보러 갈 때 예약하는 방법과 신청 대상이 나온 안내 화면을 찾는다",
+   "evidence": "어린이미술관",
+   "title": "어린이미술관 단체 관람 예약",
+   "blurb": "예약·교육·관람이 섞인 메뉴에서 단체 안내 찾기"
+  },
+  {
+   "slug": "nhis-maternity-2611",
+   "level_hint": "long",
+   "site": "국민건강보험",
+   "url": "https://www.nhis.or.kr/",
+   "goal": "임신·출산 진료비 지원(바우처)을 받을 수 있는 대상과 신청 방법이 나온 안내 화면을 찾는다",
+   "evidence": "정책·제도",
+   "title": "임신·출산 진료비 지원 찾기",
+   "blurb": "정책·제도 메뉴 깊숙이 있는 지원 안내"
+  },
+  {
+   "slug": "nts-rent-credit-2611",
+   "level_hint": "long",
+   "site": "국세청",
+   "url": "https://www.nts.go.kr/",
+   "goal": "연말정산 때 월세로 낸 돈을 세금에서 빼려면 어떤 조건과 서류가 필요한지 안내하는 화면을 찾는다",
+   "evidence": "국세신고안내",
+   "title": "월세 세액공제 조건 찾기",
+   "blurb": "신고 안내 메뉴 아래 여러 갈래로 나뉜 연말정산 안내"
+  },
+  {
+   "slug": "seoul-bike-fee-2611",
+   "level_hint": "multi",
+   "site": "서울특별시",
+   "url": "https://www.seoul.go.kr/",
+   "goal": "서울시 공공자전거를 1시간 빌릴 때 드는 요금이 나온 안내 화면을 찾는다",
+   "evidence": "분야별 정보",
+   "title": "공공자전거 요금 찾기",
+   "blurb": "분야가 많은 시청 누리집에서 교통 안내까지"
+  },
+  {
+   "slug": "kma-dust-warning-2611",
+   "level_hint": "multi",
+   "site": "기상청 날씨누리",
+   "url": "https://www.weather.go.kr/",
+   "goal": "황사 경보가 어떤 기준일 때 발표되는지 설명한 화면을 찾는다",
+   "evidence": "특보·예보",
+   "title": "황사 경보 기준 찾기",
+   "blurb": "관측·예보 메뉴가 빽빽한 날씨 누리집"
+  },
+  {
+   "slug": "hira-implant-2611",
+   "level_hint": "long",
+   "site": "건강보험심사평가원",
+   "url": "https://www.hira.or.kr/",
+   "goal": "치과 임플란트를 건강보험으로 받을 수 있는 나이와 본인이 내는 비율이 나온 안내 화면을 찾는다",
+   "evidence": "제도·정책",
+   "title": "임플란트 보험 적용 찾기",
+   "blurb": "제도·정책 메뉴 안쪽의 급여 기준 안내"
+  },
+  {
+   "slug": "kca-return-refusal-2611",
+   "level_hint": "multi",
+   "site": "한국소비자원",
+   "url": "https://www.kca.go.kr/",
+   "goal": "인터넷으로 산 옷을 판매자가 반품해 주지 않을 때 도움을 요청하는 절차를 안내하는 화면을 찾는다",
+   "evidence": "피해구제 · 분쟁조정",
+   "title": "반품 거부 도움 요청하기",
+   "blurb": "메뉴 88개가 보이는 첫 화면에서 절차 안내 찾기"
+  },
+  {
+   "slug": "daiso-pickup-hold-2611",
+   "level_hint": "multi",
+   "site": "다이소몰",
+   "url": "https://www.daisomall.co.kr/",
+   "goal": "가까운 매장에서 상품을 받아 가는 서비스를 이용할 때 상품을 며칠 동안 보관해 주는지 나온 이용 안내 화면을 찾는다",
+   "evidence": "매장픽업",
+   "title": "매장 수령 보관 기간 찾기",
+   "blurb": "기획전·랭킹이 가득한 쇼핑몰 첫 화면에서 이용 안내 찾기"
+  },
+  {
+   "slug": "yes24-return-fee-2611",
+   "level_hint": "multi",
+   "site": "예스24",
+   "url": "https://www.yes24.com/",
+   "goal": "단순 변심으로 책을 돌려보낼 때 반품 배송비를 누가 내는지 안내하는 화면을 찾는다",
+   "evidence": "고객센터",
+   "title": "책 반품 배송비 찾기",
+   "blurb": "메뉴가 많은 서점 첫 화면에서 고객센터 안쪽 안내"
+  }
+ ]
+}

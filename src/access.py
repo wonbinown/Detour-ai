@@ -44,7 +44,10 @@ WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "r
                    # viewer가 공간의 진단을 멈추거나 커뮤니티에 공개·공개 취소하고, 챌린지·문제 상태를 만들던 구멍(gstack 감사 2026-11-16,
                    # docs/audits/gstack/03-code-review.md H-3). 이 경로들은 공간 소유(owns_diag)만 보고 역할은 보지 않았다
                    "cancel_diagnosis", "publish_diagnosis", "withdraw_diagnosis", "challenge_new", "issue_status_new",
-                   "fc_new"}  # D-059 첫 클릭 테스트 만들기도 같은 이유(viewer 차단)
+                   "fc_new",  # D-059 첫 클릭 테스트 만들기도 같은 이유(viewer 차단)
+                   "lab_set", "lab_share",
+                   "delete_diagnosis", "task_set_delete", "project_rename", "challenge_close",
+                   "challenges_new_entry", "challenge_build_run", "challenge_build_finish"}  # D-075 관리 기능  # D-073 기능 실험실: 아이디어 생성(LLM 호출)·공유 링크 만들기/끊기도 viewer 차단(POST만)
 
 
 def _auth_flag() -> str:
@@ -219,7 +222,8 @@ def _owners(project_root: Path) -> dict:
     if g.get("_owners") is None:
         runs, obs = {}, {}
         for d in diagnosis.DiagnosisStore(project_root).list(limit=100000):
-            owner = (diag_workspace(d), share_token(d), is_community(d))
+            # 지운 진단의 실행·관찰 기록은 아무 공간의 것도 아니다(D-075)
+            owner = (DELETED, None, False) if is_deleted(d) else (diag_workspace(d), share_token(d), is_community(d))
             if d.get("observation_run_id"):
                 obs[d["observation_run_id"]] = owner
             for t in d.get("tasks") or []:
@@ -230,7 +234,17 @@ def _owners(project_root: Path) -> dict:
 
 
 # owns_*: 소유(쓰기 포함). can_view_*: 소유했거나 이 브라우저가 그 진단의 공유 링크를 열었다(읽기 전용).
+DELETED = "__deleted__"
+
+
+def is_deleted(diag: dict | None) -> bool:
+    """소유자가 지운 진단(D-075). 기록 파일은 남지만(사용 한도 계산·저장소 구조) 어디에서도 보이거나 열리지 않는다."""
+    return bool((diag or {}).get("deleted_at"))
+
+
 def owns_diag(diag: dict | None) -> bool:
+    if is_deleted(diag):
+        return False
     return not scoped() or (diag is not None and diag_workspace(diag) == g.get("workspace_id"))
 
 
@@ -240,6 +254,8 @@ def is_community(diag: dict | None) -> bool:
 
 
 def can_view_diag(diag: dict | None) -> bool:
+    if is_deleted(diag):
+        return False
     return owns_diag(diag) or is_community(diag) or (share_token(diag) is not None and share_token(diag) in shared_tokens())
 
 

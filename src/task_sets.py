@@ -63,7 +63,19 @@ def load(project_root: Path, set_id: str) -> dict | None:
         data = json.loads(_path(project_root, set_id).read_text(encoding="utf-8"))
     except (OSError, ValueError, TaskSetError):
         return None
+    if isinstance(data, dict) and data.get("deleted_at"):  # 지운 세트(D-075): 어디에서도 열리지 않는다
+        return None
     return data if isinstance(data, dict) and data.get("versions") else None
+
+
+def delete(project_root: Path, set_id: str, actor: str | None = None) -> bool:
+    """과제 세트 지우기. 파일은 덧붙이기 동기화 때문에 지우지 않고 표시만 한다. 이 세트로 한 진단 기록은 그대로다."""
+    ts = load(project_root, set_id)
+    if not ts:
+        return False
+    ts.update(deleted_at=_now(), deleted_by=actor)
+    _save(project_root, ts)
+    return True
 
 
 def list_sets(project_root: Path, project_id: str | None = None) -> list:
@@ -133,6 +145,19 @@ def create_from_diagnosis(project_root: Path, diag: dict, specs: list, name: str
     with _lock:
         _save(project_root, ts)
     return ts
+
+
+def claim(project_root: Path, guest_ws: str, workspace_id: str) -> int:
+    """로그인 전 익명 공간의 과제 세트를 계정 공간의 프로젝트로 옮긴다(D-073). 프로젝트 ID는 origin + 공간에서 정해지므로
+    익명 공간 기준 ID인 세트만 새 공간 기준 ID로 바꾼다. 과제·버전·실행 기록은 그대로다."""
+    moved = 0
+    for ts in list_sets(project_root):
+        origin = platform_db.origin_of(ts.get("start_url"))
+        if origin and ts.get("project_id") == platform_db.project_id_for(origin, guest_ws):
+            ts["project_id"] = platform_db.project_id_for(origin, workspace_id)
+            _save(project_root, ts)
+            moved += 1
+    return moved
 
 
 def create_from_goals(project_root: Path, project_id: str, start_url: str, goals: list, name: str, source: dict) -> dict:

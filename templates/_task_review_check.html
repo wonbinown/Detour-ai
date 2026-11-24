@@ -1,0 +1,69 @@
+{# 과제 검토의 '첫 화면 점검'(D-074). 필요: qv(quick_ux.review_view 결과), v.observation_url.
+   저장된 첫 화면 관찰 기록을 규칙으로 확인한 결과를 나눠 보여 주기만 한다(새 AI 호출·새 판단 없음).
+   항목을 펼치면 관찰 내용 → 해당 화면 근거 → 확인할 내용 순서. 위치가 기록된 근거는 스크린샷과 설명에 같은 번호를 단다. #}
+{% macro check_item(it, idx) %}
+<details class="tr-item" name="tr-check" data-check-item="{{ idx }}">
+  <summary>
+    {% if it.human %}<span class="tr-label tr-human">사람 확인 필요</span>{% elif it.verify %}<span class="tr-label">{{ it.verify }}</span>{% endif %}
+    <b class="tr-item-title">{{ it.title }}</b>{% if it.marked %}<span class="sub">화면에 {{ it.marked }}곳 표시</span>{% endif %}
+  </summary>
+  <dl class="tr-detail">
+    <dt>관찰 내용</dt><dd>{{ it.fact }}</dd>
+    <dt>해당 화면 근거</dt><dd>
+      {% if it.evidence %}<ol class="tr-ev">{% for e in it.evidence %}<li>{% if e.no %}<span class="tr-no">{{ e.no }}</span>{% else %}<span class="tr-no tr-no-none" title="첫 화면 밖이거나 위치 기록이 없음">–</span>{% endif %}<code>{{ e.text }}</code>{% if not e.no %} <span class="sub">첫 화면(스크롤 전) 밖이라 표시하지 않음</span>{% endif %}</li>{% endfor %}</ol>
+      {% else %}<span class="tr-muted">화면 위치로 짚을 요소가 없는 항목입니다(관찰 기록의 페이지 정보로 확인).</span>{% endif %}</dd>
+    <dt>확인할 내용</dt><dd>{{ it.check or '사람이 화면을 보고 실제로 문제가 되는지 판단해 주세요.' }}</dd>
+  </dl>
+  {% if it.impact or it.basis or it.fix or it.code %}
+  <details class="tr-more"><summary>예상 영향·관련 지침·개선 방법</summary>
+    <dl class="tr-detail">
+      {% if it.impact %}<dt>예상 영향(추정)</dt><dd>{{ it.impact }}</dd>{% endif %}
+      {% if it.basis %}<dt>관련 지침</dt><dd>{{ it.basis }}</dd>{% endif %}
+      {% if it.fix %}<dt>개선 방법</dt><dd>{{ it.fix }}</dd>{% endif %}
+    </dl>
+    {% if it.code %}<div class="qx-code"><p class="me-help">이 페이지에서 관찰한 요소로 만든 예시입니다. 괄호 안은 직접 채워야 합니다.</p><pre><code>{{ it.code }}</code></pre></div>{% endif %}
+  </details>
+  {% endif %}
+</details>
+{% endmacro %}
+<section class="tr-panel tr-check" id="quick-check" role="tabpanel" aria-labelledby="tab-quick-check" data-testid="first-screen-check">
+  <div class="tr-check-main">
+    <div class="tr-check-head">
+      <h2 class="section-title">첫 화면 점검</h2>
+      <p class="me-help">AI 판단이 아닙니다. 이미 저장한 첫 화면 기록을 규칙으로 확인했습니다(추가 비용 없음).</p>
+      <p class="tr-check-sum" data-testid="human-check-count">{% if qv.found %}사람이 확인할 항목 {{ qv.found|length }}개{% else %}자동으로 확인한 항목에서는 사람이 확인할 문제를 찾지 못했습니다{% endif %}</p>
+      {% if qv.found %}<p class="small">자동 점검은 문제라고 단정하지 않습니다. 항목을 펼쳐 화면 근거를 보고 실제로 문제가 되는지 판단해 주세요.</p>{% endif %}
+    </div>
+    {% if qv.strengths %}<ul class="qx-good" aria-label="잘된 점">{% for s in qv.strengths %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
+    {% if qv.found %}
+    <div class="tr-items">{% for it in qv.found %}{{ check_item(it, loop.index0) }}{% endfor %}</div>
+    {% endif %}
+
+    <section class="tr-extra" aria-labelledby="tr-extra-title" data-testid="extra-observations">
+      <h3 class="tr-extra-title" id="tr-extra-title">추가 관찰 <span class="sub">문제 수에 세지 않습니다</span></h3>
+      <ul class="tr-extra-list">
+        <li><span class="tr-extra-k">누를 수 있는 요소</span>
+          <span>{% if qv.interactive is not none %}{{ qv.interactive }}개{% if qv.first_screen is not none %} <span class="sub">첫 화면(스크롤 전)에 보이는 것 {{ qv.first_screen }}개</span>{% endif %}{% else %}<span class="tr-muted">이 기록에는 개수가 없습니다</span>{% endif %}</span></li>
+        <li><span class="tr-extra-k">같은 글자·다른 주소</span>
+          <span>{% if qv.dup %}{{ qv.dup.evidence|length }}곳 발견{% else %}찾지 못함{% endif %}</span></li>
+      </ul>
+      {% if qv.dense %}{{ check_item(qv.dense, 'dense') }}{% endif %}
+      {% if qv.dup %}{{ check_item(qv.dup, 'dup') }}{% endif %}
+    </section>
+
+    <details class="qx-scope"><summary>무엇을 확인했고, 무엇은 확인하지 못했나요?</summary>
+      <p><b>확인함</b>: {{ qv.checked|join(' · ') }}</p>
+      <p><b>확인하지 못함</b>: {{ qv.not_checked|join(' · ') }}. 자동 점검을 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. ‘사람 확인 필요’는 사람이 화면을 보고 판단해야 하는 항목입니다.</p>
+    </details>
+  </div>
+  {% if v.observation_url %}
+  <figure class="start-shot tr-shot tr-check-shot">
+    <div class="tr-stage"><img src="{{ v.observation_url }}" alt="점검한 첫 화면(가로 {{ qv.viewport.width }}px)" loading="lazy">
+      {% for it in qv.found %}{% set idx = loop.index0 %}{% for e in it.evidence if e.mark %}<span class="tr-mark{{ ' near-top' if e.mark.top < 4 }}" data-mark-check="{{ idx }}" hidden aria-hidden="true"
+        style="left: {{ e.mark.left }}%; top: {{ e.mark.top }}%; width: {{ e.mark.width }}%; height: {{ e.mark.height }}%;"><b>{{ e.no }}</b></span>{% endfor %}{% endfor %}
+      {% for key, it in [('dense', qv.dense), ('dup', qv.dup)] if it %}{% for e in it.evidence if e.mark %}<span class="tr-mark{{ ' near-top' if e.mark.top < 4 }}" data-mark-check="{{ key }}" hidden aria-hidden="true"
+        style="left: {{ e.mark.left }}%; top: {{ e.mark.top }}%; width: {{ e.mark.width }}%; height: {{ e.mark.height }}%;"><b>{{ e.no }}</b></span>{% endfor %}{% endfor %}</div>
+    <figcaption>항목을 펼치면 그 항목의 화면 근거 위치에 설명과 같은 번호가 표시됩니다. 첫 화면(스크롤 전)에 보이는 것만 표시합니다.</figcaption>
+  </figure>
+  {% endif %}
+</section>

@@ -141,14 +141,16 @@ class DiagnosisStore:
             self.save(diag)
             return diag
 
-    def list(self, limit: int = 50) -> list:
+    def list(self, limit: int = 50, where=None) -> list:
+        """최신순. where(진단 → bool)가 있으면 맞는 것만 limit개까지 센다 — 전체 최신 N개를 자른 뒤 거르면
+        다른 사용자의 진단이 많을 때 내 오래된 진단이 목록에서 빠진다(D-073)."""
         base = self.root / "data" / "diagnoses"
         if not base.exists():
             return []
         out = []
         for d in sorted((p for p in base.iterdir() if p.is_dir() and valid_id(p.name)), key=lambda p: p.name, reverse=True):
             diag = self.load(d.name)
-            if diag:
+            if diag and (where is None or where(diag)):
                 out.append(diag)
             if len(out) >= limit:
                 break
@@ -420,8 +422,9 @@ class Worker:
         with llm_client.call_budget(diag["max_calls"]):
             start_calls = self.engine.calls_made()
             try:
-                if diag.get("task_set"):
-                    self.engine.observe(diag, set_stage)  # 과제·기준은 세트에서(과제 찾기·기준 생성 생략)
+                if diag.get("task_set") or diag.get("challenge_draft"):
+                    # 과제·기준은 세트에서, 또는 챌린지 직접 만들기(CHALLENGE-02 §4)에서 사용자가 쓴 과제 하나로(과제 찾기 생략)
+                    self.engine.observe(diag, set_stage)
                 else:
                     self.engine.prepare(diag, set_stage)
             except Exception as e:  # noqa: BLE001

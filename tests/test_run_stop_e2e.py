@@ -76,14 +76,14 @@ class RunStopE2ETest(unittest.TestCase):
             page.click("#new button[type=submit]")
             page.wait_for_url(re.compile(r"/d/D\d{8}T\d{6}_[0-9a-f]{6}$"), timeout=5000, wait_until="commit")
             page.wait_for_selector("#task-review", timeout=90000)
-            # 실행 전 확인 대화상자: 열면 초점이 안으로, Esc로 닫으면 '진단 시작'으로 초점이 돌아온다(D-033·D-040)
+            # 실행 전 확인 대화상자: 열면 초점이 안으로, Esc로 닫으면 실행 버튼으로 초점이 돌아온다(D-033·D-040)
             page.click("#task-review button[type=submit]")
             page.wait_for_selector("#run-confirm[open]")
             self.assertTrue(page.evaluate("document.getElementById('run-confirm').contains(document.activeElement)"))
             self.assertIn("수행 멈추기", page.inner_text("#run-confirm"))
             page.keyboard.press("Escape")
             page.wait_for_selector("#run-confirm:not([open])", state="attached")
-            self.assertEqual(page.evaluate("document.activeElement.getAttribute('type') + ':' + document.activeElement.textContent.trim()"), "submit:진단 시작")
+            self.assertEqual(page.evaluate("document.activeElement.getAttribute('type') + ':' + document.activeElement.textContent.trim()"), "submit:과제 2개 실행")  # D-074: 버튼 문구 = 선택 수
             page.click("#task-review button[type=submit]")
             page.click("#run-confirm [data-confirm]")
             # 수행 중: 마지막 기록과 멈추기

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}과제 세트 — DETOUR AI{% endblock %}
+{% block content %}
+{# 내 공간의 과제 세트 전체(D-075). 세트는 진단 리포트의 '과제 세트로 저장'에서 만든다 #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('projects') }}">프로젝트</a><span aria-hidden="true">›</span><span aria-current="page">과제 세트</span></nav>
+<h1 class="page-title">과제 세트</h1>
+<p class="lede">같은 과제·성공 기준·조건으로 다시 진단하려고 저장한 세트입니다. 끝난 진단 리포트에서 ‘과제 세트로 저장’을 눌러 만듭니다.</p>
+{% if sets %}
+<ul class="me-list" data-testid="task-set-list">{% for ts in sets %}{% set v = latest(ts) %}<li class="me-row-wrap">
+  <a class="me-row" href="{{ url_for('task_set_page', set_id=ts.set_id) }}">
+    <span class="me-row-main"><span class="me-row-title">{{ ts.name }}</span>
+      <span class="me-row-sub">{{ ts.start_url.split('/')[2] if ts.start_url and '//' in ts.start_url else ts.start_url }} · 과제 {{ (v.get('items') or [])|length }}개 · {{ conditions_text(v.conditions) }}</span></span>
+    <span class="me-row-side"><span class="chip">v{{ v.version }}</span><span class="me-date">{{ (ts.created_at or '')[:10] }}</span></span></a>
+</li>{% endfor %}</ul>
+{% else %}
+<div class="rl-empty"><p><b>아직 과제 세트가 없습니다.</b></p><a class="me-btn primary" href="{{ url_for('diagnoses_page') if current_user else url_for('index') }}">진단 보기</a></div>
+{% endif %}
+{% endblock %}

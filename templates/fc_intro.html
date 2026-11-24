@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}첫 클릭 테스트 — DETOUR AI{% endblock %}
 {% block content %}
-{# 첫 클릭 테스트 안내·동의(D-059). 60초 챌린지 안내 화면과 같은 동의 항목 + 선택 항목(익명 통계) #}
-<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>첫 클릭 테스트</span></nav>
+{# 첫 클릭 테스트 안내·동의(D-059). 사람 vs AI 챌린지 안내 화면과 같은 동의 항목 + 선택 항목(익명 통계) #}
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>첫 클릭 테스트</span></nav>
 <p class="cm-kind"><span class="cm-badge">첫 클릭</span><span class="cm-kind-chip">{{ ch.site_key }}</span></p>
 <h1 class="page-title">{{ ch.goal }}</h1>
 {% if ch.status != 'open' %}
@@ -26,7 +26,7 @@
     <ul>
       <li>기록하는 것: 누른 위치(저장 화면 기준 좌표), 누른 요소, 누르기까지 걸린 시간, 정답 여부, 고른 항목(위)과 화면 크기·입력 방식.</li>
       <li>기록하지 않는 것: 키보드 입력, IP 주소.</li>
-      <li>결과는 본인만 봅니다. 기록은 {{ retention }}일 뒤 지우며, ‘60초 챌린지 → 내 플레이 기록’에서 언제든 바로 지울 수 있습니다.</li>
+      <li>결과는 본인만 봅니다. 기록은 {{ retention }}일 뒤 지우며, ‘사람 vs AI 챌린지 → 내 플레이 기록’에서 언제든 바로 지울 수 있습니다.</li>
     </ul>
     <label class="cm-check"><input type="checkbox" name="consent" value="yes" required> 위 내용에 동의하고 기록을 남깁니다.</label>
     <label class="cm-check" data-testid="share-stats"><input type="checkbox" name="share_stats" value="yes"> (선택) 내 결과를 다른 참여자 결과와 합친 익명 통계에 포함합니다. 서로 다른 참여자가 {{ min_people }}명 이상일 때만 정답률·누른 위치 분포처럼 합친 값으로 공개되며, 내 개인 결과는 계속 나만 봅니다.</label>

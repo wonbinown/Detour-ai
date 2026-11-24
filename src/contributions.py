@@ -37,7 +37,7 @@ class ContributionError(ValueError):
 
 
 def _conn(root: Path):
-    return contextlib.closing(platform_db.connect(root))
+    return contextlib.closing(platform_db.account_db(root))  # 계정 저장소(운영: Neon), D-073
 
 
 def _clean_url(url: str | None) -> str:

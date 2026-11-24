@@ -3,7 +3,7 @@
 {% block content %}
 {# 첫 클릭 결과(D-059): 본인만. 정답 위치는 끝난 뒤에만 보여 준다. AI 값은 실제 1회 실행 기록이 있을 때만 #}
 {% set snap = ch.snapshot %}{% set m = mine.metrics %}
-<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">60초 챌린지</a><span aria-hidden="true">›</span><span>첫 클릭 결과</span></nav>
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>첫 클릭 결과</span></nav>
 <p class="cm-kind"><span class="cm-badge">첫 클릭</span><span class="cm-kind-chip">{{ ch.site_key }}</span></p>
 <h1 class="page-title">{{ ch.goal }}</h1>
 <p class="fc-verdict fc-{{ a.result }}" data-testid="fc-verdict">{{ result_text.get(a.result, a.result) }}</p>

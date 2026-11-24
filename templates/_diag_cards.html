@@ -15,6 +15,12 @@
         <span class="diag-meta">{{ c.created }}</span>
       </span>
     </a>
+    {% if c.d.status not in ('preparing', 'queued', 'running') and (can_write is not defined or can_write) %}
+    <form class="diag-card-del" method="post" action="{{ url_for('delete_diagnosis', diagnosis_id=c.d.diagnosis_id) }}"
+          onsubmit="return confirm('이 진단을 지울까요? 목록·공유 링크·커뮤니티 공개·챌린지에서 바로 사라지고 되돌릴 수 없습니다.')">
+      <button class="text-link" type="submit" data-testid="delete-diagnosis">지우기</button>
+    </form>
+    {% endif %}
   </li>
   {% endfor %}
 </ul>

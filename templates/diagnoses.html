@@ -23,8 +23,24 @@
       {%- if quality.rate is not none %}, 판정과 같음 {{ quality.rate }}%{% endif %}{% if quality.unsure %}, 판단 보류 {{ quality.unsure }}건{% endif %}{% if quality.split %}, 검수자 의견 갈림 {{ quality.split }}건{% endif %}</p>
     {% endif %}
   </div>
+  {% if cards or q or page > 1 %}
+  <form class="rl-search" method="get" action="{{ url_for('diagnoses_page') }}" role="search" data-testid="diagnosis-search">
+    <label class="sr" for="dg-q">사이트 주소로 찾기</label>
+    <input class="me-input" type="search" id="dg-q" name="q" value="{{ q }}" maxlength="100" placeholder="사이트 주소나 이름으로 찾기">
+    <button class="me-btn" type="submit">찾기</button>
+  </form>
+  {% endif %}
   {% if cards %}
   {% include "_diag_cards.html" %}
+  {% if page > 1 or has_next %}
+  <nav class="pager" aria-label="진단 목록 쪽" data-testid="diagnosis-pager">
+    {% if page > 1 %}<a class="me-btn" href="{{ url_for('diagnoses_page', q=q or none, page=page - 1) }}">← 이전</a>{% endif %}
+    <span class="pager-pos">{{ page }}쪽</span>
+    {% if has_next %}<a class="me-btn" href="{{ url_for('diagnoses_page', q=q or none, page=page + 1) }}">다음 →</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% elif q %}
+  <div class="empty-state"><p>‘{{ q }}’에 맞는 진단이 없습니다. <a class="text-link" href="{{ url_for('diagnoses_page') }}">전체 보기</a></p></div>
   {% else %}
   <div class="empty-state" data-testid="diagnoses-empty"><p>아직 진단이 없습니다. 위에 사이트 주소를 넣어 첫 진단을 시작하세요.</p></div>
   {% endif %}

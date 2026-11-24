@@ -58,6 +58,7 @@ SCHEMA = """
         created_at TEXT NOT NULL, hidden_at TEXT, hidden_reason TEXT, deleted_at TEXT);
     CREATE INDEX IF NOT EXISTS hub_comments_report ON hub_comments(diagnosis_id, created_at);
     CREATE INDEX IF NOT EXISTS hub_comments_author ON hub_comments(author_id, created_at);
+    CREATE TABLE IF NOT EXISTS hub_comment_edits (comment_id TEXT PRIMARY KEY, edited_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS hub_agrees (comment_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at TEXT NOT NULL,
         PRIMARY KEY (comment_id, user_id));
     CREATE TABLE IF NOT EXISTS hub_flags (
@@ -404,9 +405,13 @@ def threads(root: Path, diagnosis_id: str, viewer_id: str | None = None) -> list
         mine = {r["comment_id"] for r in conn.execute(
             "SELECT a.comment_id FROM hub_agrees a JOIN hub_comments c ON c.id = a.comment_id WHERE c.diagnosis_id = ? "
             "AND a.user_id = ?", (diagnosis_id, viewer_id or "")).fetchall()}
+        edits = {r["comment_id"]: r["edited_at"] for r in conn.execute(
+            "SELECT e.comment_id, e.edited_at FROM hub_comment_edits e JOIN hub_comments c ON c.id = e.comment_id "
+            "WHERE c.diagnosis_id = ?", (diagnosis_id,)).fetchall()}
     by_id = {}
     for r in rows:
         r["agrees"], r["agreed"], r["replies"] = agrees.get(r["id"], 0), r["id"] in mine, []
+        r["edited_at"] = edits.get(r["id"])
         r["gone"] = bool(r["hidden_at"] or r["deleted_at"])
         r["mine"] = bool(viewer_id) and r["author_id"] == viewer_id
         by_id[r["id"]] = r
@@ -438,6 +443,36 @@ def delete_comment(root: Path, comment_id: str, user_id: str) -> None:
     with _db(root) as conn:
         conn.execute("UPDATE hub_comments SET deleted_at = ? WHERE id = ?", (_now(), comment_id))
         conn.commit()
+
+
+def edit_comment(root: Path, comment_id: str, user_id: str, body: str) -> dict:
+    """내 의견 고치기(D-075). 숨김·삭제된 의견은 고칠 수 없다. 고친 시각을 남기고 화면에 '고침'으로 보인다."""
+    c = comment(root, comment_id)
+    if not c or c["author_id"] != user_id or c.get("deleted_at") or c.get("hidden_at"):
+        raise PermissionError("내가 쓴 의견만 고칠 수 있습니다.")
+    body = (body or "").strip()
+    if not 1 <= len(body) <= 2000:
+        raise HubError("의견은 1~2,000자로 적어 주세요.")
+    with _db(root) as conn:
+        conn.execute("UPDATE hub_comments SET body = ? WHERE id = ?", (body, comment_id))
+        conn.execute("INSERT INTO hub_comment_edits (comment_id, edited_at) VALUES (?, ?) "
+                     "ON CONFLICT (comment_id) DO UPDATE SET edited_at = excluded.edited_at", (comment_id, _now()))
+        conn.commit()
+    return c
+
+
+def admin_unhide(root: Path, comment_id: str) -> None:
+    """관리자가 숨긴 의견을 다시 보이게 한다(D-075). 신고 기록은 그대로다."""
+    with _db(root) as conn:
+        conn.execute("UPDATE hub_comments SET hidden_at = NULL, hidden_reason = NULL WHERE id = ?", (comment_id,))
+        conn.commit()
+
+
+def hidden_comments(root: Path, limit: int = 50) -> list:
+    with _db(root) as conn:
+        rows = conn.execute("SELECT * FROM hub_comments WHERE hidden_at IS NOT NULL AND deleted_at IS NULL ORDER BY hidden_at DESC LIMIT ?",
+                            (limit,)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def flag(root: Path, comment_id: str, user_id: str, reason: str) -> None:
@@ -488,16 +523,21 @@ def set_issue_status(root: Path, diagnosis_id: str, anchor: str, status: str, us
 
 
 def issue_statuses(root: Path, diagnosis_id: str) -> dict:
-    """문제 위치 → {latest, history}. 기록은 지우지 않고 덧붙인다."""
+    """문제 위치 → {latest, claim, history}. 기록은 지우지 않고 덧붙인다.
+    latest(공식 상태)는 진단 소유 공간의 기록만이다. '운영자라고 밝힌' 사용자의 기록은 신원 확인이 없어 claim으로 따로 두고,
+    공식 상태·미해결 목록을 바꾸지 않는다(D-073). claim은 마지막 공식 기록보다 나중 것만 보인다."""
     with _db(root) as conn:
         rows = [dict(r) for r in conn.execute("SELECT * FROM hub_issue_status WHERE diagnosis_id = ? ORDER BY created_at",
                                               (diagnosis_id,)).fetchall()]
     out: dict = {}
     for r in rows:
         r["status_text"] = ISSUE_STATUS.get(r["status"], r["status"])
-        e = out.setdefault(r["anchor"], {"history": []})
+        e = out.setdefault(r["anchor"], {"history": [], "latest": None, "claim": None})
         e["history"].append(r)
-        e["latest"] = r
+        if r["as_operator"]:
+            e["claim"] = r
+        else:
+            e["latest"], e["claim"] = r, None
     return out
 
 
@@ -660,7 +700,35 @@ def _post(row) -> dict:
 
 
 def can_view_post(post: dict, user: dict | None, is_team: bool) -> bool:
+    if post["status"] == "deleted":  # 지운 글(D-075)은 아무에게도 열리지 않는다
+        return False
     return post["is_public"] or is_team or bool(user and post["author_id"] == user["id"])
+
+
+def can_delete_post(post: dict, user: dict | None, is_team: bool) -> bool:
+    """글쓴이 본인, 또는 운영팀(사용자 글 관리 포함). 운영팀 시드 글은 파일로 관리하므로 화면에서 지우지 않는다."""
+    if not user or post.get("seed_key") or post["status"] == "deleted":
+        return False
+    return post["author_id"] == user["id"] or is_team
+
+
+def delete_post(root: Path, slug: str, user: dict, is_team: bool) -> None:
+    """글 지우기(D-075): 목록·검색·사이트맵·상세에서 빠진다. 댓글 행은 남지만 글이 열리지 않아 보이지 않는다."""
+    post = get_post(root, slug)
+    if not post or not can_delete_post(post, user, is_team):
+        raise PermissionError("이 글을 지울 권한이 없습니다.")
+    with _db(root) as conn:
+        conn.execute("UPDATE hub_posts SET status = 'deleted', visibility = 'private', updated_at = ?, "
+                     "internal_note = ? WHERE id = ?",
+                     (_now(), f"deleted_by={user['id']}" + ("(team)" if post["author_id"] != user["id"] else ""), post["id"]))
+        conn.commit()
+
+
+def my_posts(root: Path, user_id: str) -> list:
+    with _db(root) as conn:
+        rows = conn.execute("SELECT * FROM hub_posts WHERE author_id = ? AND status <> 'deleted' ORDER BY created_at DESC",
+                            (user_id,)).fetchall()
+    return [_post(r) for r in rows]
 
 
 def can_edit_post(post: dict, user: dict | None, is_team: bool) -> bool:
@@ -790,7 +858,7 @@ def list_posts(root: Path, q: str = "", kind: str = "", tag: str = "", sort: str
     with _db(root) as conn:
         rows = [_post(r) for r in conn.execute("SELECT * FROM hub_posts").fetchall()]
     team_view = scope == "team" and is_team
-    pool = [p for p in rows if p["is_public"] != team_view]
+    pool = [p for p in rows if p["is_public"] != team_view and p["status"] != "deleted"]
     ql = q.lower().strip()
     filtered = [p for p in pool if (not ql or ql in _post_text(p)) and (not tag or tag in p["tags"])]
     kind_counts = {k: sum(1 for p in filtered if p["kind"] == k) for k in POST_KINDS}

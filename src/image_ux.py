@@ -275,6 +275,16 @@ def get(root: Path, aid: str, owner: str) -> dict | None:
     return d
 
 
+def claim(root: Path, guest: str, owner: str) -> int:
+    """로그인 전 익명 공간(쿠키 해시)으로 만든 분석 기록을 계정 소유로 옮긴다(D-073)."""
+    if not guest or not owner or guest == owner:
+        return 0
+    with _db(root) as conn:
+        n = conn.execute("UPDATE image_analyses SET owner = ? WHERE owner = ?", (owner, guest)).rowcount
+        conn.commit()
+    return n or 0
+
+
 def mine(root: Path, owner: str, limit: int = 20) -> list:
     if not owner:
         return []

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from src import challenge, community_hub, diagnosis
+from src import challenge, community_hub, diagnosis, platform_db
 from tests.test_accounts_pg import PgLoginBase, setUpModule, tearDownModule  # noqa: F401 — 같은 내장 Postgres
 
 pytestmark = pytest.mark.unit
@@ -200,7 +200,7 @@ class ChallengeOpsTest(ChallengeFlowTest):
                          (challenge._iso(challenge._now() - timedelta(days=31)), aid))
             conn.commit()
         challenge._purged_at.clear()
-        challenge._purged_at[next(iter(challenge._ready))] = challenge._now()  # 자동 삭제가 아직 안 돈 상태
+        challenge._purged_at[platform_db.database_url() or str(platform_db.db_path(self.root))] = challenge._now()  # 자동 삭제가 아직 안 돈 상태(purge_if_due와 같은 열쇠 — _ready에는 다른 테스트 모듈의 DB도 들어 있을 수 있다)
         self.assertEqual(guest.get(f"/c/{cid}/a/{aid}").status_code, 404)  # 그래도 만료 기록은 안 보인다
         self.assertNotIn(aid, guest.get("/challenges/mine").get_data(as_text=True))
         self.assertEqual(guest.get("/internal/challenge-purge").status_code, 404)  # 비밀값 없으면 없는 주소

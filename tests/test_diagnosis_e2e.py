@@ -109,7 +109,7 @@ class DiagnosisE2ETest(unittest.TestCase):
             page.wait_for_url(re.compile(r"/d/D\d{8}T\d{6}_[0-9a-f]{6}$"), timeout=5000, wait_until="commit")
             diag_url = page.url
             page.wait_for_selector("#task-review", timeout=90000)
-            self.assertIn("과제 검토 대기", page.inner_text("[data-testid=diagnosis-status]"))
+            self.assertIn("과제 실행 전", page.inner_text("[data-testid=diagnosis-status]"))  # D-074
             self.assertGreaterEqual(page.locator(".start-shot img").count(), 1)  # 관찰한 첫 화면(실제 파일)
             goals = page.locator(".task-goal[name^=goal_]")
             self.assertEqual(goals.count(), 2)
@@ -118,8 +118,10 @@ class DiagnosisE2ETest(unittest.TestCase):
             # 과제 문장 수정 + 직접 추가(AC-6). 켠 과제 수가 버튼 옆에 바로 반영된다
             pricing = page.locator(".task-goal[name^=goal_]").nth(1)
             pricing.fill("'Pricing' 요금제를 서로 비교한다")
+            page.click("[data-add-task]")  # D-074: '직접 과제 추가'를 눌러야 입력칸이 열린다
             page.fill("#new_goal_1", "'Docs' 페이지에서 설치 안내를 찾는다")
             self.assertEqual(page.inner_text("[data-count]"), "3")
+            self.assertEqual(page.inner_text("#task-review button[type=submit]").strip(), "과제 3개 실행")  # 버튼 문구가 선택 수를 따른다
             page.click("#task-review button[type=submit]")
             page.click("#run-confirm [data-confirm]")  # D-033 실행 전 확인
 

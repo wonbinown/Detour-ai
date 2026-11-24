@@ -33,7 +33,7 @@ class CommunityError(ValueError):
 
 
 def _conn(root: Path):
-    return contextlib.closing(platform_db.connect(root))
+    return contextlib.closing(platform_db.account_db(root))  # 계정 저장소(운영: Neon), D-073
 
 
 # ── 사이트 공동 페이지(PLAT-08) ──

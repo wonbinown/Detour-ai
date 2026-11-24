@@ -134,6 +134,12 @@ MIGRATIONS = [
             choice TEXT NOT NULL CHECK (choice IN ('agree', 'disagree', 'unsure')), reason TEXT, created_at TEXT NOT NULL);
         CREATE INDEX shared_reviews_contribution ON shared_reviews(contribution_id);
     """),
+    # projects는 인스턴스마다 다시 만드는 색인이라, 사람이 고른 분류는 따로 둔다(D-073). 운영에서는 계정 저장소(Neon)에 같은 표가 있다
+    (7, "D-073/D-075: project category and display name move out of the rebuilt index", """
+        CREATE TABLE project_settings (project_id TEXT PRIMARY KEY, category TEXT, name TEXT, set_by TEXT, set_at TEXT NOT NULL);
+        INSERT INTO project_settings (project_id, category, set_at)
+            SELECT id, category, created_at FROM projects WHERE category != 'uncategorized';
+    """),
 ]
 
 
@@ -179,7 +185,57 @@ ACCOUNT_SCHEMA = """
         role TEXT NOT NULL CHECK (role IN ('admin', 'editor', 'viewer')), token_hash TEXT NOT NULL UNIQUE,
         created_by TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
         accepted_at TEXT, accepted_by TEXT, revoked_at TEXT);
-    CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)
+    CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    -- 사이트 카탈로그·데이터 제공·공동 연구·프로젝트 분류(D-073). 다시 셀 원본 파일이 없는 사용자 데이터라 계정 저장소에 둔다.
+    -- 열 순서는 SQLite 마이그레이션 4~7과 같다(위치로 넣는 INSERT가 있다)
+    CREATE TABLE IF NOT EXISTS institutions (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT, status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending', 'approved', 'rejected')),
+        created_by TEXT, created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sites (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, institution_id TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')), note TEXT,
+        created_by TEXT, created_at TEXT NOT NULL, reviewed_by TEXT, reviewed_at TEXT, review_note TEXT);
+    CREATE TABLE IF NOT EXISTS site_origins (
+        site_id TEXT NOT NULL, origin TEXT NOT NULL, path_prefix TEXT NOT NULL DEFAULT '', PRIMARY KEY (site_id, origin, path_prefix));
+    CREATE INDEX IF NOT EXISTS site_origins_origin ON site_origins(origin);
+    CREATE TABLE IF NOT EXISTS project_site_links (
+        project_id TEXT PRIMARY KEY, site_id TEXT NOT NULL, linked_by TEXT, linked_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS project_site_history (
+        id BIGSERIAL PRIMARY KEY, project_id TEXT NOT NULL, site_id TEXT, action TEXT NOT NULL, actor TEXT, at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS project_settings (project_id TEXT PRIMARY KEY, category TEXT, name TEXT, set_by TEXT, set_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS contributions (
+        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, source_run_id TEXT NOT NULL,
+        target_kind TEXT NOT NULL CHECK (target_kind IN ('site', 'group')), target_id TEXT NOT NULL, site_id TEXT,
+        include_steps INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'owner_pending', 'review_pending', 'approved', 'changes_requested', 'rejected', 'withdrawn')),
+        payload_json TEXT NOT NULL, removed_json TEXT, policy_version TEXT NOT NULL,
+        created_by TEXT NOT NULL, created_at TEXT NOT NULL, owner_approved_by TEXT, owner_approved_at TEXT,
+        reviewed_by TEXT, reviewed_at TEXT, review_note TEXT, withdrawn_by TEXT, withdrawn_at TEXT);
+    CREATE INDEX IF NOT EXISTS contributions_workspace ON contributions(workspace_id, created_at);
+    CREATE INDEX IF NOT EXISTS contributions_site ON contributions(site_id, status);
+    CREATE TABLE IF NOT EXISTS consent_grants (
+        contribution_id TEXT NOT NULL, purpose TEXT NOT NULL, policy_version TEXT NOT NULL,
+        granted_by TEXT NOT NULL, granted_at TEXT NOT NULL, withdrawn_at TEXT, PRIMARY KEY (contribution_id, purpose));
+    CREATE TABLE IF NOT EXISTS lineage_edges (
+        source_ref TEXT NOT NULL, derived_ref TEXT NOT NULL, purpose TEXT NOT NULL, at TEXT NOT NULL,
+        PRIMARY KEY (source_ref, derived_ref, purpose));
+    CREATE TABLE IF NOT EXISTS research_groups (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, purpose TEXT NOT NULL, created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')), data_purposes TEXT NOT NULL, condition_note TEXT);
+    CREATE TABLE IF NOT EXISTS research_group_sites (group_id TEXT NOT NULL, site_id TEXT NOT NULL, PRIMARY KEY (group_id, site_id));
+    CREATE TABLE IF NOT EXISTS research_members (
+        group_id TEXT NOT NULL, user_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('coordinator', 'reviewer', 'member')), joined_at TEXT NOT NULL, PRIMARY KEY (group_id, user_id));
+    CREATE TABLE IF NOT EXISTS group_invites (
+        id TEXT PRIMARY KEY, group_id TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('reviewer', 'member')),
+        token_hash TEXT NOT NULL UNIQUE, created_by TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+        used_at TEXT, used_by TEXT, revoked_at TEXT);
+    CREATE TABLE IF NOT EXISTS shared_reviews (
+        id BIGSERIAL PRIMARY KEY, contribution_id TEXT NOT NULL, group_id TEXT NOT NULL, reviewer_id TEXT NOT NULL,
+        choice TEXT NOT NULL CHECK (choice IN ('agree', 'disagree', 'unsure')), reason TEXT, created_at TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS shared_reviews_contribution ON shared_reviews(contribution_id)
 """
 _pg_ready: set = set()
 
@@ -350,10 +406,17 @@ def sync(project_root: Path, conn: sqlite3.Connection | None = None) -> dict:
     try:
         links = {}  # path_run_id → (diagnosis_id, task_id): 진단의 현재 과제가 가리키는 실행만(다시 수행하면 새 실행)
         diag_ws = {}  # diagnosis_id → workspace_id(없으면 ‘이 컴퓨터’)
+        deleted_runs = set()
         known_d = {r["diagnosis_id"]: r["source_mtime"] for r in conn.execute("SELECT diagnosis_id, source_mtime FROM diagnosis_index")}
         for d in sorted((root / "data" / "diagnoses").glob("*/diagnosis.json")):
             diag = _read_json(d)
             if not diag or not diag.get("diagnosis_id"):
+                continue
+            if diag.get("deleted_at"):  # 소유자가 지운 진단(D-075): 색인에서 빼고 그 실행도 프로젝트에 세지 않는다
+                conn.execute("DELETE FROM diagnosis_index WHERE diagnosis_id = ?", (diag["diagnosis_id"],))
+                for t in diag.get("tasks") or []:
+                    if isinstance(t, dict) and t.get("path_run_id"):
+                        deleted_runs.add(t["path_run_id"])
                 continue
             diag_ws[diag["diagnosis_id"]] = diag.get("workspace_id") or LOCAL_WORKSPACE
             for t in diag.get("tasks") or []:
@@ -381,6 +444,9 @@ def sync(project_root: Path, conn: sqlite3.Connection | None = None) -> dict:
                    for r in conn.execute("SELECT path_run_id, source_mtime, diagnosis_id, task_id FROM run_index")}
         for pr_path in sorted((root / "data" / "path_runs").glob("*/path_result.json")):
             run_id = pr_path.parent.name
+            if run_id in deleted_runs:
+                conn.execute("DELETE FROM run_index WHERE path_run_id = ?", (run_id,))
+                continue
             mtime = _mtime(pr_path, root / "data" / "judgements" / run_id / "judgement.json")
             link = links.get(run_id, (None, None))
             if known_r.get(run_id) == (mtime, *link):
@@ -424,6 +490,31 @@ def _diagnosis_counts(conn: sqlite3.Connection, diagnosis_id: str, project_root:
     return out
 
 
+def project_settings(project_root: Path, project_ids: list) -> dict:
+    """사람이 고른 프로젝트 분류·표시 이름(D-073, D-075). 색인(projects)은 인스턴스마다 다시 만들어지므로 계정 저장소에서 읽는다.
+    project_id → {"category", "name"}(정하지 않은 값은 None)."""
+    ids = [i for i in project_ids if i]
+    if not ids:
+        return {}
+    with contextlib.closing(account_db(project_root)) as conn:
+        rows = conn.execute("SELECT project_id, category, name FROM project_settings WHERE project_id IN (%s)" % ",".join("?" * len(ids)),
+                            ids).fetchall()
+    return {r["project_id"]: {"category": r["category"], "name": r["name"]} for r in rows}
+
+
+def save_project_setting(project_root: Path, project_id: str, actor: str | None, **values) -> None:
+    """category 또는 name 하나를 저장한다(다른 값은 그대로). name=None이면 원래 이름(주소)으로 돌아간다."""
+    (key, value), = values.items()
+    if key not in ("category", "name"):
+        raise ValueError(key)
+    with contextlib.closing(account_db(project_root)) as conn:
+        conn.execute(f"INSERT INTO project_settings (project_id, {key}, set_by, set_at) VALUES (?, ?, ?, ?) "
+                     f"ON CONFLICT(project_id) DO UPDATE SET {key} = excluded.{key}, set_by = excluded.set_by, set_at = excluded.set_at",
+                     (project_id, value, actor, _now()))
+        audit(conn, f"set_project_{key}", "ok", actor, f"{project_id}:{value or ''}"[:200])
+        conn.commit()
+
+
 def list_projects(project_root: Path, workspace_id: str = LOCAL_WORKSPACE) -> list:
     with contextlib.closing(connect(project_root)) as conn:
         sync(project_root, conn)
@@ -432,6 +523,8 @@ def list_projects(project_root: Path, workspace_id: str = LOCAL_WORKSPACE) -> li
             diags = conn.execute("SELECT * FROM diagnosis_index WHERE project_id = ? ORDER BY created_at DESC", (p["id"],)).fetchall()
             runs = conn.execute("SELECT COUNT(*) AS n, SUM(mock) AS m, MAX(started_at) AS last FROM run_index WHERE project_id = ?",
                                 (p["id"],)).fetchone()
+            if not diags and not runs["n"]:  # 진단을 모두 지운 사이트(D-075)
+                continue
             last_diag = diags[0] if diags else None
             out.append({
                 "id": p["id"], "name": p["name"], "origin": p["origin"], "category": p["category"],
@@ -439,6 +532,11 @@ def list_projects(project_root: Path, workspace_id: str = LOCAL_WORKSPACE) -> li
                 "last_activity": max(filter(None, [last_diag["created_at"] if last_diag else None, runs["last"]]), default=""),
                 "last_diagnosis": ({**dict(last_diag), **_diagnosis_counts(conn, last_diag["diagnosis_id"])} if last_diag else None),
             })
+    chosen = project_settings(project_root, [p["id"] for p in out])
+    for p in out:
+        mine = chosen.get(p["id"]) or {}
+        p["category"] = mine.get("category") or "uncategorized"
+        p["host_name"], p["name"] = p["name"], mine.get("name") or p["name"]
     out.sort(key=lambda r: r["last_activity"] or "", reverse=True)
     return out
 
@@ -457,8 +555,10 @@ def get_project(project_root: Path, project_id: str, recent: int = 5, workspace_
                 for r in conn.execute("SELECT * FROM run_index WHERE project_id = ? ORDER BY started_at DESC LIMIT ?",
                                       (project_id, recent))]
         total_runs = conn.execute("SELECT COUNT(*) FROM run_index WHERE project_id = ?", (project_id,)).fetchone()[0]
-    return {"id": p["id"], "name": p["name"], "origin": p["origin"], "host": urlparse(p["origin"]).netloc,
-            "category": p["category"], "workspace_id": p["workspace_id"],
+    mine = project_settings(project_root, [p["id"]]).get(p["id"]) or {}
+    return {"id": p["id"], "name": mine.get("name") or p["name"], "host_name": p["name"], "origin": p["origin"],
+            "host": urlparse(p["origin"]).netloc,
+            "category": mine.get("category") or "uncategorized", "workspace_id": p["workspace_id"],
             "diagnoses": diags, "recent_runs": runs, "total_runs": total_runs,
             "rediagnose_url": diags[0]["url"] if diags and diags[0]["url"] else p["origin"] + "/"}
 
@@ -672,6 +772,19 @@ def create_workspace(project_root: Path, user_id: str, name: str) -> str:
         audit(conn, "create_workspace", "ok", user_id, ws_id)
         conn.commit()
     return ws_id
+
+
+def rename_workspace(project_root: Path, actor_id: str, workspace_id: str, name: str) -> None:
+    """작업 공간 이름 바꾸기(D-075): owner·admin만."""
+    name = " ".join((name or "").split())[:60]
+    if not name:
+        raise AuthError("공간 이름을 입력해 주세요.")
+    if role_in(project_root, actor_id, workspace_id) not in MANAGE_ROLES:
+        raise AuthError("소유자·관리자만 공간 이름을 바꿀 수 있습니다.")
+    with contextlib.closing(account_db(project_root)) as conn:
+        conn.execute("UPDATE workspaces SET name = ? WHERE id = ?", (name, workspace_id))
+        audit(conn, "rename_workspace", "ok", actor_id, workspace_id)
+        conn.commit()
 
 
 def create_invite(project_root: Path, actor_id: str, workspace_id: str, email: str, role: str) -> str:

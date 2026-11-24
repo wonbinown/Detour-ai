@@ -67,6 +67,8 @@
 .diag-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
 .diag-thumb-empty { display: grid; place-items: center; height: 100%; font: 700 30px/1 var(--sign); color: var(--ink-2); }
 .diag-card-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.diag-card-del { display: flex; justify-content: flex-end; margin-top: 4px; }
+.diag-card-del .text-link { background: none; border: 0; padding: 4px 2px; font-size: var(--fs-s); color: var(--ink-2); cursor: pointer; }
 .diag-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .diag-site { font-weight: 600; font-size: 17px; }
 .diag-headline { font-weight: 600; color: var(--ink); }
@@ -453,3 +455,103 @@
 .tabs a { padding: 10px 2px; min-height: 44px; color: var(--ink-2); text-decoration: none; }
 .tabs a[aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--amber); }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-s); }
+
+/* ── 과제 검토 화면(D-074) ──
+   색은 이 화면(body.is-taskreview)에서만 기존 토큰 값을 바꿔 쓴다(다른 화면 영향 없음, 어두운 테마는 그대로):
+   --paper 바탕 #F7F7F3 · --sheet 카드 #FFFFFF · --ink 본문·실행 버튼 #191B16 · --ink-2 보조 글자 #5B6054 · --rule 구분선 #DADDD3.
+   '사람 확인 필요' 라벨만 --human-bg #FFF3D6 / --human-ink #694600(기존 토큰에 맞는 값이 없어 새로 둠). */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) body.is-taskreview { --paper: #F7F7F3; --sheet: #FFFFFF; --ink: #191B16; --ink-2: #5B6054; --rule: #DADDD3; --human-bg: #FFF3D6; --human-ink: #694600; }
+}
+:root[data-theme="light"] body.is-taskreview { --paper: #F7F7F3; --sheet: #FFFFFF; --ink: #191B16; --ink-2: #5B6054; --rule: #DADDD3; --human-bg: #FFF3D6; --human-ink: #694600; }
+
+.tr-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 20px; border-bottom: 1px solid var(--rule); }
+.tr-tabs > span { display: contents; }
+.tr-tab { display: inline-flex; align-items: baseline; gap: 8px; min-height: 44px; padding: 10px 14px 9px; font-weight: 600; color: var(--ink-2);
+  text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.tr-tab:hover { color: var(--ink); }
+.tr-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tr-tab-n { font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.tr:not(.tr-js) .tr-tab[aria-selected] { color: var(--ink); border-bottom-color: transparent; } /* JS 없음: 둘 다 그냥 링크 */
+.tr:not(.tr-js) .tr-check { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--rule); }
+
+/* 과제 선택: 왼쪽 과제·실행, 오른쪽 추천 근거·첫 화면 */
+.tr .review-layout { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
+.tr .task-edit { border: 1px solid var(--rule); }
+.tr .task-edit:has(input[name=enabled]:checked) { border-color: var(--ink); }
+.tr .task-edit-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; }
+.tr .task-edit-body > .task-reasons-note { grid-column: 2; }
+.tr .task-goal { background: var(--sheet); }
+.tr-no { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--ink); color: var(--on-ink);
+  font: 700 13px/1 var(--sign); letter-spacing: .02em; flex: none; }
+.tr-no-none { background: var(--mute-bg); color: var(--ink-2); }
+.tr-add-btn { margin: -10px 0 18px; }
+.tr .task-add { padding: 14px 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-card); }
+.tr .review-footer { position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding-bottom: 12px; }
+.tr-run { min-width: 10.5em; }
+.tr-side-title { font: 600 var(--fs-m)/1.4 var(--body); margin: 6px 0 10px; }
+.tr-why-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.tr-why-list > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; background: var(--sheet);
+  border: 1px solid var(--rule); border-radius: var(--r-card); }
+.tr-why-list > li.is-on { border-color: var(--ink); }
+.tr-why-list .task-evidence { margin: 0; color: var(--ink); }
+.tr-why-list .task-reasons { margin-top: 4px; color: var(--ink-2); }
+.tr-shot { margin: 0; }
+.tr-shot.start-shot img { max-width: none; }
+.tr-stage { position: relative; }
+.tr-mark { position: absolute; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); pointer-events: none; }
+.tr-mark b { position: absolute; left: -2px; top: -2px; transform: translate(-40%, -60%); min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px;
+  display: grid; place-items: center; background: var(--ink); color: var(--on-ink); font: 700 12px/1 var(--sign); box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
+/* 화면 맨 위에 붙은 근거는 번호를 상자 아래에 단다(그림 밖으로 잘리지 않게) */
+.tr-mark.near-top b { top: auto; bottom: -2px; transform: translate(-40%, 60%); }
+.tr-mark.is-on { border-width: 3px; background: rgba(25,27,22,.08); }
+.tr-pick .tr-shot { position: sticky; top: 16px; }
+
+/* 첫 화면 점검 */
+.tr-check { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 32px; align-items: start; }
+.tr-check-head .section-title { margin: 0 0 4px; }
+.tr-check-sum { font-weight: 600; font-size: var(--fs-l); margin: 8px 0 2px; }
+.tr-check-head { margin-bottom: 14px; }
+.tr-items { display: grid; gap: 8px; }
+.tr-item { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-card); }
+.tr-item[open] { border-color: var(--ink); }
+.tr-item > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 12px 14px; list-style: none; }
+.tr-item > summary::-webkit-details-marker { display: none; }
+.tr-item > summary::after { content: "펼치기"; margin-left: auto; font-size: 13px; color: var(--ink-2); }
+.tr-item[open] > summary::after { content: "접기"; }
+.tr-item > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--r-card); }
+.tr-item-title { font-weight: 600; }
+.tr-item .sub { margin-left: 0; }
+.tr-label { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--mute-bg); color: var(--ink-2); }
+.tr-label.tr-human { background: var(--human-bg, var(--amber-bg)); color: var(--human-ink, var(--amber-ink)); }
+.tr-detail { margin: 0; padding: 0 14px 12px; display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 6px 12px; font-size: var(--fs-s); }
+.tr-detail dt { color: var(--ink-2); }
+.tr-detail dd { margin: 0; overflow-wrap: anywhere; }
+.tr-ev { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tr-ev li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tr-ev code { padding: 0 6px; border-radius: 4px; background: var(--paper); font-size: 12px; color: var(--ink); }
+.tr-muted { color: var(--ink-2); }
+.tr-more { margin: 0 14px 12px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: var(--fs-s); }
+.tr-more > summary { cursor: pointer; color: var(--ink-2); }
+.tr-more .tr-detail { padding: 8px 0 0; }
+.tr-extra { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--rule); display: grid; gap: 8px; }
+.tr-extra-title { font: 600 var(--fs-m)/1.4 var(--body); margin: 0; }
+.tr-extra-title .sub { margin-left: 6px; }
+.tr-extra-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-s); }
+.tr-extra-list li { display: grid; grid-template-columns: 10em minmax(0, 1fr); gap: 10px; }
+.tr-extra-k { color: var(--ink-2); }
+.tr-check-shot { position: sticky; top: 16px; }
+
+@media (max-width: 760px) {
+  .tr .review-layout, .tr-check { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .tr-pick .tr-shot, .tr-check-shot { position: static; }
+  .tr-check-shot { order: -1; }
+  .tr-detail, .tr-extra-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .tr-detail dt { margin-top: 6px; }
+  /* 휴대폰: 두 보기를 한 줄에, 실행 영역은 낮게(가려지는 과제를 줄인다) */
+  .tr-tab { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 10px; line-height: 1.35; }
+  .tr .lede { margin-bottom: 16px; }
+  .tr .review-footer { gap: 6px; padding-top: 10px; }
+  .tr .review-footer .small { margin: 0; font-size: 13px; }
+  .tr-run { width: 100%; }
+}

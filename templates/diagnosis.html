@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% set flow_step = v.flow_step %}
 {% set flow_labels = ['주소 입력', '과제 검토', '수행', '리포트'] %}
-{% block title %}{{ v.d.site }} — {{ v.status_text }} · DETOUR AI{% endblock %}
+{% block title %}{{ v.d.site }} — {{ '과제 실행 전' if v.d.status == 'ready' else v.status_text }} · DETOUR AI{% endblock %}
+{% block body_attr %}{% if v.d.status == 'ready' %} class="is-taskreview"{% endif %}{% endblock %}
 {% block content %}
 <p class="sr" id="diagnosis-announcer" aria-live="polite" aria-atomic="true"></p>
 <div id="diagnosis-body" data-testid="diagnosis-body"

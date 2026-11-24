@@ -14,7 +14,7 @@
       {% if project_id %}<a href="{{ url_for('project_detail', project_id=project_id) }}" data-testid="diagnosis-project-link">이 사이트의 프로젝트</a>{% endif %}
     </p>
   </div>
-  <span class="chip chip-{{ v.tone }} chip-lg" data-testid="diagnosis-status" data-announce="{{ v.announce }}{% if d.status in ('queued', 'running') %}, 과제 {{ v.progress.total }}개 중 {{ v.progress.done }}개 끝남{% endif %}">{{ v.status_text }}{% if d.status in ('queued', 'running') %} {{ v.progress.done }}/{{ v.progress.total }}{% endif %}</span>
+  <span class="chip chip-{{ v.tone }} chip-lg" data-testid="diagnosis-status" data-announce="{{ v.announce }}{% if d.status in ('queued', 'running') %}, 과제 {{ v.progress.total }}개 중 {{ v.progress.done }}개 끝남{% endif %}">{{ '과제 실행 전' if d.status == 'ready' else v.status_text }}{% if d.status in ('queued', 'running') %} {{ v.progress.done }}/{{ v.progress.total }}{% endif %}</span>
 </header>
 
 {# ───────────── 준비: 관찰 → 과제 찾기 → 성공 기준 ───────────── #}
@@ -73,64 +73,100 @@
       var t = setInterval(function () { n -= 1; c.textContent = n; if (n <= 0) { clearInterval(t); f.submit(); } }, 1000);
       f.querySelector("[data-lab-cancel]").addEventListener("click", function () { clearInterval(t); f.hidden = true; }); })();</script>
     {% endif %}{% endif %}
-<section class="review-layout" aria-labelledby="review-title">
-  <div class="review-side">
-    {% if v.observation_url %}
-    <figure class="start-shot sticky" data-evidence-stage><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면"><figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %}: {{ d.start_title }}{% endif %}</figcaption></figure>
-    {% endif %}
+{# 과제 검토(D-074): 기본은 '과제 선택'. 왼쪽(모바일은 위) 과제·실행 버튼, 오른쪽(모바일은 아래) 추천 근거·첫 화면.
+   '첫 화면 점검'은 같은 화면의 두 번째 보기. JS가 없으면 두 보기가 차례로 모두 보인다(탭은 그냥 링크) #}
+{% set qtop = quick_ux_for(d) %}{% set qv = quick_ux_view(qtop) if qtop else None %}
+{% set run_n = v.rows|selectattr('task.enabled')|selectattr('editable')|list|length %}
+<div class="tr" data-tr>
+  {% if qv %}
+  <div class="tr-tabs" role="tablist" aria-label="과제 검토 보기">
+    <a class="tr-tab" role="tab" id="tab-task-pick" href="#task-pick" aria-controls="task-pick" aria-selected="true" data-tr-tab>과제 선택
+      <span class="tr-tab-n">추천 {{ v.rows|selectattr('editable')|list|length }}개</span></a>
+    <span role="presentation" data-testid="quick-check-jump"><a class="tr-tab" role="tab" id="tab-quick-check" href="#quick-check" aria-controls="quick-check" aria-selected="false" data-tr-tab>첫 화면 점검
+      <span class="tr-tab-n">{% if qv.found %}사람이 확인할 항목 {{ qv.found|length }}개{% else %}찾은 문제 없음{% endif %}</span></a></span>
   </div>
-  <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="review-main" id="task-review" data-max="{{ v.max_tasks }}">
-    <h2 class="section-title" id="review-title">수행할 과제를 고르세요</h2>
-    <p class="lede">첫 화면에서 찾은 근거로 짐작한 과제입니다. 사용자가 실제로 쓸 말로 고쳐도 되고, 직접 추가해도 됩니다. 한 번에 최대 {{ v.max_tasks }}개까지 수행합니다.</p>
-    {% set qtop = quick_ux_for(d) %}{% if qtop %}<p class="notice qx-jump" data-testid="quick-check-jump">AI가 과제를 수행하기 전에, 첫 화면 자동 점검 결과({% if qtop.findings %}개선할 점 {{ qtop.findings|length }}가지{% else %}찾은 문제 없음{% endif %})를 먼저 볼 수 있습니다. <a class="text-link" href="#quick-check">점검 결과 보기</a></p>{% endif %}
-    {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
-    {% if not v.rows %}
-    <p class="notice">첫 화면에서 뚜렷한 과제 후보를 찾지 못했습니다. 아래에 과제를 직접 적어 시작할 수 있습니다.</p>
-    {% endif %}
-    <ul class="task-edit-list">
-      {% for r in v.rows %}{% set t = r.task %}
-      <li class="task-edit{% if not r.editable %} is-disabled{% endif %}" data-enter{% if r.evidence %} data-evidence='{{ r.evidence|tojson|forceescape }}'{% endif %}>
-        <label class="switch">
-          <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not r.editable %}disabled{% endif %}
-            aria-label="과제 {{ loop.index }} 수행: {{ t.goal }}"{% if r.reasons %} aria-describedby="reasons-{{ t.task_id }}"{% endif %}>
-          <span class="switch-ui" aria-hidden="true"></span>
-        </label>
-        <div class="task-edit-body">
-          <input class="task-goal" type="text" name="goal_{{ t.task_id }}" value="{{ t.goal }}" maxlength="120"
-            aria-label="과제 {{ loop.index }} 문장" {% if r.reasons %}aria-describedby="reasons-{{ t.task_id }}"{% endif %} {% if not r.editable %}disabled{% endif %}>
-          {% if r.reasons %}
-          <ul class="task-reasons" id="reasons-{{ t.task_id }}">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
-          {% endif %}
-          {% if not r.editable %}<p class="task-reasons-note">검증에서 제외된 과제라 수행할 수 없습니다.</p>{% endif %}
-          {% if r.evidence %}<p class="task-evidence">화면 근거: {% for e in r.evidence %}‘{{ e.text or '이름 없는 요소' }}’{% if not loop.last %}, {% endif %}{% endfor %} <span class="sub">과제를 가리키면 첫 화면에 위치가 표시됩니다</span></p>{% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-    <div class="task-add">
-      <label class="field-label" for="new_goal_1">직접 추가할 과제 <span class="sub">선택 사항. 사용자가 이 사이트에서 하려는 일을 한 문장으로</span></label>
-      <input class="task-goal" type="text" id="new_goal_1" name="new_goal" maxlength="120" placeholder="예: 환불 규정을 확인한다">
-      <input class="task-goal" type="text" name="new_goal" maxlength="120" aria-label="직접 추가할 과제 2">
-    </div>
-    <div class="review-footer">
-      <p class="field-error" data-hint role="status" hidden></p>
-      <p class="small" data-testid="run-estimate">과제 <span data-count>{{ v.rows|selectattr('task.enabled')|list|length }}</span>개를 수행합니다. 과제마다 1~2분 걸리고, 수행 중에는 이 화면을 닫아도 됩니다.</p>
-      <button class="btn solid" type="submit">진단 시작</button>
-    </div>
-    {# 실행 전 확인(D-033 AC U4): JS가 있을 때만 띄운다. 없으면 지금처럼 바로 시작 #}
-    <dialog class="ac-dialog" id="run-confirm" aria-labelledby="rc-title">
-      <h2 id="rc-title">실행 전에 확인하세요</h2>
-      <ul class="ac-checklist">
-        <li><span>대상 <b>{{ d.site }}</b>에 실제 브라우저로 접속합니다.</span></li>
-        <li><span>과제 <b data-confirm-count>0</b>개를 차례로 수행합니다. 과제마다 1~2분 걸립니다.</span></li>
-        <li><span>AI 호출은 최대 <b>{{ d.max_calls }}회</b>에서 멈춥니다.</span></li>
-        <li class="no"><span>로그인·결제·제출·회원가입은 하지 않습니다.</span></li>
+  {% endif %}
+
+  <section class="review-layout tr-panel tr-pick" id="task-pick" role="tabpanel" aria-labelledby="{{ 'tab-task-pick' if qv else 'review-title' }}">
+    <form method="post" action="{{ url_for('start_diagnosis', diagnosis_id=d.diagnosis_id) }}" class="review-main" id="task-review" data-max="{{ v.max_tasks }}">
+      <h2 class="section-title" id="review-title">수행할 과제를 고르세요</h2>
+      <p class="lede">첫 화면에서 짐작한 과제입니다. 사용자가 실제로 쓸 말로 고쳐도 됩니다. 한 번에 최대 {{ v.max_tasks }}개까지 수행합니다.</p>
+      {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
+      {% if not v.rows %}
+      <p class="notice">첫 화면에서 뚜렷한 과제 후보를 찾지 못했습니다. ‘직접 과제 추가’로 과제를 적어 시작할 수 있습니다.</p>
+      {% endif %}
+      <ul class="task-edit-list">
+        {% for r in v.rows %}{% set t = r.task %}
+        <li class="task-edit{% if not r.editable %} is-disabled{% endif %}" data-enter data-task-no="{{ loop.index }}">
+          <label class="switch">
+            <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not r.editable %}disabled{% endif %}
+              aria-label="과제 {{ loop.index }} 수행: {{ t.goal }}"{% if r.reasons or r.evidence %} aria-describedby="why-{{ t.task_id }}"{% endif %}>
+            <span class="switch-ui" aria-hidden="true"></span>
+          </label>
+          <div class="task-edit-body">
+            <span class="tr-no" aria-hidden="true">{{ loop.index }}</span>
+            <input class="task-goal" type="text" name="goal_{{ t.task_id }}" value="{{ t.goal }}" maxlength="120"
+              aria-label="과제 {{ loop.index }} 문장" {% if r.reasons or r.evidence %}aria-describedby="why-{{ t.task_id }}"{% endif %} {% if not r.editable %}disabled{% endif %}>
+            {% if not r.editable %}<p class="task-reasons-note">검증에서 제외된 과제라 수행할 수 없습니다.</p>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
       </ul>
-      <p class="small">페이지 글자와 화면이 LLM 제공자로 전송됩니다. 수행 중에 ‘수행 멈추기’로 멈출 수 있습니다(지금 과제는 끝까지 기록한 뒤 멈춥니다).</p>
-      <div class="ac-dialog-acts"><button type="button" class="btn line" data-cancel>취소</button><button type="button" class="btn solid" data-confirm>실행 시작</button></div>
-    </dialog>
-  </form>
-</section>
+      <button class="btn line sm tr-add-btn" type="button" data-add-task aria-expanded="false" aria-controls="task-add">+ 직접 과제 추가</button>
+      <div class="task-add" id="task-add" data-task-add hidden>
+        <label class="field-label" for="new_goal_1">직접 추가할 과제 <span class="sub">사용자가 이 사이트에서 하려는 일을 한 문장으로</span></label>
+        <input class="task-goal" type="text" id="new_goal_1" name="new_goal" maxlength="120" placeholder="예: 환불 규정을 확인한다">
+        <input class="task-goal" type="text" name="new_goal" maxlength="120" aria-label="직접 추가할 과제 2">
+      </div>
+      <noscript><style>.task-add[hidden] { display: grid !important; } .tr-add-btn { display: none !important; }</style></noscript>
+      <div class="review-footer">
+        <p class="field-error" data-hint role="status" hidden></p>
+        <p class="small" data-testid="run-estimate">과제 <span data-count>{{ run_n }}</span>개를 수행합니다. 과제마다 1~2분 걸리고, 수행 중에는 이 화면을 닫아도 됩니다.</p>
+        <button class="btn solid tr-run" type="submit" data-run-button>과제 {{ run_n }}개 실행</button>
+      </div>
+      {# 실행 전 확인(D-033 AC U4): JS가 있을 때만 띄운다. 없으면 지금처럼 바로 시작 #}
+      <dialog class="ac-dialog" id="run-confirm" aria-labelledby="rc-title">
+        <h2 id="rc-title">실행 전에 확인하세요</h2>
+        <ul class="ac-checklist">
+          <li><span>대상 <b>{{ d.site }}</b>에 실제 브라우저로 접속합니다.</span></li>
+          <li><span>과제 <b data-confirm-count>0</b>개를 차례로 수행합니다. 과제마다 1~2분 걸립니다.</span></li>
+          <li><span>AI 호출은 최대 <b>{{ d.max_calls }}회</b>에서 멈춥니다.</span></li>
+          <li class="no"><span>로그인·결제·제출·회원가입은 하지 않습니다.</span></li>
+        </ul>
+        <p class="small">페이지 글자와 화면이 LLM 제공자로 전송됩니다. 수행 중에 ‘수행 멈추기’로 멈출 수 있습니다(지금 과제는 끝까지 기록한 뒤 멈춥니다).</p>
+        <div class="ac-dialog-acts"><button type="button" class="btn line" data-cancel>취소</button><button type="button" class="btn solid" data-confirm>실행 시작</button></div>
+      </dialog>
+    </form>
+
+    <aside class="review-side tr-why" aria-labelledby="why-title">
+      <h2 class="tr-side-title" id="why-title">추천 근거</h2>
+      {% if v.rows %}
+      <ol class="tr-why-list">
+        {% for r in v.rows %}{% set t = r.task %}
+        <li id="why-{{ t.task_id }}" data-why-no="{{ loop.index }}"><span class="tr-no" aria-hidden="true">{{ loop.index }}</span>
+          <div>
+            {% if r.evidence %}<p class="task-evidence">화면 근거: {% for e in r.evidence %}‘{{ e.text or '이름 없는 요소' }}’{% if not loop.last %}, {% endif %}{% endfor %}</p>
+            {% elif t.source == 'user' %}<p class="task-evidence">직접 적은 과제입니다.</p>
+            {% else %}<p class="task-evidence">첫 화면에서 위치를 짚을 수 있는 근거 요소가 기록되지 않았습니다.</p>{% endif %}
+            {% if r.reasons %}<ul class="task-reasons">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="small">추천한 과제가 없습니다.</p>{% endif %}
+      {% if v.observation_url %}
+      <figure class="start-shot tr-shot" data-evidence-stage>
+        <div class="tr-stage"><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면">
+          {% for r in v.rows %}{% set no = loop.index %}{% for e in r.evidence %}<span class="tr-mark{{ ' near-top' if e.top < 4 }}" data-mark-task="{{ no }}" aria-hidden="true"
+            style="left: {{ e.left }}%; top: {{ e.top }}%; width: {{ [e.width, 0.6]|max }}%; height: {{ [e.height, 0.6]|max }}%;"><b>{{ no }}</b></span>{% endfor %}{% endfor %}</div>
+        <figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %}: {{ d.start_title }}{% endif %}{% if v.rows|selectattr('evidence')|list %}. 번호는 위 과제 번호와 같습니다.{% endif %}</figcaption>
+      </figure>
+      {% endif %}
+    </aside>
+  </section>
+
+  {% if qv %}{% include "_task_review_check.html" %}{% endif %}
+</div>
 
 {# ───────────── 수행 중 / 대기 ───────────── #}
 {% elif d.status in ('queued', 'running') %}
@@ -332,5 +368,5 @@
   <p>이 진단의 관찰·수행 기록으로 이 사이트에 어울리는 새 기능 두 개를 제안하고, 바로 눌러 볼 수 있는 데모로 만듭니다.</p>
   <a class="btn solid sm" href="{{ url_for('lab_set', diagnosis_id=d.diagnosis_id) }}">기능 제안 보기</a></section>
 {% endif %}
-{% if d.status in ('ready', 'completed', 'interrupted') %}{% set q = quick_ux_for(d) %}{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}{% endif %}
+{% if d.status in ('completed', 'interrupted') %}{% set q = quick_ux_for(d) %}{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}{% endif %}
 {% if hub is defined and hub %}{% include "_community_panel.html" %}{% endif %}

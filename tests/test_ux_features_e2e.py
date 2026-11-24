@@ -255,7 +255,7 @@ class UxFeaturesE2E(base.UserScenarioE2E):  # 모듈로 가져와 상속(기존 
             self._diagnose(page, self.site_base + "/index.html")
             jump = page.locator("[data-testid=quick-check-jump]")
             self.assertTrue(jump.is_visible())
-            self.assertIn("첫 화면 자동 점검", jump.inner_text())
+            self.assertIn("첫 화면 점검", jump.inner_text())  # D-074: 과제 검토의 두 번째 보기(탭)
             jump.locator("a").click()
             page.wait_for_timeout(300)
             self.assertTrue(page.locator("#quick-check").is_visible())

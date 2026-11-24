@@ -195,6 +195,38 @@ class QuickUxTest(unittest.TestCase):
                 self.assertTrue(f[k], (f["key"], k))
 
 
+class TaskReviewCheckViewTest(unittest.TestCase):
+    """D-074 과제 검토 '첫 화면 점검' 표시값: 같은 글자·다른 주소만 있으면 사람이 확인할 항목은 0개, 예전 결과도 그린다."""
+
+    def evidence(self):
+        def el(i, text, href, x, y, w=120, h=30):
+            return {"element_id": f"E-{i:04d}", "tag": "a", "role": "link", "text": text, "href": href, "visible": True,
+                    "in_viewport": True, "is_interactive": True, "bounding_box": {"x": x, "y": y, "width": w, "height": h}}
+        below = {**el(2, "주문 조회", "https://shop.example/track", 10, 900), "in_viewport": False}  # 스크롤해야 보이는 요소
+        return {"page": {"url": "https://shop.example/", "title": "예시 상점 - 주문", "viewport": {"width": 1280, "height": 800}},
+                "elements": [el(1, "주문 조회", "https://shop.example/orders", 10, 10), below],
+                "content_blocks": [{"tag": "h1", "text": "예시 상점"}]}
+
+    def test_dup_only_is_extra_not_counted(self):
+        q = quick_ux.check(self.evidence())
+        self.assertEqual([f["key"] for f in q["findings"]], ["dup"])  # 판정(점검 결과)은 그대로
+        v = quick_ux.review_view(q)
+        self.assertEqual(v["found"], [])
+        self.assertEqual(v["dup"]["key"], "dup")
+        self.assertEqual(v["interactive"], 2)
+        self.assertEqual([e["no"] for e in v["dup"]["evidence"]], [1, None])  # 첫 화면 밖 요소는 번호 없음
+
+    def test_old_result_without_new_fields(self):
+        q = quick_ux.check(self.evidence())
+        q.pop("counts")
+        for f in q["findings"]:
+            f.pop("verify")
+        v = quick_ux.review_view(q)
+        self.assertIsNone(v["interactive"])
+        self.assertEqual(v["dup"]["verify"], "사람 확인 필요")  # 예전 키(certainty)로 대신 읽는다
+        self.assertIsNone(quick_ux.review_view(None))
+
+
 class QuotaRefundTest(unittest.TestCase):
     def test_site_blocked_tasks_are_refunded_like_access_blocked_preparation(self):
         from src import cloud_runner

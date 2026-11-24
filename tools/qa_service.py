@@ -104,7 +104,8 @@ def check_diagnoses(page, base, issues, shots):
         label = f"diagnosis {did} ({diag['site']})"
         check_page(page, f"{base}/d/{did}", issues, label, shot=shots / f"diag_{did}.png")
         shown_status = page.inner_text("[data-testid=diagnosis-status]")
-        expected_status = diagnosis_view.STATUS_TEXT[diag["status"]]
+        # 과제 검토 화면은 '과제 실행 전'으로 보인다(D-074). 다른 화면의 목록 표기는 STATUS_TEXT 그대로
+        expected_status = "과제 실행 전" if diag["status"] == "ready" else diagnosis_view.STATUS_TEXT[diag["status"]]
         if not shown_status.strip().startswith(expected_status):
             issues.append(f"{label}: 화면 상태 '{shown_status}' != 저장 상태 '{expected_status}'")
         task_pages = []

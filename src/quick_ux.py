@@ -172,11 +172,51 @@ def check(evidence: dict) -> dict:
     else:
         summary = f"첫 화면 관찰 기록(누를 수 있는 요소 {len(els)}개)에서 자동으로 확인한 항목에서는 문제를 찾지 못했습니다."
     return {"summary": summary, "strengths": strengths[:3], "findings": findings, "viewport": vp,
+            "counts": {"interactive": len(els), "first_screen": len(first)},  # 화면 표시용(D-074 추가 관찰). 판정에는 쓰지 않는다
             "page": {"url": page.get("url"), "title": title, "captured_at": page.get("captured_at")},
             "checked": ["페이지 제목", "링크·버튼 이름(글자·aria-label)", "목적이 드러나지 않는 이름", "같은 이름 다른 목적지",
                         "첫 화면 누를 곳 크기(24px)", "첫 화면 선택지 수"],
             "not_checked": ["이미지 대체 텍스트(alt)", "h1 등 제목 구조(숨긴 제목은 관찰 기록에 없음)", "입력칸 레이블 연결", "명도 대비",
                             "키보드 조작·초점 표시", "모바일 화면"]}
+
+
+EXTRA_KEYS = ("dup", "dense")  # 문제 수에 세지 않고 '추가 관찰'로 보여 주는 항목(D-074)
+
+
+def _view_item(f: dict, vw: float, vh: float) -> dict:
+    """한 항목을 화면용으로: 위치가 기록된 근거에만 1부터 번호를 붙인다(스크린샷 표시와 설명이 같은 번호)."""
+    ev, n = [], 0
+    for e in f.get("evidence") or []:
+        b = e.get("box")
+        mark = None
+        if b and len(b) == 4 and vw and vh:
+            n += 1
+            mark = {"left": round(b[0] / vw * 100, 2), "top": round(b[1] / vh * 100, 2),
+                    "width": round(max(b[2], 6) / vw * 100, 2), "height": round(max(b[3], 6) / vh * 100, 2)}
+        ev.append({"no": n if mark else None, "text": e.get("text") or "(이름 없음)", "mark": mark})
+    verify = f.get("verify") or f.get("certainty") or ""
+    return {"key": f.get("key"), "level": f.get("level"), "title": f.get("title") or "", "verify": verify,
+            "human": verify == "사람 확인 필요", "fact": f.get("fact") or "", "evidence": ev,
+            "marked": sum(1 for e in ev if e["mark"]), "check": f.get("exceptions") or "",
+            "impact": f.get("impact") or "", "basis": f.get("basis") or "", "fix": f.get("fix") or "", "code": f.get("code") or ""}
+
+
+def review_view(q: dict | None) -> dict | None:
+    """과제 검토 화면의 '첫 화면 점검' 표시값(D-074). check() 결과를 나누기만 하고 새 판단을 만들지 않는다.
+    같은 글자·다른 주소(dup)와 첫 화면 선택지 수(dense)는 '추가 관찰'로 옮겨 사람이 확인할 항목 수에서 뺀다.
+    예전 형식의 결과(counts·verify 없음)도 그릴 수 있게 빠진 값은 비워 둔다."""
+    if not q:
+        return None
+    vp = q.get("viewport") or {}
+    vw, vh = vp.get("width") or 1280, vp.get("height") or 800
+    items = [_view_item(f, vw, vh) for f in q.get("findings") or []]
+    counts = q.get("counts") or {}
+    return {"found": [i for i in items if i["key"] not in EXTRA_KEYS],
+            "dup": next((i for i in items if i["key"] == "dup"), None),
+            "dense": next((i for i in items if i["key"] == "dense"), None),
+            "interactive": counts.get("interactive"), "first_screen": counts.get("first_screen"),
+            "strengths": q.get("strengths") or [], "checked": q.get("checked") or [], "not_checked": q.get("not_checked") or [],
+            "viewport": {"width": vw, "height": vh}}
 
 
 def for_diagnosis(root: Path, diag: dict) -> dict | None:

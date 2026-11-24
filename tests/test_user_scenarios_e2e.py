@@ -168,7 +168,7 @@ class UserScenarioE2E(unittest.TestCase):
         owner.check("[data-testid=pii-confirm]")
         owner.locator("[data-testid=publish-form] button[type=submit]").click()
         owner.wait_for_load_state()
-        owner.locator("a:has-text('60초 챌린지 만들기')").first.click()
+        owner.locator("a:has-text('사람 vs AI 챌린지 만들기')").first.click()
         owner.wait_for_url(f"**/d/{did}/challenge")
         owner.locator("button:has-text('챌린지 만들기')").first.click()
         owner.wait_for_url("**/c/*")
@@ -206,7 +206,8 @@ class UserScenarioE2E(unittest.TestCase):
                   and e["box"][3] > 10 and abs((e["box"][0] + e["box"][2] / 2) - (go0[0] + go0[2] / 2)) > 30
                   and e["box"][1] + e["box"][3] < 800)
         self._click_natural(guest, un[0] + un[2] / 2, un[1] + un[3] / 2)
-        guest.wait_for_function("() => document.querySelector('[data-msg]').innerText.includes('AI가 지나가지 않아')", timeout=5000)
+        # D-067: 경로 밖 선택은 '기록됐어요'로 안내한다(오답 처리 없음). 입력칸·검색이면 그 제한을 함께 알린다
+        guest.wait_for_function("() => document.querySelector('[data-msg]').innerText.includes('기록됐어요')", timeout=5000)
         for pg in pages[:-1]:
             time.sleep(0.5)  # 사람 속도(초당 5회 제한 아래)
             x, y, w, h = pg["go"]["box"]

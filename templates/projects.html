@@ -2,7 +2,8 @@
 {% block title %}프로젝트 — DETOUR AI{% endblock %}
 {% block content %}
 <h1 class="page-title">프로젝트</h1>
-<p class="lede">사이트마다 하나씩, {{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 한 진단과 과제 실행을 모아 보여 줍니다. 진단을 하면 사이트별로 자동으로 생깁니다.</p>
+<p class="lede">사이트마다 하나씩, {{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 한 진단과 과제 실행을 모아 보여 줍니다. 진단을 하면 사이트별로 자동으로 생깁니다.
+  <a class="text-link" href="{{ url_for('task_sets_page') }}" data-testid="task-sets-link">저장한 과제 세트 보기</a></p>
 {# 분류 필터(PLAT-03, D-036) #}
 <nav class="cat-filter" aria-label="분류" data-testid="category-filter">
   <a href="{{ url_for('projects') }}"{% if not category %} aria-current="true"{% endif %}>전체</a>

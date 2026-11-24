@@ -106,3 +106,24 @@ class DemoSeedTest(PgLoginBase):
         diag = {"diagnosis_id": "D20261117T000000_abcdef", "status": "completed", "visibility": "community"}
         task = {"task_id": "T-001", "status": "done", "path_run_id": RUN}
         self.assertEqual(challenge.eligibility(self.root, diag, task)["reason"], "offscreen")
+
+    def test_play_feedback_limits_load_failure_and_start_image(self):
+        """D-067: 입력칸·검색은 제한으로 안내, 화면을 못 받은 시도는 집계 제외, 시작 화면만 공개 주소로."""
+        self.assertEqual(challenge.limited_control({"role": "textbox"}), "text_input")
+        self.assertEqual(challenge.limited_control({"role": "button", "text": "검색"}), "search")
+        self.assertIsNone(challenge.limited_control({"role": "a", "text": "외환"}))
+        self.build()
+        guest = self.visitor()
+        self.assertIn("chx-cards", guest.get("/challenges").get_data(as_text=True))
+        make = guest.get("/challenges/new")
+        self.assertEqual(make.status_code, 200)
+        self.assertIn('data-testid="create-login"', make.get_data(as_text=True))  # 만들기는 로그인한 사람만(CHALLENGE-02 AC-5), 플레이는 누구나
+        start = guest.get(f"/c/{CID}/start.png")
+        self.assertEqual((start.status_code, start.data[:4]), (200, b"\x89PNG"))
+        self.assertEqual(guest.get(f"/c/{CID}/img/1").status_code, 404)  # 다른 화면은 진행 중인 본인 시도로만
+        aid = guest.post(f"/c/{CID}/start", data={"consent": "yes"}).headers["Location"].rsplit("/", 1)[1]
+        r = guest.post(f"/c/{CID}/a/{aid}/events", json={"events": [{"seq": 1, "cid": "x", "t_ms": 0, "kind": "load_failed"}]})
+        self.assertEqual(r.status_code, 200)
+        a = challenge.get_attempt(self.root, aid)
+        self.assertEqual((a["status"], a["void_reason"]), ("voided", "load_failed"))  # 시간 초과·포기로 세지 않는다
+        self.assertIn("저장 화면을 불러오지 못해", guest.get(f"/c/{CID}/a/{aid}").get_data(as_text=True))
