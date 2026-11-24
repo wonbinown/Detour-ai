@@ -48,6 +48,11 @@ class TaskRulesTest(unittest.TestCase):
         for ok in ("검색창 위치를 찾는다", "인기 검색어 순위를 확인한다", "고객센터 운영시간을 확인한다", "이번 학기 수강신청 일정을 찾는다"):
             self.assertFalse(task_validator.needs_text_input(ok), ok)
             self.assertIsNone(task_validator.vague_target(ok), ok)
+        # '원하는'이 다른 낱말 안에 들어 있으면 막연한 말이 아니다(D-079: '지원하는 예방접종 사업'이 거절되던 문제)
+        for ok in ("나라가 비용을 지원하는 예방접종 사업을 찾는다", "삭제한 글을 복원하는 방법을 찾는다", "국민청원하는 절차를 찾는다"):
+            self.assertIsNone(task_validator.vague_target(ok), ok)
+        self.assertEqual(task_validator.vague_target("원하는 상품을 고른다"), "원하는")
+        self.assertEqual(task_validator.vague_target("내가 원하는 강의를 찾는다"), "원하는")
 
     def test_rules_reject_unrunnable_tasks_but_keep_reasons(self):
         for goal, code in ((SEARCH, "needs_text_input"), (NEWS, "vague_target")):
