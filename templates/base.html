@@ -44,8 +44,12 @@
     <nav class="side-group appnav" aria-label="내 작업">
       <h2>내 작업</h2>
       <a href="{{ url_for('diagnoses_page') }}"{% if here in ('diagnoses_page', 'diagnosis_page', 'diagnosis_task') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg>진단</a>
+      {# 비로그인 방문자에게는 빈 '프로젝트·과제 기록'을 보이지 않는다(D-082, 광고 심사에서 빈 화면으로 보임).
+         익명으로 진단한 방문자는 '진단' 화면에서 자기 리포트로 들어간다 #}
+      {% if current_user or not auth_on %}
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail', 'task_set_page', 'task_set_compare') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z"/></svg>프로젝트</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>과제 기록</a>
+      {% endif %}
     </nav>
     {% endif %}
     <nav class="side-group appnav" aria-label="둘러보기" data-testid="nav-community">
@@ -121,8 +125,10 @@
       <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
       <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
       <a href="{{ url_for('about_page') }}">소개</a>
+      {% if current_user or not auth_on %}
       <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>
       <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
+      {% endif %}
       {% if can_write %}<a class="btn line sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endif %}
       {% if login_optional and not current_user %}
       <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>

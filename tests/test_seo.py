@@ -212,6 +212,18 @@ class AdsensePagePolicyTest(SeoTest):
         self.assertIn('href="/auth/login"', aside[aside.index('data-testid="workspace"'):])
         self.assertIn('href="/about"', aside)
 
+    def test_guest_menu_has_no_empty_projects_or_task_records(self):
+        # D-082: 광고 심사·비로그인 방문자에게 빈 '프로젝트·과제 기록' 메뉴를 보이지 않는다. '진단'은 남긴다
+        with patch.object(access, "login_optional", return_value=True), patch.object(access, "enabled", return_value=True):
+            for path in ("/community", "/explore", "/about"):
+                html = self.page(path, web_app.app.test_client())[4]
+                with self.subTest(path=path):
+                    self.assertNotIn('href="/projects"', html)
+                    self.assertNotIn('href="/runs"', html)
+            aside = html[html.index('<aside class="sidebar"'):html.index("</aside>")] if '<aside class="sidebar"' in html else ""
+            if aside:
+                self.assertIn('href="/diagnoses"', aside)
+
 
 if __name__ == "__main__":
     unittest.main()
