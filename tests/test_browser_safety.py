@@ -183,6 +183,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._html(f'<h1>img</h1><a href="/page">next</a><img src="http://localhost:{p}/secret.png">')
         elif self.path == "/js-post":
             self._html("<h1>js</h1><a href='/page'>next</a><script>fetch('/api/write',{method:'POST',body:'x'})</script>")
+        elif self.path == "/js-read-post":
+            # 목록을 POST로 불러오는 사이트(D-080): 같은 사이트의 조회는 통과, 쓰기 주소는 계속 막힌다
+            self._html("<h1>list</h1><a href='/page'>next</a><ul id='l'></ul><script>"
+                       "fetch('/api/goods/list',{method:'POST',body:'{\"page\":1}'});"
+                       "fetch('/api/cart/add',{method:'POST',body:'x'});</script>")
         elif self.path == "/login-page":
             self._html('<h1>Home</h1><a href="/login">로그인</a> <a href="/docs">Docs</a>')
         else:
@@ -239,6 +244,20 @@ class BrowserSafetyTest(unittest.TestCase):
 
     def test_page_script_post_never_reaches_server(self):
         observer.run_observer(f"{self.base}/js-post", headless=True, project_root=self.tmp, policy=self.policy)
+        self.assertNotIn("POST", [h[0] for h in _Handler.hits])
+
+    def test_same_site_list_post_passes_but_write_post_does_not(self):
+        out = observer.run_observer(f"{self.base}/js-read-post", headless=True, project_root=self.tmp, policy=self.policy)
+        posts = [h[1] for h in _Handler.hits if h[0] == "POST"]
+        self.assertIn("/api/goods/list", posts)
+        self.assertNotIn("/api/cart/add", posts)
+        evidence = json.loads((self.tmp / "data" / "runs" / out["run_id"] / "evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual(evidence["network_guard"]["read_posts_allowed"], 1)
+        self.assertIn("write_method_blocked:POST", evidence["network_guard"]["blocked_by_reason"])
+
+    def test_read_post_can_be_turned_off(self):
+        policy = NetworkPolicy(allowed_ports=frozenset(), allow_hosts=frozenset({"127.0.0.1"}), allow_read_post=False)
+        observer.run_observer(f"{self.base}/js-read-post", headless=True, project_root=self.tmp, policy=policy)
         self.assertNotIn("POST", [h[0] for h in _Handler.hits])
 
     def test_observer_rejects_unsafe_start_url_with_default_policy(self):

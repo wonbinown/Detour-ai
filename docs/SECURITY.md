@@ -9,8 +9,8 @@
 | 사전 차단 | 웹 앱이 브라우저를 띄우기 **전에** 거절(400 `unsafe_url`) | `web_app._unsafe_url_reason` | `WebAppUnsafeUrlTest`, UI E2E |
 | 리다이렉트 우회 | 3xx 응답이면 체인 전체(최대 5홉)를 `max_redirects=0`으로 직접 따라가며 모든 목적지 검사 후에만 브라우저에 전달. 실험으로 확인: Playwright route는 브라우저가 따라가는 리다이렉트 홉을 다시 가로채지 않음 | `install_network_guard` | 1홉·다단 리다이렉트 실제 브라우저 테스트(내부 요청 0건 확인) |
 | 서브리소스 SSRF | 이미지·스크립트 등 모든 http(s) 요청에 같은 정책 | 같음 | `<img src=내부>` 테스트 |
-| 외부 상태 변경(쓰기) | GET/HEAD 외 모든 요청(POST/PUT/PATCH/DELETE…) 차단 — 폼 제출·JS fetch 포함 | 같음 | 페이지 JS POST가 서버에 도달하지 않음 확인 |
-| 위험 클릭 | 로그인·가입·결제·주문·삭제·제출·전송·예약 등 라벨, logout/delete/checkout 등 href, mailto/tel 등 스킴, POST 폼 submit을 **클릭 전에** 차단. 차단 사실은 다음 Step에 `blocked_by_policy`로 전달 | `check_action` + Executor | Gateway 단위 7개 + 실제 브라우저(서버에 /login 요청 0건) |
+| 외부 상태 변경(쓰기) | GET/HEAD 외 요청(POST/PUT/PATCH/DELETE…) 차단 — 폼 제출·페이지 이동 포함. 예외(D-080): 지금 열린 페이지와 같은 사이트로 가는 화면 뒤 데이터 요청(xhr/fetch) POST 중 주소에 쓰기·계정·결제 낱말이 없고 GraphQL mutation이 아닌 것(목록 조회용)만 통과, 건수 기록 | 같음 | 쓰기 주소 POST(/api/cart/add)는 서버에 도달하지 않고 목록 조회 POST만 도달함 확인 |
+| 위험 클릭 | 로그인·가입·결제·주문·삭제·제출·전송·예약 등 라벨, logout/delete/checkout 등 href, mailto/tel 등 스킴, POST 폼 submit을 **클릭 전에** 차단. 링크 카드(60자 넘는 글)는 앞 40자만 라벨 검사, href는 전부 검사(D-080). 차단 사실은 다음 Step에 `blocked_by_policy`로 전달 | `check_action` + Executor | Gateway 단위 7개 + 실제 브라우저(서버에 /login 요청 0건) |
 | 최종 위치 | 각 Step 시작과 관찰 후 현재 URL 재검사 | `check_final_url` | — |
 | 무한 실행 | 최대 8 Step, 실행 시간 예산 300초(DETOUR_MAX_RUN_SECONDS), LLM 재시도 2회 | Executor | 시간 예산 테스트 |
 | 실행 격리 | 실행마다 새 브라우저 컨텍스트(쿠키·저장소 분리), 다운로드 금지, DNS 캐시는 실행 단위 | Observer/Executor | — |

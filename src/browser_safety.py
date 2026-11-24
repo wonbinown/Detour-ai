@@ -35,6 +35,53 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 DEFAULT_ALLOWED_PORTS = frozenset({80, 443})
 SAFE_METHODS = frozenset({"GET", "HEAD"})
+
+# 목록 조회용 POST(D-080): 상품·강좌 목록을 POST로 불러오는 사이트가 있다(운영 점검 2026-11-23: 29CM 70건·K-MOOC 7건이
+# 막혀 목록이 비었다). 아래를 모두 만족하는 요청만 통과시킨다 — 페이지 이동·폼 제출·다른 사이트·쓰기처럼 보이는 주소는 계속 막는다.
+#   화면 뒤 데이터 요청(xhr/fetch) · POST · 페이지 이동이 아님 · 지금 열린 페이지와 같은 사이트 · 주소에 쓰기/계정/결제 낱말이 없음 ·
+#   GraphQL 변경(mutation)이 아님
+READ_POST_RESOURCE_TYPES = frozenset({"xhr", "fetch"})
+_WRITE_URL_RE = re.compile(
+    r"(?<![a-z])(write|create|insert|update|modify|edit|save|submit|delete|remove|del|post|put|comment|reply|review|like|unlike|"
+    r"follow|subscribe|unsubscribe|join|register|signup|sign-up|signin|sign-in|login|logout|log-in|auth|oauth|token|session|"
+    r"password|passwd|account|member|cart|basket|order|checkout|pay|payment|purchase|coupon|point|wish|withdraw|transfer|"
+    r"cancel|reserve|booking|apply|upload|send|vote|report)(?![a-z])",
+    re.IGNORECASE,
+)
+_GRAPHQL_MUTATION_RE = re.compile(r'(^|["{\s])mutation[\s{(]', re.IGNORECASE)
+# 국가 도메인의 2단계 이름(co.kr·go.kr 등): 같은 사이트 판단에서 마지막 세 부분을 본다
+_SECOND_LEVEL_LABELS = frozenset({"co", "or", "go", "ac", "ne", "re", "pe", "ms", "hs", "es", "sc", "kg", "com", "net", "org", "gov", "edu"})
+
+
+def site_of(host: str | None) -> str:
+    """같은 사이트 판단용 이름: api.29cm.co.kr → 29cm.co.kr, docs.github.com → github.com. IP는 그대로."""
+    h = (host or "").lower().rstrip(".")
+    try:
+        ipaddress.ip_address(h.strip("[]"))
+        return h
+    except ValueError:
+        pass
+    parts = h.split(".")
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in _SECOND_LEVEL_LABELS:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def read_post_decision(method: str, resource_type: str, is_navigation: bool, url: str, page_url: str | None,
+                       post_data: str | None) -> str | None:
+    """목록 조회용 POST로 보고 통과시킬 수 있으면 None, 아니면 막는 이유."""
+    if method.upper() != "POST":
+        return "not_post"
+    if is_navigation or resource_type not in READ_POST_RESOURCE_TYPES:
+        return "not_data_request"
+    if not page_url or site_of(urlparse(url).hostname) != site_of(urlparse(page_url).hostname):
+        return "other_site"
+    parsed = urlparse(url)
+    if _WRITE_URL_RE.search(f"{parsed.path}?{parsed.query}"):
+        return "write_like_url"
+    if post_data and _GRAPHQL_MUTATION_RE.search(post_data[:2000]):
+        return "graphql_mutation"
+    return None
 MAX_REDIRECT_HOPS = 5
 
 # 이름으로 바로 거부하는 메타데이터 호스트(해석 결과와 무관하게 거부).
@@ -101,6 +148,7 @@ class NetworkPolicy:
     allowed_ports: frozenset = DEFAULT_ALLOWED_PORTS
     allow_hosts: frozenset = frozenset()          # 해석 결과 검사를 건너뛸 호스트(테스트 전용)
     block_non_get: bool = True
+    allow_read_post: bool = True                  # 같은 사이트의 목록 조회용 POST는 통과(D-080). False면 예전처럼 전부 막음
     resolver: Resolver = default_resolver
     _cache: dict = field(default_factory=dict, repr=False)
 
@@ -169,6 +217,7 @@ class GuardLog:
     blocked: list = field(default_factory=list)   # 정책 차단: [{url, method, reason, resource_type}]
     fetch_failures: list = field(default_factory=list)  # 정책과 무관한 네트워크/페이지 종료 실패
     allowed_count: int = 0
+    read_posts: list = field(default_factory=list)  # 통과시킨 목록 조회용 POST: [{url}] (D-080)
 
     def summary(self) -> dict:
         reasons: dict = {}
@@ -179,6 +228,7 @@ class GuardLog:
             "blocked_requests": len(self.blocked),
             "blocked_by_reason": reasons,
             "fetch_failures": len(self.fetch_failures),
+            "read_posts_allowed": len(self.read_posts),
         }
 
 
@@ -206,8 +256,11 @@ def install_network_guard(context, policy: NetworkPolicy, log: GuardLog | None =
             route.continue_()
             return
         if policy.block_non_get and request.method.upper() not in SAFE_METHODS:
-            _block(route, request, f"write_method_blocked:{request.method.upper()}")
-            return
+            why = _read_post_block_reason(request) if policy.allow_read_post else "disabled"
+            if why is not None:
+                _block(route, request, f"write_method_blocked:{request.method.upper()}")
+                return
+            log.read_posts.append({"url": redact_url(url)})
         decision = policy.check_url(url)
         if not decision.allowed:
             _block(route, request, decision.reason)
@@ -249,6 +302,20 @@ def install_network_guard(context, policy: NetworkPolicy, log: GuardLog | None =
 
     context.route("**/*", _handler)
     return log
+
+
+def _read_post_block_reason(request) -> str | None:
+    """Playwright 요청으로 read_post_decision을 부른다. 지금 열린 페이지(최상위) 주소를 못 읽으면 막는다."""
+    try:
+        page_url = request.frame.page.url
+    except Exception:  # noqa: BLE001 - 서비스 워커 등 프레임이 없는 요청
+        page_url = None
+    try:
+        post_data = request.post_data
+    except Exception:  # noqa: BLE001 - 글자로 읽을 수 없는 본문
+        post_data = None
+    return read_post_decision(request.method, request.resource_type, request.is_navigation_request(), request.url,
+                              page_url, post_data)
 
 
 def check_final_url(page, policy: NetworkPolicy) -> UrlDecision:
@@ -333,6 +400,18 @@ def detect_automation_block(title: str | None, text_head: str | None, element_co
     return m.group(0) if m else None
 
 
+# 링크 카드(제목 + 긴 설명문)는 앞쪽 제목 부분만 위험 낱말을 본다(D-080). 운영 점검(2026-11-23) Supabase 'Auth' 문서 카드의
+# 설명문 "...OAuth, and mobile logins..."의 logins 때문에 문서 링크를 로그인으로 막았다. 주소 검사는 그대로 전부 본다.
+LONG_LABEL_CHARS = 60
+LABEL_HEAD_CHARS = 40
+
+
+def _label_head(label: str, href: str | None) -> str:
+    if href and len(label) > LONG_LABEL_CHARS:
+        return label[:LABEL_HEAD_CHARS]
+    return label
+
+
 def check_action(action: str, element: dict | None) -> ActionDecision:
     """Executor의 행동을 실행 전에 검사한다. element는 Executor 관찰의 요소 dict이며
     선택적으로 form_method(get/post/None), is_submit(bool)를 포함할 수 있다."""
@@ -342,7 +421,7 @@ def check_action(action: str, element: dict | None) -> ActionDecision:
         return ActionDecision(False, "unknown_target")
 
     label = " ".join(filter(None, [element.get("text"), element.get("aria_label")]))
-    if label and _RISKY_LABEL_RE.search(label):
+    if label and _RISKY_LABEL_RE.search(_label_head(label, element.get("href"))):
         if action == "hover":
             return ActionDecision(True, "hover_on_risky_label_allowed")
         return ActionDecision(False, "risky_label")

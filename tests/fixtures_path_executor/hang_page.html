@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hang page</title></head>
+<body>
+<h1>Hang page</h1>
+<!-- 누르면 페이지 스크립트가 끝나지 않는다: 브라우저 쪽 호출이 응답하지 않는 상황을 흉내 낸다(감시 타이머 시험) -->
+<button id="hang" onclick="setTimeout(function () { while (true) {} }, 50)">Open details</button>
+<a href="download_target.html">Other page</a>
+</body></html>

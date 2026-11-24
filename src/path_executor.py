@@ -32,7 +32,10 @@ import hashlib
 import json
 import os
 import re
+import signal
+import subprocess
 import sys
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -67,6 +70,11 @@ MAX_STEPS = 8
 # 실행 하나의 전체 시간 예산(초). 각 Step 시작 시 검사한다 — 사이트가 느리거나
 # LLM 응답이 늦어도 실행이 무한정 늘어지지 않게 한다.
 MAX_RUN_SECONDS = int(os.environ.get("DETOUR_MAX_RUN_SECONDS") or 300)
+# 감시 타이머(D-080): 위 예산은 단계 시작 때만 검사해서, 한 단계 안에서 브라우저가 응답하지 않으면 끝없이 기다렸다
+# (운영 점검 2026-11-23 NHIS: 1단계 결정 뒤 15분 동안 기록 없이 멈춤). 한 단계가 STEP_HARD_SECONDS, 실행 전체가
+# 예산 + RUN_HARD_GRACE_SECONDS를 넘으면 브라우저 드라이버를 끝내 멈춘 호출을 풀고 '실행 시간 초과'로 기록한다.
+STEP_HARD_SECONDS = int(os.environ.get("DETOUR_STEP_HARD_SECONDS") or 150)
+RUN_HARD_GRACE_SECONDS = 60
 MAX_DECISION_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 2
 
@@ -346,9 +354,22 @@ def observe_step(page) -> dict:
     return page.evaluate(js)
 
 
-def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_MS) -> None:
-    locator = page.locator(f'[{PE_ID_ATTR}="{element_id}"]')
-    locator.first.click(timeout=timeout_ms)
+def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_MS) -> dict | None:
+    """요소를 클릭한다. 다른 요소가 덮어 마우스 클릭이 닿지 않으면(펼침 메뉴 위 메뉴줄·열린 창의 배경 등) 이미 안전 검사를
+    통과한 바로 그 요소를 한 번 직접 실행한다(D-080). 반환: 그렇게 했을 때 기록, 아니면 None.
+    보이지 않거나 화면 밖인 요소(not visible·outside of the viewport)는 대신 누르지 않는다 — 보임 판정은 관찰 규칙의 몫이다."""
+    locator = page.locator(f'[{PE_ID_ATTR}="{element_id}"]').first
+    try:
+        locator.click(timeout=timeout_ms)
+        return None
+    except PlaywrightError as e:
+        if click_error_kind(e) != "covered":
+            raise
+        try:
+            locator.evaluate("el => el.click()")
+        except PlaywrightError:
+            raise e from None
+        return {"kind": "direct_click_when_covered"}
 
 
 class ElementGoneError(Exception):
@@ -392,13 +413,84 @@ def _reresolve_element(page, chosen: dict) -> str | None:
 def click_with_recovery(page, element_id: str, chosen: dict) -> dict | None:
     """요소가 그대로 있으면 바로 클릭. 없으면 같은 이름으로 한 번 다시 찾아 클릭한다. 반환: 복구 기록 또는 None."""
     if page.locator(f'[{PE_ID_ATTR}="{element_id}"]').count() > 0:
-        click_by_element_id(page, element_id)
-        return None
+        return click_by_element_id(page, element_id)
     new_id = _reresolve_element(page, chosen)
     if not new_id:
         raise ElementGoneError(f"관찰 뒤 요소({element_id})가 페이지에서 사라졌고 같은 이름의 요소도 찾지 못했습니다")
-    click_by_element_id(page, new_id)
-    return {"kind": "reresolved_by_name", "element_id": new_id}
+    direct = click_by_element_id(page, new_id)
+    return {"kind": "reresolved_by_name", "element_id": new_id, **({"direct_click": True} if direct else {})}
+
+
+def _kill_process_tree(pid: int) -> None:
+    """드라이버와 그 아래 브라우저 프로세스를 끝낸다(감시 타이머 전용)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=20)
+        return
+    children: dict = {}
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            ppid = int((d / "stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        children.setdefault(ppid, []).append(int(d.name))
+    todo, tree = [pid], []
+    while todo:
+        cur = todo.pop()
+        tree.append(cur)
+        todo.extend(children.get(cur, []))
+    for x in reversed(tree):
+        try:
+            os.kill(x, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _driver_pid(p) -> int | None:
+    """Playwright 드라이버 프로세스 번호(내부 구조라 못 읽으면 None — 그때는 감시 타이머가 기록만 남긴다)."""
+    try:
+        return int(p._impl_obj._connection._transport._proc.pid)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+class RunWatchdog:
+    """단계·실행 전체의 벽시계 한도. 넘으면 kill()을 한 번 부르고 fired에 무엇이 넘었는지 남긴다."""
+
+    def __init__(self, run_limit_s: float, step_limit_s: float, kill: Callable[[], None], poll_s: float = 1.0):
+        self.run_limit_s, self.step_limit_s, self._kill, self._poll = run_limit_s, step_limit_s, kill, poll_s
+        self._t0 = time.monotonic()
+        self._step_t0 = self._t0
+        self.step_no = 0
+        self.fired: dict | None = None
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="path-run-watchdog", daemon=True)
+
+    def start(self) -> "RunWatchdog":
+        self._thread.start()
+        return self
+
+    def step(self, step_no: int) -> None:
+        self.step_no, self._step_t0 = step_no, time.monotonic()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self._poll):
+            now = time.monotonic()
+            if now - self._t0 > self.run_limit_s:
+                kind, limit = "run", self.run_limit_s
+            elif now - self._step_t0 > self.step_limit_s:
+                kind, limit = "step", self.step_limit_s
+            else:
+                continue
+            self.fired = {"kind": kind, "step_no": self.step_no, "limit_s": limit,
+                          "elapsed_s": round(now - self._t0, 1)}
+            try:
+                self._kill()
+            except Exception as e:  # noqa: BLE001
+                self.fired["kill_error"] = type(e).__name__
+            return
 
 
 def wait_render_stable(page, max_ms: int = RENDER_STABLE_MAX_MS, poll_ms: int = RENDER_STABLE_POLL_MS) -> dict:
@@ -693,6 +785,7 @@ def execute_path(
     max_run_seconds: float = MAX_RUN_SECONDS,
     on_step: Callable[[dict], None] | None = None,
     viewport: dict | None = None,
+    step_hard_seconds: float = STEP_HARD_SECONDS,
 ) -> dict:
     """브라우저를 열어 Step을 반복하며 Path를 실행하고, 매 Step 결과를 즉시
     디스크에 저장한다(중간에 중단돼도 이미 진행된 Step은 남아있게 하기 위함).
@@ -727,12 +820,16 @@ def execute_path(
     gateway_blocks: list = []
     final_state = {"captured": False, "error": "browser_not_started"}
 
+    watchdog = None
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(headless=headless)
         except Exception as e:  # noqa: BLE001
             raise PathExecutorError(_browser_launch_error_message(e)) from e
 
+        pid = _driver_pid(p)
+        watchdog = RunWatchdog(max_run_seconds + RUN_HARD_GRACE_SECONDS, step_hard_seconds,
+                               (lambda: _kill_process_tree(pid)) if pid else (lambda: None)).start()
         try:
             # 실행마다 새 컨텍스트(쿠키·저장소 격리), 다운로드 금지, 모든 요청에 네트워크 가드.
             context = browser.new_context(
@@ -768,6 +865,7 @@ def execute_path(
             try:
                 for step_no in range(1, max_steps + 1):
                     step_start = time.perf_counter()
+                    watchdog.step(step_no)
 
                     if step_start - run_start > max_run_seconds:
                         status, success = "time_budget_exceeded", False
@@ -1015,9 +1113,30 @@ def execute_path(
                 # 도착 화면은 남긴다(판정이 가능하도록). 실사용 aws.amazon.com에서 기록 없이 중단된 적이 있다(2026-10-31).
                 status, success = "error", False
                 stop_reason = f"브라우저 오류로 중단했습니다({type(e).__name__}): {str(e).splitlines()[0][:200] if str(e) else ''}"
-            final_state = capture_final_state(page, run_dir, project_root)
+            if watchdog.fired:
+                final_state = {"captured": False, "error": "감시 타이머가 멈춘 브라우저를 끝내 도착 화면을 저장하지 못했습니다"}
+            else:
+                final_state = capture_final_state(page, run_dir, project_root)
+        except Exception:
+            if not watchdog.fired:
+                raise
+            # 드라이버를 끝낸 뒤 Playwright가 다른 종류의 오류를 낼 수 있다. 감시 타이머가 원인이면 아래에서 기록으로 남긴다
+            final_state = {"captured": False, "error": "감시 타이머가 멈춘 브라우저를 끝내 도착 화면을 저장하지 못했습니다"}
         finally:
-            browser.close()
+            watchdog.stop()
+            try:
+                browser.close()
+            except Exception:  # noqa: BLE001
+                if not watchdog.fired:
+                    raise
+
+    hard_timeout = watchdog.fired if watchdog else None
+    if hard_timeout:
+        status, success = "time_budget_exceeded", False
+        where = (f"step {hard_timeout['step_no']}이 {hard_timeout['limit_s']:.0f}초 넘게 끝나지 않아"
+                 if hard_timeout["kind"] == "step" and hard_timeout["step_no"] else
+                 f"실행 전체가 {hard_timeout['limit_s']:.0f}초를 넘어")
+        stop_reason = f"{where} 감시 타이머가 브라우저를 강제로 끝냈습니다. 어느 동작에서 멈췄는지는 기록되지 않았습니다."
 
     finished_at = datetime.now(timezone.utc).isoformat()
     total_duration_ms = round((time.perf_counter() - run_start) * 1000, 1)
@@ -1056,6 +1175,7 @@ def execute_path(
         "conditions": {"viewport": viewport_used, "max_steps": max_steps, "max_run_seconds": max_run_seconds,
                        "start_render": start_render, "observed_element_counts": observed_counts},
         "site_block": site_block,
+        "hard_timeout": hard_timeout,
         "screenshot_policy": SCREENSHOT_POLICY,
         "safety": {
             "network_guard": guard_log.summary(),
