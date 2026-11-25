@@ -18,6 +18,7 @@
         <a class="hv-cta" href="{{ play.cta }}" data-testid="hero-cta">{{ '60초 챌린지 도전하기' if play.cta_short else '챌린지 도전하기' }}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <a class="hv-link-night" href="{{ url_for('challenges_page') }}">모든 챌린지 보기</a>
+        <a class="hv-link-night" href="{{ url_for('challenge_hf_new') }}" data-testid="hero-make-hf">내 화면으로 챌린지 만들기</a>
       </div>
       <p class="hv-note"><b>로그인 없이 참여할 수 있습니다.</b> 결과는 나만 봅니다.</p>
     </div>
@@ -102,6 +103,7 @@
         {% if feature_on('image_analysis') %}<li><a href="{{ url_for('image_analyze') }}" data-way="image"><b>화면 이미지로 분석</b><span>자동 접속이 막힌 사이트도 캡처 한 장으로</span></a></li>{% endif %}
         {% if feature_on('lab') %}<li><a href="{{ url_for('lab_page') }}" data-way="lab"><b>사이트에 기능 더하기</b><span>관찰한 기록으로 새 기능을 제안하고 데모로 체험</span></a></li>{% endif %}
         <li><a href="{{ url_for('challenges_page') }}" data-way="play"><b>직접 참여하기</b><span>사람 vs AI 챌린지{% if feature_on('first_click') %}·첫 클릭 테스트{% endif %}로 AI와 비교</span></a></li>
+        <li><a href="{{ url_for('challenge_hf_new') }}" data-way="make"><b>내 화면으로 챌린지 만들기</b><span>길을 찾으며 찍은 화면을 올리고 누른 곳을 표시하면 챌린지가 됩니다</span></a></li>
       </ul>
       {% else %}
       <p class="notice" role="status" data-testid="viewer-note">이 작업 공간에서는 보기 전용입니다. 새 진단은 편집 권한이 있는 사람이 시작할 수 있습니다.</p>
