@@ -80,8 +80,10 @@ SETTLED_JS = """(scope) => {
     if (cs.translate !== 'none') bad.push(e.className + ' translate ' + cs.translate);
     if (cs.scale !== 'none' && !e.closest('.progress-bar')) bad.push(e.className + ' scale ' + cs.scale);
   });
+  // 메인의 바뀌는 제목(D-085)은 멈춤 단추로 멈추는 계속되는 움직임이라 '그리고 멈추는' 움직임 검사에서 뺀다(대결 무대와 같은 예외)
   const running = document.getAnimations().filter(a => a.playState === 'running'
-    && a.effect.getComputedTiming().iterations !== Infinity).length;
+    && a.effect.getComputedTiming().iterations !== Infinity
+    && !(a.effect.target && a.effect.target.closest && a.effect.target.closest('[data-rotator]'))).length;
   return {bad, running};
 }"""
 VISIBLE = ".route-dot, .route-line, .route-name, .route-hop, [data-enter], .reveal, .replay-result"

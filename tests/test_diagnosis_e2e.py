@@ -90,7 +90,7 @@ class DiagnosisE2ETest(unittest.TestCase):
 
             # 1. 홈: 진단 기록이 없을 때
             page.goto(self.app_url + "/")
-            self.assertIn("AI보다 빠르게", page.inner_text("h1"))  # D-084
+            self.assertIn("AI를 이길 수 있을까요", page.inner_text("h1"))  # D-085
             self.assertEqual(page.locator("[data-testid=home-empty]").count(), 1)
             self.shot(page, "10_home_empty")
 

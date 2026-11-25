@@ -56,7 +56,7 @@ class UiE2ETest(unittest.TestCase):
         # 없는 내부 경로로 남았으므로(D-021) 같은 폼 제출을 직접 만들어 결과 화면 세부를 계속 검증한다.
         page.goto(self.app_url + "/")
         page.screenshot(path=str(self.shots / "01_index.png"), full_page=True)
-        self.assertIn("AI보다 빠르게", page.inner_text("h1"))  # D-084
+        self.assertIn("AI를 이길 수 있을까요", page.inner_text("h1"))  # D-085
         self.assertIn("MOCK 모드", page.inner_text("[data-testid=mock-banner]"))
         page.evaluate("""(u) => { const f = document.createElement('form'); f.method = 'post'; f.action = '/analyze';
             const i = document.createElement('input'); i.name = 'url'; i.value = u; f.appendChild(i);

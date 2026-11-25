@@ -239,13 +239,15 @@ class UxFeaturesE2E(base.UserScenarioE2E):  # 모듈로 가져와 상속(기존 
         page = self.context()
         page.goto(self.app_url + "/")
         ways = page.locator("[data-testid=home-ways] a")
-        self.assertEqual([ways.nth(i).get_attribute("data-way") for i in range(ways.count())], ["url", "image", "lab", "play", "make"])  # D-063 기능 더하기, D-083 내 화면으로 챌린지 만들기
-        ways.nth(1).click()
+        # D-085: 주소 입력칸이 바로 위에 있고 챌린지 진입은 챌린지 구간에 있어, 진단 구간에는 추가 방법(이미지·기능 더하기)만 남는다
+        self.assertEqual([ways.nth(i).get_attribute("data-way") for i in range(ways.count())], ["image", "lab"])
+        self.assertEqual(page.locator("[data-testid=hero-make-hf]").count(), 1)  # D-083 내 화면으로 챌린지 만들기는 챌린지 구간에
+        ways.nth(0).click()
         page.wait_for_url("**/analyze/image")
         self.assert_clean(page)
         mob = self.context(mobile=True)  # 휴대폰 폭에서도 첫 화면이 넘치지 않는다(시작 방법 목록이 부모를 밀던 문제 회귀 방지)
         mob.goto(self.app_url + "/")
-        self.assertEqual(mob.locator("[data-testid=home-ways] a").count(), 5)
+        self.assertEqual(mob.locator("[data-testid=home-ways] a").count(), 2)
         self.assert_clean(mob)
 
     def test_url_flow_finds_quick_check_then_precise_run(self):

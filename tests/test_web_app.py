@@ -241,7 +241,9 @@ class WebAppTestCase(unittest.TestCase):
             resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
-        self.assertIn("AI보다 빠르게 웹사이트를 탐색할 수 있나요?", body)  # D-084 사람 vs AI 첫 화면(진단 입력은 아래 구간)
+        self.assertIn("당신은 AI를 이길 수 있을까요?", body)  # D-085 사람 vs AI 첫 화면: 바뀌는 제목과 별개로 읽히는 고정 제목
+        self.assertIn("data-rotator", body)
+        self.assertIn("아직은 <em class=\"h\">사람이</em>", body)  # 처음 보이는 문구
         self.assertIn("진단 시작", body)
         self.assertIn('action="/diagnoses"', body)  # R1: 첫 화면은 사이트 진단을 시작한다
         self.assertIn('data-testid="home-empty"', body)  # 진단 기록이 없을 때의 안내

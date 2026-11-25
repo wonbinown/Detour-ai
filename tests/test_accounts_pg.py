@@ -66,7 +66,7 @@ class OptionalLoginTest(PgLoginBase):
         self.assertIn('data-testid="top-login"', home)
         self.assertIn('data-testid="top-signup"', home)
         self.assertNotIn("진단을 시작하려면 로그인이 필요합니다", home)  # 로그인 선택 모드: 그대로 시작할 수 있다(D-052)
-        self.assertIn("로그인하지 않아도 진단할 수 있습니다", home)
+        self.assertIn("</a>하면 기록이 계정에 남아요", home)  # D-085 끝 구간: 가입 권유는 한 줄로
         for testid in ("home-steps", "home-faq", "home-examples"):
             self.assertIn(f'data-testid="{testid}"', home)
         self.assertNotIn('data-testid="home-cases"', home)  # 공개 진단이 없으면 사례 구간 없음
