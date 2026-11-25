@@ -15,13 +15,13 @@
 .chl-head-links a:focus-visible { outline: 3px solid var(--h-blue); outline-offset: 3px; border-radius: 4px; }
 
 /* 대표 챌린지 무대 */
-.chl-stage { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: 8px 28px; align-items: center;
-  padding: 28px 28px 22px 32px; border-radius: 16px; background: var(--arena); color: var(--arena-ink); overflow: hidden; }
+.chl-stage { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 44fr) minmax(0, 56fr); gap: 8px 24px; align-items: center;
+  padding: 20px 20px 18px 28px; border-radius: 16px; background: var(--arena); color: var(--arena-ink); overflow: hidden; }
 .chl-stage::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(40% 70% at 58% 70%, rgba(121,167,255,.16), transparent 70%), radial-gradient(36% 64% at 92% 62%, rgba(242,169,0,.13), transparent 70%); }
-.chl-rot-title { margin: 0; font: 780 clamp(26px, 2.6vw, 36px)/1.2 var(--body); letter-spacing: -.035em; word-break: keep-all; }
-.chl-stage .hv-phrase em.h { color: var(--h-light); }
-.chl-feat { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--arena-line); }
+.chl-stage-title { margin: 0; font: 780 clamp(22px, 2vw, 28px)/1.25 var(--body); letter-spacing: -.03em; word-break: keep-all; }
+.chl-stage-title .h { color: var(--h-light); }
+.chl-feat { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--arena-line); }
 .chl-feat-site { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 13px; color: var(--arena-ink-3); }
 .chl-feat-site span { padding: 2px 8px; border-radius: 6px; background: var(--arena-2); color: var(--arena-ink-2); font-size: 12px; }
 .chl-feat-title { margin: 6px 0 0; font: 740 20px/1.35 var(--body); letter-spacing: -.02em; color: #FFFFFF; word-break: keep-all; }
@@ -29,9 +29,18 @@
 .chl-feat-meta b { color: var(--arena-ink); font-variant-numeric: tabular-nums; }
 .chl-feat-meta .ai b { color: var(--gold); }
 .chl-feat-meta .chx-level { color: var(--arena-ink-2); }
-.chl-feat-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 18px 0 0; }
+.chl-feat-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 14px 0 0; }
 .chl-stage .hv-cta { min-height: 48px; font-size: 16px; }
-.chl-stage .hv-canvas { aspect-ratio: 800 / 430; }
+/* 미션 지도(블록형 미로) */
+.chl-maze { position: relative; }
+.chl-maze canvas { display: block; width: 100%; aspect-ratio: 16 / 8.2; }
+.chl-legend { position: absolute; left: 6px; bottom: 4px; display: flex; gap: 14px; margin: 0; font-size: 12px; font-weight: 650; color: var(--arena-ink-2); }
+.chl-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chl-legend .h::before { content: ""; width: 14px; border-top: 3px dotted var(--h-light); }
+.chl-legend .a::before { content: ""; width: 14px; border-top: 3px solid #FFC850; }
+.chl-legend .g::before { content: ""; width: 0; height: 0; border-left: 8px solid #F5F7FA; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.chl-maze .hv-pause { right: 0; bottom: 0; }
+.chl-maze.is-paused .hv-pause .i-play { display: block; } .chl-maze.is-paused .hv-pause .i-pause { display: none; }
 
 /* 고르기: 분야 칩 · 길이 칩 · 검색을 한 줄에 */
 .chl-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 22px 0 4px; }
@@ -89,13 +98,13 @@
 
 @media (max-width: 960px) {
   .chl-stage { grid-template-columns: minmax(0, 1fr); padding: 22px 18px 16px; }
-  .chl-stage .hv-arena { order: 2; }
+  .chl-stage .chl-maze { order: 2; }
   .chl-search { margin-left: 0; flex-basis: 100%; }
   .chl-chips.sub { padding-left: 0; border-left: 0; }
 }
 @media (max-width: 520px) {
   .chl-head { flex-direction: column; align-items: flex-start; }
-  .chl-stage .hv-canvas { aspect-ratio: 800 / 500; }
+  .chl-maze canvas { aspect-ratio: 16 / 9.5; }
   .chl-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; padding-bottom: 2px; }
   .chl-chips a { flex: none; }
   .is-challenge .chx-cards { grid-template-columns: minmax(0, 1fr); }

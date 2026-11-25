@@ -20,15 +20,7 @@
 <section class="chl-stage" aria-labelledby="chl-stage-h" data-testid="featured-challenge">
   <div class="chl-stage-text">
     <p class="hv-eyebrow"><span class="h">사람</span><span class="vs">vs</span><span class="a">AI</span></p>
-    <h2 id="chl-stage-h" class="chl-rot-title"><span class="sr">당신은 AI를 이길 수 있을까요?</span>
-      <span class="hv-rot" data-rotator aria-hidden="true">
-        <span class="hv-phrase is-on" data-phrase>당신은 AI를<br>이길 수 있을까요?</span>
-        <span class="hv-phrase" data-phrase>아직은 <em class="h">사람이</em><br>더 잘할지도.</span>
-        <span class="hv-phrase" data-phrase>당신의 <em class="h">탐색 능력</em>을<br>확인해 보세요.</span>
-        <span class="hv-phrase" data-phrase>같은 목적지,<br>서로 다른 선택.</span>
-        <span class="hv-phrase" data-phrase>AI가 찾은 길,<br><em class="h">당신도</em> 찾을 수 있을까요?</span>
-      </span>
-    </h2>
+    <h2 id="chl-stage-h" class="chl-stage-title">같은 목적지, <span class="h">다른 길.</span></h2>
     {% if fe %}
     <div class="chl-feat">
       <p class="chl-feat-site">{{ fe.site_key }}<span>{{ fe.cat_text }}</span></p>
@@ -42,14 +34,11 @@
     <p class="chl-feat-acts"><a class="hv-cta" href="{{ url_for('challenge_random') }}" data-testid="random-challenge">아무거나 도전</a></p>
     {% endif %}
   </div>
-  <div class="hv-arena" data-arena>
-    <div class="hv-names" aria-hidden="true">
-      <span class="hv-name h"><b>사람</b><small>HUMAN</small></span>
-      <span class="hv-name-vs">VS</span>
-      <span class="hv-name a"><b>AI</b><small>AI AGENT</small></span>
-    </div>
-    <canvas class="hv-canvas" aria-hidden="true"></canvas>
-    <button class="hv-pause" type="button" data-arena-toggle aria-pressed="false" aria-label="움직임 멈춤" title="움직임 멈춤">
+  {# 미션 지도(D-088): 블록형 미로에서 사람(파랑 점선)과 AI(골드 실선)가 같은 목적지로 다른 길을 찾는다. 메인의 대결 장면과 다른 그림 #}
+  <div class="chl-maze" data-maze>
+    <canvas aria-hidden="true"></canvas>
+    <p class="chl-legend" aria-hidden="true"><span class="h">사람</span><span class="a">AI</span><span class="g">목적지</span></p>
+    <button class="hv-pause" type="button" data-maze-toggle aria-pressed="false" aria-label="움직임 멈춤" title="움직임 멈춤">
       <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
       <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l10 6-10 6z"/></svg>
     </button>
@@ -109,4 +98,4 @@
 {% endif %}
 <p class="chl-note">AI가 방문했을 때 저장한 화면에서 진행합니다. 지금 사이트와 다를 수 있습니다.</p>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='home_arena.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='challenge_maze.js') }}" defer></script>{% endblock %}
