@@ -1,0 +1,1639 @@
+{
+ "slug": "nhis-infant-checkup-2611",
+ "diagnosis_id": "operator-demo-nhis-infant-checkup-2611",
+ "task_id": "T-001",
+ "path_run_id": "20261124T133429112113Z_170eb56b",
+ "created_at": "2026-11-24T13:39:51.108461+00:00",
+ "snapshot": {
+  "goal": "국민건강보험공단 누리집에서 아기(영유아) 건강검진을 언제, 어떻게 받는지 알려주는 안내 페이지를 찾아줘",
+  "start_url": "https://www.nhis.or.kr/nhis/index.do",
+  "site_key": "nhis.or.kr",
+  "success_criteria": [
+   "국민건강보험공단의 영유아 건강검진 안내 페이지가 열려 있고, 검진 시기와 받는 방법을 안내하는 내용이 보인다."
+  ],
+  "judgement": {
+   "verdict": "SUCCESS",
+   "criteria_results": [
+    {
+     "criterion_id": "SC-1",
+     "criterion": "국민건강보험공단의 영유아 건강검진 안내 페이지가 열려 있고, 검진 시기와 받는 방법을 안내하는 내용이 보인다.",
+     "llm_met": "yes",
+     "met": "yes",
+     "evidence_quote": "영유아 건강검진 안내 … 1차 건강검진 생후 14~35일 … 영유아 건강검진은 전국 영유아 검진기관에서 받으실 수 있습니다.",
+     "quote_verified": true,
+     "downgraded_unverified_quote": false,
+     "reason": "국민건강보험공단의 영유아 건강검진 안내 페이지가 열려 있으며, 검진 시기와 전국 검진기관에서 받는 방법이 안내되어 있습니다."
+    }
+   ],
+   "notes": [],
+   "verification_level": "llm_with_code_quote_check"
+  },
+  "judge_version": "outcome_judge_v0.2",
+  "scoring_version": "heuristic_v0.3",
+  "screenshot_policy": {
+   "version": 1,
+   "masked": "form_fields",
+   "selector": "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
+  },
+  "viewport": {
+   "width": 1280,
+   "height": 800
+  },
+  "model": "gpt-6-luna",
+  "agent_started_at": "2026-11-24T13:34:29.112113+00:00",
+  "path_run_id": "20261124T133429112113Z_170eb56b",
+  "arrival": {
+   "shot": "step_004.png",
+   "met": [
+    "국민건강보험공단의 영유아 건강검진 안내 페이지가 열려 있고, 검진 시기와 받는 방법을 안내하는 내용이 보인다."
+   ],
+   "quotes": [
+    "영유아 건강검진 안내 … 1차 건강검진 생후 14~35일 … 영유아 건강검진은 전국 영유아 검진기관에서 받으실 수 있습니다."
+   ]
+  },
+  "pages": [
+   {
+    "step_no": 1,
+    "shot": "step_001.png",
+    "url": "https://www.nhis.or.kr/nhis/index.do",
+    "elements": [
+     {
+      "id": "E-0002",
+      "role": "button",
+      "href": "",
+      "text": "슬라이드 멈춤",
+      "box": [
+       1193,
+       39,
+       16,
+       16
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "button",
+      "href": "",
+      "text": "상단배너 모두 보기",
+      "box": [
+       1241,
+       39,
+       16,
+       16
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "button",
+      "href": "",
+      "text": "팝업 닫기",
+      "box": [
+       1189.8,
+       75.5,
+       90.2,
+       30.5
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "button",
+      "href": "",
+      "text": "개인정보처리방침",
+      "box": [
+       746.2,
+       81,
+       107.7,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "button",
+      "href": "",
+      "text": "지원 열기",
+      "box": [
+       870.9,
+       81,
+       47.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "button",
+      "href": "",
+      "text": "소리 열기",
+      "box": [
+       935.8,
+       81,
+       47.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "button",
+      "href": "",
+      "text": "화면크기 열기",
+      "box": [
+       1000.8,
+       81,
+       73.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "Language 열기",
+      "box": [
+       1091.6,
+       81,
+       88.4,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/index.do",
+      "text": "h-well 국민건강보험",
+      "box": [
+       0,
+       111.5,
+       141,
+       48
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "button",
+      "href": "",
+      "text": "통합검색",
+      "box": [
+       934.4,
+       117.8,
+       114.8,
+       32
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "button",
+      "href": "",
+      "text": "회원가입",
+      "box": [
+       1053.1,
+       117.8,
+       114.8,
+       32
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/etc/personalLoginPage.do",
+      "text": "로그인",
+      "box": [
+       1171.9,
+       117.8,
+       100.1,
+       32
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "button",
+      "href": "",
+      "text": "민원서비스 열기",
+      "box": [
+       0,
+       176.5,
+       138.1,
+       62
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "button",
+      "href": "",
+      "text": "건강모아 열기",
+      "box": [
+       154.1,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "button",
+      "href": "",
+      "text": "정책·제도 열기",
+      "box": [
+       291.8,
+       176.5,
+       127.0,
+       62
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "button",
+      "href": "",
+      "text": "정보공개 열기",
+      "box": [
+       434.8,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "button",
+      "href": "",
+      "text": "국민소통·참여 열기",
+      "box": [
+       572.5,
+       176.5,
+       159.9,
+       62
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "button",
+      "href": "",
+      "text": "공단소개 열기",
+      "box": [
+       748.4,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "button",
+      "href": "",
+      "text": "개인로그인",
+      "box": [
+       902,
+       458,
+       169,
+       48
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "button",
+      "href": "",
+      "text": "사업장로그인",
+      "box": [
+       1079,
+       458,
+       169,
+       48
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpTargetPerson.do",
+      "text": "올해 건강검진 대상자인가요?",
+      "box": [
+       902,
+       546,
+       346,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/retrieveHwangubTotalList.do",
+      "text": "못 받으신 환급금이 있나요?",
+      "box": [
+       902,
+       603.5,
+       346,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0117",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/wbhapa01000m01.do",
+      "text": "제도안내",
+      "box": [
+       1149,
+       249,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0118",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/wbhaba03600m01.do",
+      "text": "자주묻는질문",
+      "box": [
+       1149,
+       342,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0119",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/wbhabd05500m01.do",
+      "text": "고객상담",
+      "box": [
+       1149,
+       435,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0120",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/veraportG3/install.jsp",
+      "text": "보안프로그램",
+      "box": [
+       1149,
+       528,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0121",
+      "role": "button",
+      "href": "",
+      "text": "TOP",
+      "box": [
+       1149,
+       621,
+       86,
+       84
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0015",
+     "href": "",
+     "text": "건강모아 열기",
+     "box": [
+      154.109375,
+      176.5,
+      121.6875,
+      62
+     ]
+    }
+   },
+   {
+    "step_no": 2,
+    "shot": "step_002.png",
+    "url": "https://www.nhis.or.kr/nhis/index.do",
+    "elements": [
+     {
+      "id": "E-0002",
+      "role": "button",
+      "href": "",
+      "text": "슬라이드 멈춤",
+      "box": [
+       1176,
+       39,
+       16,
+       16
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "button",
+      "href": "",
+      "text": "상단배너 모두 보기",
+      "box": [
+       1224,
+       39,
+       16,
+       16
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "button",
+      "href": "",
+      "text": "팝업 닫기",
+      "box": [
+       1172.8,
+       75.5,
+       90.2,
+       30.5
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "button",
+      "href": "",
+      "text": "개인정보처리방침",
+      "box": [
+       729.2,
+       81,
+       107.7,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "button",
+      "href": "",
+      "text": "지원 열기",
+      "box": [
+       853.9,
+       81,
+       47.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "button",
+      "href": "",
+      "text": "소리 열기",
+      "box": [
+       918.8,
+       81,
+       47.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "button",
+      "href": "",
+      "text": "화면크기 열기",
+      "box": [
+       983.8,
+       81,
+       73.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "Language 열기",
+      "box": [
+       1074.6,
+       81,
+       88.4,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/index.do",
+      "text": "h-well 국민건강보험",
+      "box": [
+       0,
+       111.5,
+       141,
+       48
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "button",
+      "href": "",
+      "text": "통합검색",
+      "box": [
+       917.4,
+       117.8,
+       114.8,
+       32
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "button",
+      "href": "",
+      "text": "회원가입",
+      "box": [
+       1036.1,
+       117.8,
+       114.8,
+       32
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/etc/personalLoginPage.do",
+      "text": "로그인",
+      "box": [
+       1154.9,
+       117.8,
+       100.1,
+       32
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "button",
+      "href": "",
+      "text": "민원서비스 열기",
+      "box": [
+       0,
+       176.5,
+       138.1,
+       62
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "button",
+      "href": "",
+      "text": "건강모아 닫기",
+      "box": [
+       154.1,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "button",
+      "href": "",
+      "text": "나의 건강 선택됨",
+      "box": [
+       0,
+       255.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "button",
+      "href": "",
+      "text": "자녀 건강",
+      "box": [
+       0,
+       311.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "button",
+      "href": "",
+      "text": "부모 건강",
+      "box": [
+       0,
+       367.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "button",
+      "href": "",
+      "text": "질병정보 및 진료내역",
+      "box": [
+       0,
+       423.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "button",
+      "href": "",
+      "text": "건강 기록",
+      "box": [
+       0,
+       479.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "button",
+      "href": "",
+      "text": "건강 예측",
+      "box": [
+       0,
+       535.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "button",
+      "href": "",
+      "text": "기관 찾기",
+      "box": [
+       0,
+       591.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "button",
+      "href": "",
+      "text": "만성질환관리",
+      "box": [
+       0,
+       647.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "button",
+      "href": "",
+      "text": "대사증후군 건강관리",
+      "box": [
+       0,
+       703.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "button",
+      "href": "",
+      "text": "건강생활실천지원금제",
+      "box": [
+       0,
+       759.5,
+       260,
+       56
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHltExmdLoadMap.do",
+      "text": "나의 건강",
+      "box": [
+       300,
+       272.8,
+       141.6,
+       37.5
+      ]
+     },
+     {
+      "id": "E-0035",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHltExmdLoadMap.do",
+      "text": "건강검진 로드맵",
+      "box": [
+       300,
+       343.5,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0036",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+      "text": "건강검진 실시안내",
+      "box": [
+       534.8,
+       343.5,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0037",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpTargetPerson.do",
+      "text": "검진대상 조회",
+      "box": [
+       769.5,
+       343.5,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0038",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpTargetResultPerson.do",
+      "text": "건강검진 결과조회",
+      "box": [
+       1004.2,
+       343.5,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0039",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinPresentConditionCheckUpList.do",
+      "text": "검진정보 목록",
+      "box": [
+       300,
+       397,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0040",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/insertHealthinCheckUpInformation.do",
+      "text": "민간검진 입력/비교",
+      "box": [
+       534.8,
+       397,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0041",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpUnexaminedRequest.do",
+      "text": "검진신청",
+      "box": [
+       769.5,
+       397,
+       218.8,
+       45.5
+      ]
+     },
+     {
+      "id": "E-0042",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpImplementConfirmation.do",
+      "text": "건강검진 실시확인서(직장제출용)",
+      "box": [
+       1004.2,
+       397,
+       218.8,
+       67
+      ]
+     },
+     {
+      "id": "E-0043",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpResultDriverLicenseAptitudeCheck.do",
+      "text": "건강검진 내역서 출력(운전면허적성검사용)",
+      "box": [
+       300,
+       472,
+       218.8,
+       67
+      ]
+     },
+     {
+      "id": "E-0044",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpEmployment.do",
+      "text": "채용 건강검진 대체 통보서(직장제출용)",
+      "box": [
+       534.8,
+       472,
+       218.8,
+       67
+      ]
+     },
+     {
+      "id": "E-0045",
+      "role": "button",
+      "href": "",
+      "text": "정책·제도 열기",
+      "box": [
+       291.8,
+       176.5,
+       127.0,
+       62
+      ]
+     },
+     {
+      "id": "E-0046",
+      "role": "button",
+      "href": "",
+      "text": "정보공개 열기",
+      "box": [
+       434.8,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0047",
+      "role": "button",
+      "href": "",
+      "text": "국민소통·참여 열기",
+      "box": [
+       572.5,
+       176.5,
+       159.9,
+       62
+      ]
+     },
+     {
+      "id": "E-0048",
+      "role": "button",
+      "href": "",
+      "text": "공단소개 열기",
+      "box": [
+       748.4,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0049",
+      "role": "button",
+      "href": "",
+      "text": "개인로그인",
+      "box": [
+       885,
+       458,
+       169,
+       48
+      ]
+     },
+     {
+      "id": "E-0050",
+      "role": "button",
+      "href": "",
+      "text": "사업장로그인",
+      "box": [
+       1062,
+       458,
+       169,
+       48
+      ]
+     },
+     {
+      "id": "E-0051",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpTargetPerson.do",
+      "text": "올해 건강검진 대상자인가요?",
+      "box": [
+       885,
+       546,
+       346,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0052",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/retrieveHwangubTotalList.do",
+      "text": "못 받으신 환급금이 있나요?",
+      "box": [
+       885,
+       603.5,
+       346,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0146",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/wbhapa01000m01.do",
+      "text": "제도안내",
+      "box": [
+       1149,
+       249,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0147",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/wbhaba03600m01.do",
+      "text": "자주묻는질문",
+      "box": [
+       1149,
+       342,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0148",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/minwon/wbhabd05500m01.do",
+      "text": "고객상담",
+      "box": [
+       1149,
+       435,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0149",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/veraportG3/install.jsp",
+      "text": "보안프로그램",
+      "box": [
+       1149,
+       528,
+       86,
+       84
+      ]
+     },
+     {
+      "id": "E-0150",
+      "role": "button",
+      "href": "",
+      "text": "TOP",
+      "box": [
+       1149,
+       621,
+       86,
+       84
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0036",
+     "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+     "text": "건강검진 실시안내",
+     "box": [
+      534.75,
+      343.5,
+      218.75,
+      45.5
+     ]
+    }
+   },
+   {
+    "step_no": 3,
+    "shot": "step_003.png",
+    "url": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+    "elements": [
+     {
+      "id": "E-0002",
+      "role": "button",
+      "href": "",
+      "text": "슬라이드 멈춤",
+      "box": [
+       1193,
+       39,
+       16,
+       16
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "button",
+      "href": "",
+      "text": "상단배너 모두 보기",
+      "box": [
+       1241,
+       39,
+       16,
+       16
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "button",
+      "href": "",
+      "text": "팝업 닫기",
+      "box": [
+       1189.8,
+       75.5,
+       90.2,
+       30.5
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "button",
+      "href": "",
+      "text": "개인정보처리방침",
+      "box": [
+       746.2,
+       81,
+       107.7,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "button",
+      "href": "",
+      "text": "지원 열기",
+      "box": [
+       870.9,
+       81,
+       47.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "button",
+      "href": "",
+      "text": "소리 열기",
+      "box": [
+       935.8,
+       81,
+       47.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "button",
+      "href": "",
+      "text": "화면크기 열기",
+      "box": [
+       1000.8,
+       81,
+       73.9,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "Language 열기",
+      "box": [
+       1091.6,
+       81,
+       88.4,
+       22.5
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/index.do",
+      "text": "h-well 국민건강보험",
+      "box": [
+       0,
+       111.5,
+       141,
+       48
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "button",
+      "href": "",
+      "text": "통합검색",
+      "box": [
+       934.4,
+       117.8,
+       114.8,
+       32
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "button",
+      "href": "",
+      "text": "회원가입",
+      "box": [
+       1053.1,
+       117.8,
+       114.8,
+       32
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/etc/personalLoginPage.do",
+      "text": "로그인",
+      "box": [
+       1171.9,
+       117.8,
+       100.1,
+       32
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "button",
+      "href": "",
+      "text": "민원서비스 열기",
+      "box": [
+       0,
+       176.5,
+       138.1,
+       62
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "button",
+      "href": "",
+      "text": "건강모아 열기",
+      "box": [
+       154.1,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "button",
+      "href": "",
+      "text": "정책·제도 열기",
+      "box": [
+       291.8,
+       176.5,
+       127.0,
+       62
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "button",
+      "href": "",
+      "text": "정보공개 열기",
+      "box": [
+       434.8,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "button",
+      "href": "",
+      "text": "국민소통·참여 열기",
+      "box": [
+       572.5,
+       176.5,
+       159.9,
+       62
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "button",
+      "href": "",
+      "text": "공단소개 열기",
+      "box": [
+       748.4,
+       176.5,
+       121.7,
+       62
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "button",
+      "href": "",
+      "text": "펼치기",
+      "box": [
+       0,
+       334,
+       255,
+       64
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHltExmdLoadMap.do",
+      "text": "건강검진 로드맵",
+      "box": [
+       0,
+       417,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "button",
+      "href": "",
+      "text": "건강검진 실시안내 열기",
+      "box": [
+       0,
+       468.5,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "button",
+      "href": "",
+      "text": "건강검진 실시안내 닫기",
+      "box": [
+       0,
+       280,
+       295,
+       76
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+      "text": "일반건강검진",
+      "box": [
+       0,
+       381,
+       295,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04600m01.do",
+      "text": "암검진",
+      "box": [
+       0,
+       432.5,
+       295,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0026",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04700m01.do",
+      "text": "의료급여생애 전환기검진",
+      "box": [
+       0,
+       484,
+       295,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0027",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04800m01.do",
+      "text": "영유아건강검진",
+      "box": [
+       0,
+       535.5,
+       295,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0028",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04900m01.do",
+      "text": "학생건강검진",
+      "box": [
+       0,
+       587,
+       295,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0029",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca05200m01.do",
+      "text": "학교 밖 청소년 건강검진",
+      "box": [
+       0,
+       638.5,
+       295,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0030",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpTargetPerson.do",
+      "text": "검진대상 조회",
+      "box": [
+       0,
+       520,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0031",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpTargetResultPerson.do",
+      "text": "건강검진 결과조회",
+      "box": [
+       0,
+       571.5,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0032",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinPresentConditionCheckUpList.do",
+      "text": "검진정보 목록",
+      "box": [
+       0,
+       623,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0033",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/insertHealthinCheckUpInformation.do",
+      "text": "민간검진 입력/비교",
+      "box": [
+       0,
+       674.5,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "button",
+      "href": "",
+      "text": "검진신청 열기",
+      "box": [
+       0,
+       726,
+       255,
+       49.5
+      ]
+     },
+     {
+      "id": "E-0035",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHealthinCheckUpImplementConfirmation.do",
+      "text": "건강검진 실시확인서(직장제출용)",
+      "box": [
+       0,
+       777.5,
+       255,
+       75
+      ]
+     },
+     {
+      "id": "E-0055",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/index.do",
+      "text": "홈",
+      "box": [
+       400,
+       287.2,
+       13.0,
+       25.5
+      ]
+     },
+     {
+      "id": "E-0056",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHltExmdLoadMap.do",
+      "text": "건강모아",
+      "box": [
+       437.0,
+       287.2,
+       51.9,
+       25.5
+      ]
+     },
+     {
+      "id": "E-0057",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/retrieveHltExmdLoadMap.do",
+      "text": "나의 건강",
+      "box": [
+       512.8,
+       287.2,
+       56.2,
+       25.5
+      ]
+     },
+     {
+      "id": "E-0058",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+      "text": "",
+      "box": [
+       1188,
+       280,
+       40,
+       40
+      ]
+     },
+     {
+      "id": "E-0059",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+      "text": "",
+      "box": [
+       1240,
+       280,
+       40,
+       40
+      ]
+     },
+     {
+      "id": "E-0060",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+      "text": "일반건강검진 선택됨 선택됨",
+      "box": [
+       376,
+       540,
+       129.0,
+       56
+      ]
+     },
+     {
+      "id": "E-0061",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04600m01.do",
+      "text": "암검진",
+      "box": [
+       505.0,
+       540,
+       81.5,
+       56
+      ]
+     },
+     {
+      "id": "E-0062",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04700m01.do",
+      "text": "의료급여생애 전환기검진",
+      "box": [
+       586.5,
+       540,
+       212.9,
+       56
+      ]
+     },
+     {
+      "id": "E-0063",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04800m01.do",
+      "text": "영유아건강검진",
+      "box": [
+       799.4,
+       540,
+       144.8,
+       56
+      ]
+     },
+     {
+      "id": "E-0064",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04900m01.do",
+      "text": "학생건강검진",
+      "box": [
+       944.2,
+       540,
+       129.0,
+       56
+      ]
+     },
+     {
+      "id": "E-0065",
+      "role": "link",
+      "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca05200m01.do",
+      "text": "학교 밖 청소년 건강검진",
+      "box": [
+       1073.1,
+       540,
+       206.9,
+       56
+      ]
+     },
+     {
+      "id": "E-0066",
+      "role": "button",
+      "href": "",
+      "text": "2026년 일반(암)건강검진 안내문",
+      "box": [
+       636.7,
+       660,
+       282.4,
+       48
+      ]
+     },
+     {
+      "id": "E-0067",
+      "role": "button",
+      "href": "",
+      "text": "2026년 일반(암)건강검진 안내문(의료급여)",
+      "box": [
+       929.0,
+       660,
+       351.0,
+       48
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0063",
+     "href": "https://www.nhis.or.kr/nhis/healthin/wbhaca04800m01.do",
+     "text": "영유아건강검진",
+     "box": [
+      799.375,
+      540,
+      144.78125,
+      56
+     ]
+    }
+   },
+   {
+    "step_no": 4,
+    "shot": "step_004.png",
+    "url": "https://www.nhis.or.kr/nhis/healthin/wbhaca04800m01.do",
+    "elements": [],
+    "go": null
+   }
+  ],
+  "time_limit_s": 90,
+  "agent_path": [
+   {
+    "step_no": 1,
+    "action": "click",
+    "text": "건강모아 열기",
+    "url": "https://www.nhis.or.kr/nhis/index.do",
+    "effect": "dom_changed"
+   },
+   {
+    "step_no": 2,
+    "action": "click",
+    "text": "건강검진 실시안내",
+    "url": "https://www.nhis.or.kr/nhis/index.do",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 3,
+    "action": "click",
+    "text": "영유아건강검진",
+    "url": "https://www.nhis.or.kr/nhis/healthin/wbhaca04500m01.do",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 4,
+    "action": "finish_success",
+    "text": "",
+    "url": "https://www.nhis.or.kr/nhis/healthin/wbhaca04800m01.do",
+    "effect": null
+   }
+  ],
+  "operator_seed": {
+   "slug": "nhis-infant-checkup-2611",
+   "ran_on": "operator_machine",
+   "run_tool": "tools/run_demo_scenario.py",
+   "observation_run_id": "20261124T133422619395Z_d83dbd63"
+  }
+ },
+ "agent": {
+  "started_at": "2026-11-24T13:34:29.112113+00:00",
+  "finished_at": "2026-11-24T13:35:02.481922+00:00",
+  "engine": {
+   "model": "gpt-6-luna",
+   "path_run_id": "20261124T133429112113Z_170eb56b",
+   "judge_version": "outcome_judge_v0.2"
+  },
+  "metrics": {
+   "agent_execution_time": 28120,
+   "agent_first_decision_time": 2583,
+   "agent_action_count": 4,
+   "page_moves": 2
+  }
+ },
+ "verified": {
+  "by": "운영팀",
+  "at": "2026-11-24T13:39:51.108461+00:00",
+  "note": "2026-11-24 사용자 위임으로 운영팀(Claude)이 확인: 판정 근거 문구 '영유아 건강검진 안내 … 1차 건강검진 생후 14~35일 … 전국 영유아 검진기관'이 최종 페이지 글자와 일치(quote_verified), 성공 기준(검진 시기와 받는 방법 안내)과 맞음. 같은 길을 2026-11-24 사람 브라우저로도 3클릭에 도달 확인"
+ }
+}

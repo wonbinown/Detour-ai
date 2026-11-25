@@ -753,5 +753,23 @@
    "checked_at": "2026-11-24",
    "verified_by": "scratch walk B"
   }
- ]
+ ],
+ "run_second": [
+  "finlife-army-savings-2611",
+  "kmooc-creditbank-contacts-2611"
+ ],
+ "run_first_result_2026_11_24": {
+  "epost-ems-japan-2611": "FAILURE action_execution_error(1단계 클릭 시간 초과)",
+  "aladin-return-ship-2611": "FAILURE environment_failure(chrome-error 화면)",
+  "nts-rent-credit-2611": "FAILURE 최대 8단계 도달",
+  "nps-oldage-age-2611": "FAILURE action_execution_error(2단계 클릭 시간 초과)",
+  "epost-lost-intl-2611": "FAILURE action_execution_error(1단계 클릭 시간 초과)",
+  "nhis-infant-checkup-2611": "SUCCESS → 데모 nhis-infant-checkup-2611",
+  "kdca-national-vaccination-2611": "INDETERMINATE(실행은 도달 선언, 판정 보류)",
+  "kyobo-store-hours-2611": "SUCCESS 판정이지만 걸어갈 화면 증거 없음 → 데모 아님"
+ },
+ "run_second_result_2026_11_24": {
+  "finlife-army-savings-2611": "SUCCESS → 데모",
+  "kmooc-creditbank-contacts-2611": "SUCCESS → 데모"
+ }
 }

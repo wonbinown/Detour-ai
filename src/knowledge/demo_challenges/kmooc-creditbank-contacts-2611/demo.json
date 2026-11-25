@@ -1,0 +1,834 @@
+{
+ "slug": "kmooc-creditbank-contacts-2611",
+ "diagnosis_id": "operator-demo-kmooc-creditbank-contacts-2611",
+ "task_id": "T-001",
+ "path_run_id": "20261124T134133059291Z_782e0aad",
+ "created_at": "2026-11-25T10:47:30.441283+00:00",
+ "snapshot": {
+  "goal": "K-MOOC에서 학점 인정 강좌를 운영하는 성신여자대학교의 문의 전화번호를 찾아줘",
+  "start_url": "https://www.kmooc.kr/",
+  "site_key": "kmooc.kr",
+  "success_criteria": [
+   "K-MOOC 학점 인정 강좌를 운영하는 성신여자대학교의 문의 전화번호가 표시된 화면이 보인다."
+  ],
+  "judgement": {
+   "verdict": "SUCCESS",
+   "criteria_results": [
+    {
+     "criterion_id": "SC-1",
+     "criterion": "K-MOOC 학점 인정 강좌를 운영하는 성신여자대학교의 문의 전화번호가 표시된 화면이 보인다.",
+     "llm_met": "yes",
+     "met": "yes",
+     "evidence_quote": "성신여자대학교 … 02-920-7846",
+     "quote_verified": true,
+     "downgraded_unverified_quote": false,
+     "reason": "참여기관 연락처 목록에 성신여자대학교와 전화번호 02-920-7846이 함께 표시되어 있습니다."
+    }
+   ],
+   "notes": [],
+   "verification_level": "llm_with_code_quote_check"
+  },
+  "judge_version": "outcome_judge_v0.2",
+  "scoring_version": "heuristic_v0.3",
+  "screenshot_policy": {
+   "version": 1,
+   "masked": "form_fields",
+   "selector": "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
+  },
+  "viewport": {
+   "width": 1280,
+   "height": 800
+  },
+  "model": "gpt-6-luna",
+  "agent_started_at": "2026-11-24T13:41:33.061297+00:00",
+  "path_run_id": "20261124T134133059291Z_782e0aad",
+  "arrival": {
+   "shot": "step_003.png",
+   "met": [
+    "K-MOOC 학점 인정 강좌를 운영하는 성신여자대학교의 문의 전화번호가 표시된 화면이 보인다."
+   ],
+   "quotes": [
+    "성신여자대학교 … 02-920-7846"
+   ]
+  },
+  "pages": [
+   {
+    "step_no": 1,
+    "shot": "step_001.png",
+    "url": "https://www.kmooc.kr/",
+    "elements": [
+     {
+      "id": "E-0002",
+      "role": "link",
+      "href": "https://www.kmooc.kr/",
+      "text": "K-MOOC",
+      "box": [
+       90,
+       27,
+       138,
+       26
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "button",
+      "href": "",
+      "text": "강좌",
+      "box": [
+       268,
+       20,
+       85.6,
+       40
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "link",
+      "href": "",
+      "text": "매치업",
+      "box": [
+       353.6,
+       20,
+       61.9,
+       40
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "",
+      "text": "상시강좌",
+      "box": [
+       415.5,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "",
+      "text": "테마강좌",
+      "box": [
+       490.0,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "",
+      "text": "학점은행",
+      "box": [
+       564.6,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "",
+      "text": "커뮤니티",
+      "box": [
+       639.1,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       713.6,
+       20,
+       40,
+       40
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "",
+      "text": "로그인",
+      "box": [
+       950.1,
+       20,
+       60.7,
+       40
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "link",
+      "href": "",
+      "text": "회원가입",
+      "box": [
+       1010.8,
+       20,
+       74.2,
+       40
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "",
+      "text": "시안 2-B",
+      "box": [
+       -329.4,
+       84,
+       1280,
+       400
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "",
+      "text": "학점은행제 개편안내 배너",
+      "box": [
+       950.6,
+       84,
+       1280,
+       400
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "tab",
+      "href": "",
+      "text": "1",
+      "box": [
+       90.0,
+       409.3,
+       13.2,
+       10.0
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "tab",
+      "href": "",
+      "text": "2",
+      "box": [
+       113.2,
+       409.3,
+       36.8,
+       10.0
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "tab",
+      "href": "",
+      "text": "3",
+      "box": [
+       160.0,
+       409.3,
+       10.0,
+       10.0
+      ]
+     },
+     {
+      "id": "E-0026",
+      "role": "tab",
+      "href": "",
+      "text": "4",
+      "box": [
+       180.0,
+       409.3,
+       10.0,
+       10.0
+      ]
+     },
+     {
+      "id": "E-0027",
+      "role": "tab",
+      "href": "",
+      "text": "5",
+      "box": [
+       200.0,
+       409.3,
+       10.0,
+       10.0
+      ]
+     },
+     {
+      "id": "E-0028",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1022,
+       385.3,
+       56,
+       58.7
+      ]
+     },
+     {
+      "id": "E-0029",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1078,
+       385.3,
+       56,
+       58.7
+      ]
+     },
+     {
+      "id": "E-0030",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1134,
+       385.3,
+       56,
+       58.7
+      ]
+     },
+     {
+      "id": "E-0031",
+      "role": "button",
+      "href": "",
+      "text": "이전 공지사항 목록 보기",
+      "box": [
+       1145,
+       484,
+       35,
+       35
+      ]
+     },
+     {
+      "id": "E-0032",
+      "role": "button",
+      "href": "",
+      "text": "다음 공지사항 목록 보기",
+      "box": [
+       1145,
+       519,
+       35,
+       35
+      ]
+     },
+     {
+      "id": "E-0033",
+      "role": "searchbox",
+      "href": "",
+      "text": "",
+      "box": [
+       299.7,
+       634,
+       800.3,
+       50
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1100,
+       634,
+       50,
+       50
+      ]
+     },
+     {
+      "id": "E-0035",
+      "role": "link",
+      "href": "https://www.kmooc.kr/view/search/%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5",
+      "text": "인공지능",
+      "box": [
+       299.7,
+       704,
+       50.5,
+       14
+      ]
+     },
+     {
+      "id": "E-0036",
+      "role": "link",
+      "href": "https://www.kmooc.kr/view/search/%EC%98%81%EC%96%B4",
+      "text": "영어",
+      "box": [
+       380.2,
+       704,
+       25.3,
+       14
+      ]
+     },
+     {
+      "id": "E-0037",
+      "role": "link",
+      "href": "https://www.kmooc.kr/view/search/%EB%94%94%EC%9E%90%EC%9D%B8",
+      "text": "디자인",
+      "box": [
+       435.5,
+       704,
+       37.9,
+       14
+      ]
+     },
+     {
+      "id": "E-0038",
+      "role": "link",
+      "href": "https://www.kmooc.kr/view/search/%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%98%EB%B0%8D",
+      "text": "프로그래밍",
+      "box": [
+       503.4,
+       704,
+       63.2,
+       14
+      ]
+     },
+     {
+      "id": "E-0039",
+      "role": "link",
+      "href": "https://www.kmooc.kr/view/search/%ED%86%B5%EA%B3%84",
+      "text": "통계",
+      "box": [
+       596.5,
+       704,
+       25.3,
+       14
+      ]
+     },
+     {
+      "id": "E-0040",
+      "role": "link",
+      "href": "https://www.kmooc.kr/view/search/%EC%9C%84%EB%8C%80%ED%95%9C%EC%88%98%EC%97%85",
+      "text": "위대한수업",
+      "box": [
+       651.8,
+       704,
+       63.2,
+       14
+      ]
+     },
+     {
+      "id": "E-0124",
+      "role": "link",
+      "href": "https://www.kmooc.kr/",
+      "text": "최상단으로 이동하기",
+      "box": [
+       1180,
+       708,
+       60,
+       60
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0007",
+     "href": "",
+     "text": "학점은행",
+     "box": [
+      564.5625,
+      20,
+      74.53125,
+      40
+     ]
+    }
+   },
+   {
+    "step_no": 2,
+    "shot": "step_002.png",
+    "url": "https://www.kmooc.kr/edubank",
+    "elements": [
+     {
+      "id": "E-0002",
+      "role": "link",
+      "href": "https://www.kmooc.kr/",
+      "text": "K-MOOC",
+      "box": [
+       90,
+       27,
+       138,
+       26
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "button",
+      "href": "",
+      "text": "강좌",
+      "box": [
+       268,
+       20,
+       85.6,
+       40
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "link",
+      "href": "",
+      "text": "매치업",
+      "box": [
+       353.6,
+       20,
+       61.9,
+       40
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "",
+      "text": "상시강좌",
+      "box": [
+       415.5,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "",
+      "text": "테마강좌",
+      "box": [
+       490.0,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "",
+      "text": "학점은행",
+      "box": [
+       564.6,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "",
+      "text": "커뮤니티",
+      "box": [
+       639.1,
+       20,
+       74.5,
+       40
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       713.6,
+       20,
+       40,
+       40
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "",
+      "text": "로그인",
+      "box": [
+       950.1,
+       20,
+       60.7,
+       40
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "link",
+      "href": "",
+      "text": "회원가입",
+      "box": [
+       1010.8,
+       20,
+       74.2,
+       40
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "link",
+      "href": "https://www.kmooc.kr/",
+      "text": "홈",
+      "box": [
+       90,
+       106.4,
+       31.4,
+       14.2
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank",
+      "text": "학점은행과정",
+      "box": [
+       167.1,
+       106.5,
+       75.8,
+       14
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank/index",
+      "text": "학점은행제 학습과정 소개",
+      "box": [
+       288.7,
+       106.5,
+       146.3,
+       14
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "button",
+      "href": "",
+      "text": "참여기관 연락처",
+      "box": [
+       403.0,
+       290.8,
+       126.5,
+       42
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "link",
+      "href": "https://www.cb.or.kr/creditbank/base/nMain.do",
+      "text": "학점은행 홈페이지 새창열림",
+      "box": [
+       533.5,
+       290.8,
+       138.9,
+       42
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "combobox",
+      "href": "",
+      "text": "전체 강좌명 기관명 교수자명",
+      "box": [
+       90,
+       414.8,
+       160,
+       48
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "searchbox",
+      "href": "",
+      "text": "",
+      "box": [
+       260,
+       414.8,
+       622,
+       48
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       882,
+       414.8,
+       48,
+       48
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "button",
+      "href": "",
+      "text": "전체보기",
+      "box": [
+       940,
+       414.8,
+       120,
+       48
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "button",
+      "href": "",
+      "text": "상세검색",
+      "box": [
+       1070,
+       414.8,
+       120,
+       48
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank",
+      "text": "학점은행제 학습과정 소개 선택됨",
+      "box": [
+       91,
+       502.8,
+       274,
+       60
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank/course_list",
+      "text": "학점은행제 강좌",
+      "box": [
+       366,
+       502.8,
+       274,
+       60
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank/notice",
+      "text": "공지사항",
+      "box": [
+       641,
+       502.8,
+       274,
+       60
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank/faq",
+      "text": "FAQ",
+      "box": [
+       916,
+       502.8,
+       274,
+       60
+      ]
+     },
+     {
+      "id": "E-0026",
+      "role": "link",
+      "href": "https://www.cb.or.kr/creditbank/stdPro/nStdPro1_1.do",
+      "text": "https://www.cb.or.kr/creditbank/stdPro/n",
+      "box": [
+       189.8,
+       768.8,
+       376.9,
+       21
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "link",
+      "href": "https://www.kmooc.kr/edubank",
+      "text": "최상단으로 이동하기",
+      "box": [
+       1180,
+       708,
+       60,
+       60
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0015",
+     "href": "",
+     "text": "참여기관 연락처",
+     "box": [
+      403.03125,
+      290.796875,
+      126.484375,
+      42
+     ]
+    }
+   },
+   {
+    "step_no": 3,
+    "shot": "step_003.png",
+    "url": "https://www.kmooc.kr/edubank",
+    "elements": [],
+    "go": null
+   }
+  ],
+  "time_limit_s": 60,
+  "agent_path": [
+   {
+    "step_no": 1,
+    "action": "click",
+    "text": "학점은행",
+    "url": "https://www.kmooc.kr/",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 2,
+    "action": "click",
+    "text": "참여기관 연락처",
+    "url": "https://www.kmooc.kr/edubank",
+    "effect": "dom_changed"
+   },
+   {
+    "step_no": 3,
+    "action": "finish_success",
+    "text": "",
+    "url": "https://www.kmooc.kr/edubank",
+    "effect": null
+   }
+  ],
+  "operator_seed": {
+   "slug": "kmooc-creditbank-contacts-2611",
+   "ran_on": "operator_machine",
+   "run_tool": "tools/run_demo_scenario.py",
+   "observation_run_id": "20261124T134126403761Z_e29eb01f"
+  }
+ },
+ "agent": {
+  "started_at": "2026-11-24T13:41:33.061297+00:00",
+  "finished_at": "2026-11-24T13:41:54.626917+00:00",
+  "engine": {
+   "model": "gpt-6-luna",
+   "path_run_id": "20261124T134133059291Z_782e0aad",
+   "judge_version": "outcome_judge_v0.2"
+  },
+  "metrics": {
+   "agent_execution_time": 16044,
+   "agent_first_decision_time": 2580,
+   "agent_action_count": 3,
+   "page_moves": 1
+  }
+ },
+ "verified": {
+  "by": "운영팀",
+  "at": "2026-11-25T10:47:30.441283+00:00",
+  "note": "2026-11-24 사용자 위임으로 운영팀(Claude)이 확인: 판정 근거 '성신여자대학교 … 02-920-7846'이 최종 화면 글자와 일치(quote_verified), 성공 기준(성신여대 문의 전화번호)과 맞음. 사람 브라우저로 2클릭 도달 확인"
+ }
+}

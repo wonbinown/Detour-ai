@@ -1,0 +1,978 @@
+{
+ "slug": "finlife-army-savings-2611",
+ "diagnosis_id": "operator-demo-finlife-army-savings-2611",
+ "task_id": "T-001",
+ "path_run_id": "20261124T134024146580Z_60e7bc2f",
+ "created_at": "2026-11-25T10:47:29.809683+00:00",
+ "snapshot": {
+  "goal": "금융상품한눈에에서 군 복무 중인 장병이 가입할 수 있는 비과세 적금 상품 안내 페이지를 찾아줘",
+  "start_url": "https://finlife.fss.or.kr/finlife/main/main.do",
+  "site_key": "finlife.fss.or.kr",
+  "success_criteria": [
+   "군 복무 중인 장병의 가입 가능 여부와 비과세 혜택이 확인되는 적금 상품 안내 페이지가 열려 있다."
+  ],
+  "judgement": {
+   "verdict": "SUCCESS",
+   "criteria_results": [
+    {
+     "criterion_id": "SC-1",
+     "criterion": "군 복무 중인 장병의 가입 가능 여부와 비과세 혜택이 확인되는 적금 상품 안내 페이지가 열려 있다.",
+     "llm_met": "yes",
+     "met": "yes",
+     "evidence_quote": "계좌에서 발생한 이자소득 비과세 … 현역병, 상근예비역, 의무경찰, 해양의무경찰, 의무소방원, 사회복무요원",
+     "quote_verified": true,
+     "downgraded_unverified_quote": false,
+     "reason": "장병내일준비적금 안내 페이지에 비과세 혜택과 군 복무 중인 가입 대상이 표시되어 있습니다."
+    }
+   ],
+   "notes": [],
+   "verification_level": "llm_with_code_quote_check"
+  },
+  "judge_version": "outcome_judge_v0.2",
+  "scoring_version": "heuristic_v0.3",
+  "screenshot_policy": {
+   "version": 1,
+   "masked": "form_fields",
+   "selector": "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
+  },
+  "viewport": {
+   "width": 1280,
+   "height": 800
+  },
+  "model": "gpt-6-luna",
+  "agent_started_at": "2026-11-24T13:40:24.150597+00:00",
+  "path_run_id": "20261124T134024146580Z_60e7bc2f",
+  "arrival": {
+   "shot": "step_003.png",
+   "met": [
+    "군 복무 중인 장병의 가입 가능 여부와 비과세 혜택이 확인되는 적금 상품 안내 페이지가 열려 있다."
+   ],
+   "quotes": [
+    "계좌에서 발생한 이자소득 비과세 … 현역병, 상근예비역, 의무경찰, 해양의무경찰, 의무소방원, 사회복무요원"
+   ]
+  },
+  "pages": [
+   {
+    "step_no": 1,
+    "shot": "step_001.png",
+    "url": "https://finlife.fss.or.kr/finlife/main/main.do",
+    "elements": [
+     {
+      "id": "E-0001",
+      "role": "link",
+      "href": "https://www.fss.or.kr/",
+      "text": "금융감독원 홈페이지",
+      "box": [
+       10,
+       0,
+       158.6,
+       40
+      ]
+     },
+     {
+      "id": "E-0002",
+      "role": "button",
+      "href": "",
+      "text": "-",
+      "box": [
+       721.9,
+       8,
+       20,
+       24
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "text",
+      "href": "",
+      "text": "화면크기",
+      "box": [
+       746.1,
+       8,
+       57.9,
+       24
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "button",
+      "href": "",
+      "text": "+",
+      "box": [
+       808.3,
+       8,
+       20,
+       24
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "https://www.youtube.com/watch",
+      "text": "안내동영상",
+      "box": [
+       848.3,
+       8,
+       72.4,
+       24
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/etc/fncCnpl/list.do",
+      "text": "금융회사 연락처",
+      "box": [
+       925.0,
+       8,
+       136.6,
+       24
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/etc/propse/list.do",
+      "text": "제안 및 건의",
+      "box": [
+       1065.8,
+       8,
+       111.9,
+       24
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "오픈 API",
+      "box": [
+       1182.0,
+       8,
+       88.0,
+       24
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/main.do",
+      "text": "금융감독원 - 금융상품 통합 비교공시 금융상품한눈에",
+      "box": [
+       0,
+       40,
+       352,
+       100
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/svings/fdrmDpst/list.do",
+      "text": "저축",
+      "box": [
+       588.1,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "link",
+      "href": "http://dis.kofia.or.kr/websquare/index.jsp",
+      "text": "펀드",
+      "box": [
+       677.5,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ldng/houseMrtg/list.do",
+      "text": "대출",
+      "box": [
+       766.9,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.fss.or.kr/fss/lifeplan/goodsCmpr/list.do",
+      "text": "연금",
+      "box": [
+       856.3,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "https://e-insmarket.or.kr/mins/minsInsList.knia",
+      "text": "보험",
+      "box": [
+       945.6,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ntcn/ntcMatter/list.do",
+      "text": "알림마당",
+      "box": [
+       1035.0,
+       71,
+       128.7,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1176,
+       64,
+       40,
+       35
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1232,
+       62.5,
+       40,
+       38
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/svings/fdrmDpst/list.do",
+      "text": "정기예금",
+      "box": [
+       42.3,
+       516.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/svings/fdrmEnty/list.do",
+      "text": "적금",
+      "box": [
+       217.3,
+       516.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "입출금자유예금",
+      "box": [
+       42.3,
+       581.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "link",
+      "href": "http://dis.kofia.or.kr/websquare/index.jsp",
+      "text": "펀드",
+      "box": [
+       217.3,
+       581.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "절세금융상품",
+      "box": [
+       42.3,
+       646.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ldng/houseMrtg/list.do",
+      "text": "주택담보대출",
+      "box": [
+       469.0,
+       471.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ldng/lfstsFunds/list.do",
+      "text": "전세자금대출",
+      "box": [
+       644.0,
+       471.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ldng/indvlCrdt/list.do",
+      "text": "개인신용대출",
+      "box": [
+       469.0,
+       536.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0026",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ldng/indvlBusi/list.do",
+      "text": "개인사업자대출",
+      "box": [
+       644.0,
+       536.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0027",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "중금리신용대출",
+      "box": [
+       469.0,
+       601.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0028",
+      "role": "link",
+      "href": "https://portal.kfb.or.kr/compare/loan_khfc.php",
+      "text": "주택금융공사대출",
+      "box": [
+       644.0,
+       601.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0029",
+      "role": "link",
+      "href": "https://www.fss.or.kr/fss/lifeplan/goodsCmpr/list.do",
+      "text": "연금저축",
+      "box": [
+       895.6,
+       516.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0030",
+      "role": "link",
+      "href": "https://www.fss.or.kr/fss/lifeplan/rtrmCmpr/list.do",
+      "text": "퇴직연금",
+      "box": [
+       1070.6,
+       516.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0031",
+      "role": "link",
+      "href": "https://e-insmarket.or.kr/mins/minsInsList.knia",
+      "text": "실손의료보험",
+      "box": [
+       895.6,
+       581.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0032",
+      "role": "link",
+      "href": "https://e-insmarket.or.kr/aimt/aimtRealIntro.knia",
+      "text": "자동차보험",
+      "box": [
+       1070.6,
+       581.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0033",
+      "role": "link",
+      "href": "https://e-insmarket.or.kr/cancerIns/cancerInsList.knia",
+      "text": "암보험",
+      "box": [
+       895.6,
+       646.6,
+       167.0,
+       57
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "link",
+      "href": "https://e-insmarket.or.kr/guaranteeIns/guaranteeInsList.knia",
+      "text": "어린이보험",
+      "box": [
+       1070.6,
+       646.6,
+       167.0,
+       57
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0022",
+     "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+     "text": "절세금융상품",
+     "box": [
+      42.3125,
+      646.609375,
+      167.015625,
+      57
+     ]
+    }
+   },
+   {
+    "step_no": 2,
+    "shot": "step_002.png",
+    "url": "https://finlife.fss.or.kr/finlife/main/contents.do",
+    "elements": [
+     {
+      "id": "E-0001",
+      "role": "link",
+      "href": "https://www.fss.or.kr/",
+      "text": "금융감독원 홈페이지",
+      "box": [
+       10,
+       0,
+       158.6,
+       40
+      ]
+     },
+     {
+      "id": "E-0002",
+      "role": "button",
+      "href": "",
+      "text": "-",
+      "box": [
+       721.9,
+       8,
+       20,
+       24
+      ]
+     },
+     {
+      "id": "E-0003",
+      "role": "text",
+      "href": "",
+      "text": "화면크기",
+      "box": [
+       746.1,
+       8,
+       57.9,
+       24
+      ]
+     },
+     {
+      "id": "E-0004",
+      "role": "button",
+      "href": "",
+      "text": "+",
+      "box": [
+       808.3,
+       8,
+       20,
+       24
+      ]
+     },
+     {
+      "id": "E-0005",
+      "role": "link",
+      "href": "https://www.youtube.com/watch",
+      "text": "안내동영상",
+      "box": [
+       848.3,
+       8,
+       72.4,
+       24
+      ]
+     },
+     {
+      "id": "E-0006",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/etc/fncCnpl/list.do",
+      "text": "금융회사 연락처",
+      "box": [
+       925.0,
+       8,
+       136.6,
+       24
+      ]
+     },
+     {
+      "id": "E-0007",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/etc/propse/list.do",
+      "text": "제안 및 건의",
+      "box": [
+       1065.8,
+       8,
+       111.9,
+       24
+      ]
+     },
+     {
+      "id": "E-0008",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "오픈 API",
+      "box": [
+       1182.0,
+       8,
+       88.0,
+       24
+      ]
+     },
+     {
+      "id": "E-0009",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/main.do",
+      "text": "금융감독원 - 금융상품 통합 비교공시 금융상품한눈에",
+      "box": [
+       0,
+       40,
+       352,
+       100
+      ]
+     },
+     {
+      "id": "E-0010",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/svings/fdrmDpst/list.do",
+      "text": "저축",
+      "box": [
+       588.1,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0011",
+      "role": "link",
+      "href": "http://dis.kofia.or.kr/websquare/index.jsp",
+      "text": "펀드",
+      "box": [
+       677.5,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0012",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ldng/houseMrtg/list.do",
+      "text": "대출",
+      "box": [
+       766.9,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0013",
+      "role": "link",
+      "href": "https://www.fss.or.kr/fss/lifeplan/goodsCmpr/list.do",
+      "text": "연금",
+      "box": [
+       856.3,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0014",
+      "role": "link",
+      "href": "https://e-insmarket.or.kr/mins/minsInsList.knia",
+      "text": "보험",
+      "box": [
+       945.6,
+       71,
+       89.4,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0015",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/ntcn/ntcMatter/list.do",
+      "text": "알림마당",
+      "box": [
+       1035.0,
+       71,
+       128.7,
+       26.4
+      ]
+     },
+     {
+      "id": "E-0016",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1176,
+       64,
+       40,
+       35
+      ]
+     },
+     {
+      "id": "E-0017",
+      "role": "button",
+      "href": "",
+      "text": "",
+      "box": [
+       1232,
+       62.5,
+       40,
+       38
+      ]
+     },
+     {
+      "id": "E-0018",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/svings/fdrmDpst/list.do",
+      "text": "정기예금",
+      "box": [
+       10,
+       350,
+       315,
+       60
+      ]
+     },
+     {
+      "id": "E-0019",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/svings/fdrmEnty/list.do",
+      "text": "적금",
+      "box": [
+       325,
+       350,
+       315,
+       60
+      ]
+     },
+     {
+      "id": "E-0020",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "입출금자유예금",
+      "box": [
+       640,
+       350,
+       315,
+       60
+      ]
+     },
+     {
+      "id": "E-0021",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "절세금융상품",
+      "box": [
+       955,
+       350,
+       315,
+       60
+      ]
+     },
+     {
+      "id": "E-0022",
+      "role": "button",
+      "href": "",
+      "text": "SNS공유 열기",
+      "box": [
+       1169,
+       492,
+       30,
+       27
+      ]
+     },
+     {
+      "id": "E-0023",
+      "role": "button",
+      "href": "",
+      "text": "프린트",
+      "box": [
+       1240,
+       492,
+       30,
+       27
+      ]
+     },
+     {
+      "id": "E-0024",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "전체",
+      "box": [
+       12,
+       588,
+       310,
+       60
+      ]
+     },
+     {
+      "id": "E-0025",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "ISA",
+      "box": [
+       325,
+       586,
+       314,
+       64
+      ]
+     },
+     {
+      "id": "E-0026",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "비과세 해외주식투자전용펀드",
+      "box": [
+       640,
+       586,
+       314,
+       64
+      ]
+     },
+     {
+      "id": "E-0027",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "연금계좌 세액공제",
+      "box": [
+       955,
+       586,
+       314,
+       64
+      ]
+     },
+     {
+      "id": "E-0028",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "퇴직연금",
+      "box": [
+       10,
+       651,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0029",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "주택청약종합저축",
+      "box": [
+       325,
+       651,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0030",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "저축성보험",
+      "box": [
+       640,
+       651,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0031",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "비과세종합저축",
+      "box": [
+       955,
+       651,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0032",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "조합 출자금",
+      "box": [
+       10,
+       712,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0033",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "조합 예탁금",
+      "box": [
+       325,
+       712,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0034",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "농어가목돈마련저축",
+      "box": [
+       640,
+       712,
+       314,
+       60
+      ]
+     },
+     {
+      "id": "E-0035",
+      "role": "link",
+      "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+      "text": "장병내일준비적금",
+      "box": [
+       955,
+       712,
+       314,
+       60
+      ]
+     }
+    ],
+    "go": {
+     "id": "E-0035",
+     "href": "https://finlife.fss.or.kr/finlife/main/contents.do",
+     "text": "장병내일준비적금",
+     "box": [
+      955,
+      712,
+      314,
+      60
+     ]
+    }
+   },
+   {
+    "step_no": 3,
+    "shot": "step_003.png",
+    "url": "https://finlife.fss.or.kr/finlife/main/contents.do",
+    "elements": [],
+    "go": null
+   }
+  ],
+  "time_limit_s": 60,
+  "agent_path": [
+   {
+    "step_no": 1,
+    "action": "click",
+    "text": "절세금융상품",
+    "url": "https://finlife.fss.or.kr/finlife/main/main.do",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 2,
+    "action": "click",
+    "text": "장병내일준비적금",
+    "url": "https://finlife.fss.or.kr/finlife/main/contents.do",
+    "effect": "navigation"
+   },
+   {
+    "step_no": 3,
+    "action": "finish_success",
+    "text": "",
+    "url": "https://finlife.fss.or.kr/finlife/main/contents.do",
+    "effect": null
+   }
+  ],
+  "operator_seed": {
+   "slug": "finlife-army-savings-2611",
+   "ran_on": "operator_machine",
+   "run_tool": "tools/run_demo_scenario.py",
+   "observation_run_id": "20261124T134015302474Z_d5fb57f2"
+  }
+ },
+ "agent": {
+  "started_at": "2026-11-24T13:40:24.150597+00:00",
+  "finished_at": "2026-11-24T13:40:46.953700+00:00",
+  "engine": {
+   "model": "gpt-6-luna",
+   "path_run_id": "20261124T134024146580Z_60e7bc2f",
+   "judge_version": "outcome_judge_v0.2"
+  },
+  "metrics": {
+   "agent_execution_time": 17158,
+   "agent_first_decision_time": 4195,
+   "agent_action_count": 3,
+   "page_moves": 2
+  }
+ },
+ "verified": {
+  "by": "운영팀",
+  "at": "2026-11-25T10:47:29.809683+00:00",
+  "note": "2026-11-24 사용자 위임으로 운영팀(Claude)이 확인: 판정 근거 '계좌에서 발생한 이자소득 비과세 … 현역병, 상근예비역 … 사회복무요원'이 최종 페이지 글자와 일치(quote_verified), 성공 기준(장병내일준비적금 안내 페이지)과 맞음. 사람 브라우저로 2클릭 도달 확인"
+ }
+}
