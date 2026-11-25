@@ -579,9 +579,14 @@ def _home(form_error=None, prefill_url=None, status=200):
         play = _home_play()
     except Exception:  # noqa: BLE001
         app.logger.exception("첫 화면 챌린지 구간을 읽지 못함")
-        play = {"cards": [], "stats": None, "cta": url_for("challenges_page"), "compare": None, "posts": []}
+        play = {"featured": None, "others": [], "cards": [], "stats": None, "cta": url_for("challenges_page"), "compare": None, "posts": []}
+    try:  # 내 기록(D-085): 이 방문자 자신의 기록만. 캐시하지 않는다(사람마다 다름). 참여 기록이 없는 방문자는 DB를 읽지 않는다
+        mine = _home_my_record((play.get("compare") or {}).get("ch"))
+    except Exception:  # noqa: BLE001
+        app.logger.exception("첫 화면 내 기록을 읽지 못함")
+        mine = None
     return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
-                           prefill_url=prefill_url, hero=hero, cases=cases, examples=HOME_EXAMPLES, play=play), status
+                           prefill_url=prefill_url, hero=hero, cases=cases, examples=HOME_EXAMPLES, play=play, mine=mine), status
 
 
 _HOME_PLAY: dict = {}
@@ -597,15 +602,16 @@ def _home_play() -> dict:
     if hit and now - hit[0] < HOME_PLAY_TTL:
         return hit[1]
     paths = [c for c in challenge.list_cards(PROJECT_ROOT, limit=60) if c["mode"] != first_click.MODE]
-    shown = paths[:3]
-    ids = [c["id"] for c in shown]
+    ids = [c["id"] for c in paths]
     people, ai_ms = challenge_stats.people_counts(PROJECT_ROOT, ids), challenge_stats.agent_times(PROJECT_ROOT, ids)
-    for c in shown:
+    for c in paths:
         c["people"], c["ai_ms"] = people.get(c["id"], 0), ai_ms.get(c["id"])
-    short = next((c for c in paths if c["level"]["key"] == "short"), None)
+    featured, others = _home_pick(paths)
+    shown = [c for c in [featured, *others] if c]
+    short = featured or next((c for c in paths if c["level"]["key"] == "short"), None)
     cta = url_for("challenge_intro", cid=short["id"]) if short else url_for("challenges_page")
     compare = None
-    pick = next((c for c in paths if c.get("origin_kind") != "manual"), None)
+    pick = featured or next((c for c in paths if c.get("origin_kind") != "manual"), None)
     if pick:
         ch = challenge.get(PROJECT_ROOT, pick["id"])
         if ch and ch.get("agent"):
@@ -614,10 +620,44 @@ def _home_play() -> dict:
             compare = {"ch": ch, "title": challenge.display_title(ch), "level": challenge.level_info(snap), "ai": ch["agent"]["metrics"] or {},
                        "steps": steps, "crowd": challenge_stats.crowd(PROJECT_ROOT, ch), "model": snap.get("model"),
                        "ran": (snap.get("agent_started_at") or "")[:10]}
-    data = {"cards": shown, "stats": challenge_stats.overview(PROJECT_ROOT), "cta": cta, "cta_short": bool(short),
-            "compare": compare, "posts": community_hub.public_posts(PROJECT_ROOT, limit=3)}
+    data = {"featured": featured, "others": others, "cards": shown, "stats": challenge_stats.overview(PROJECT_ROOT), "cta": cta,
+            "cta_short": bool(short), "compare": compare, "posts": community_hub.public_posts(PROJECT_ROOT, limit=4)}
+    for p in data["posts"]:  # 매거진 썸네일(D-085): 글 본문에 실제로 들어 있는 첫 화면 캡처만(꾸밈 그림을 새로 만들지 않는다)
+        m = next((community_hub.POST_IMAGE.match(line.strip()) for line in (p.get("body") or "").splitlines()
+                  if community_hub.POST_IMAGE.match(line.strip())), None)
+        p["thumb"] = m.group(2) if m else None
     _HOME_PLAY[key] = (now, data)
     return data
+
+
+def _home_pick(paths: list) -> tuple:
+    """메인 대표 챌린지 1개 + 일반 2개(D-085). 대표는 처음 온 사람이 고르기 쉬운 것: AI가 먼저 간 챌린지 가운데
+    AI 실행 기록(시간)이 있고, 화면을 적게 넘기고, 제한 시간이 짧은 것(같으면 운영팀 데모 먼저 — 저장 화면을 운영팀이 확인함).
+    일반 2개는 대표와 다른 사이트를 먼저 고른다. 참여 수·인기로 고르지 않는다(가짜 인기 연출 금지)."""
+    ok = [c for c in paths if c["mode"] == "agent_first" and c.get("ai_ms")]
+    ok.sort(key=lambda c: (c["level"]["no"], c["level"]["seconds"], c.get("origin_kind") != "demo"))
+    featured = ok[0] if ok else None
+    rest = [c for c in paths if not featured or c["id"] != featured["id"]]
+    others = [c for c in rest if not featured or c["site_key"] != featured["site_key"]][:2]
+    others += [c for c in rest if c not in others][:2 - len(others)]
+    return featured, others
+
+
+def _home_my_record(ch: dict | None) -> dict | None:
+    """대표 과제에서 이 방문자 자신의 가장 최근 끝난 기록(D-085). 다른 사람 기록은 보지 않는다.
+    시간은 서버가 검증한 값(human_interaction_time)만 쓰고, 검증에 실패했으면 시간 없이 결과만 보인다."""
+    if not ch:
+        return None
+    who = _participant()
+    if not who or (who != "local" and not g.get("user") and not request.cookies):
+        return None
+    done = [a for a in challenge.my_attempts(PROJECT_ROOT, who) if a["challenge_id"] == ch["id"] and a.get("result")]
+    if not done:
+        return {"played": False}
+    a = challenge.get_attempt(PROJECT_ROOT, done[0]["id"]) or {}
+    m = a.get("metrics") or {}
+    return {"played": True, "result": done[0]["result"], "result_text": challenge.RESULT_TEXT.get(done[0]["result"], done[0]["result"]),
+            "time_ms": m.get("human_interaction_time"), "clicks": m.get("human_click_count"), "url": url_for("challenge_result", cid=ch["id"], aid=a["id"]) if a.get("id") else None}
 
 
 @app.route("/")
