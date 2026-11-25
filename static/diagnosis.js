@@ -117,6 +117,26 @@
       form.addEventListener("focusin", from);
       form.addEventListener("mouseleave", function () { mark(null); });
     }
+    // 검증에서 빠진 과제(D-090): 문장을 고치면 자동으로 켜고, 원래 문장으로 되돌리면 끈다(그대로는 서버가 받지 않는다)
+    form.querySelectorAll("[data-rewrite]").forEach(function (li) {
+      var goal = li.querySelector(".task-goal");
+      var box = li.querySelector("input[name=enabled]");
+      var msg = li.querySelector("[data-rewrite-msg]");
+      var ok = li.querySelector("[data-rewrite-ok]");
+      var norm = function (s) { return s.replace(/\s+/g, " ").trim(); };
+      var sync = function () {
+        var changed = norm(goal.value) !== "" && norm(goal.value) !== norm(li.dataset.original || "");
+        box.checked = changed;
+        if (msg) msg.hidden = changed;
+        if (ok) ok.hidden = !changed;
+      };
+      goal.addEventListener("input", sync);
+      box.addEventListener("change", function () {
+        if (box.checked && norm(goal.value) === norm(li.dataset.original || "")) { box.checked = false; goal.focus(); goal.select(); }
+      });
+      var btn = li.querySelector("[data-rewrite-btn]");
+      if (btn) btn.addEventListener("click", function () { goal.focus(); goal.select(); });
+    });
     // 직접 과제 추가: 버튼을 누르면 입력칸을 연다(입력칸 이름·전송은 그대로)
     var addBtn = form.querySelector("[data-add-task]");
     var addBox = form.querySelector("[data-task-add]");

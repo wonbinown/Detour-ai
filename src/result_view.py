@@ -73,18 +73,21 @@ EFFECT_TEXT = {
 
 # 과제 선택 화면의 검증 사유(task_validator 코드 → 사용자 문구)
 VALIDATION_TEXT = {
-    "evidence_missing_or_unknown": "화면에서 근거를 찾지 못함",
-    "ui_command_not_user_goal": "사용자 목표가 아니라 클릭 지시문임",
-    "too_vague": "목표가 너무 모호함",
-    "requires_restricted_action": "로그인·결제·제출이 필요함",
-    "needs_text_input": "검색어 같은 글자 입력이 필요함(에이전트는 클릭만 가능) — 사람 테스트로는 쓸 수 있음",
-    "vague_target": "무엇을 찾는지 정해지지 않음(예: ‘관심 있는’) — 대상을 구체적으로 고쳐 쓰면 다시 검증",
-    "subjective_criterion": "성공 기준에 ‘관련된’처럼 판정자가 정해야 하는 말이 있음",
-    "duplicate": "다른 후보와 중복",
-    "no_verifiable_success_criteria": "성공 여부를 확인할 기준을 만들 수 없음",
-    "label_leakage_risk": "과제 문장에 메뉴 이름이 그대로 들어 있어 길찾기보다 글자 맞추기가 될 수 있음",
-    "low_discovery_confidence": "과제 추정의 확신이 낮음",
-    "validator_not_run": "검증 단계가 실행되지 않음",
+    # 사용자에게 보이는 말(D-090): 내부 용어 대신 '무엇이 안 되는지'를 쓴다. 고치는 방법은 diagnosis_view.REASON_HELP
+    "evidence_missing_or_unknown": "첫 화면에서 이 과제의 단서를 찾지 못했어요",
+    "ui_command_not_user_goal": "‘○○ 클릭’처럼 조작 지시라서, 사람이 하려는 일로 바꿔야 해요",
+    "too_vague": "문장이 너무 짧아 무엇을 하려는지 알 수 없어요",
+    "requires_restricted_action": "로그인·결제·제출이 필요해서 AI가 하지 않아요",
+    "needs_text_input": "검색어를 입력해야 해서 AI가 할 수 없어요(AI는 클릭만 해요) — 사람 챌린지로는 쓸 수 있어요",
+    "vague_target": "‘관심 있는’처럼 무엇을 찾는지 정해지지 않았어요",
+    "subjective_criterion": "‘관련된’처럼 맞다·틀리다를 정할 수 없는 말이 성공 기준에 있어요",
+    "duplicate": "다른 과제와 거의 같아요",
+    "no_verifiable_success_criteria": "끝났는지 확인할 수 있는 화면을 정할 수 없어요",
+    "label_leakage_risk": "과제 문장에 메뉴 이름이 그대로 있어, 길찾기보다 글자 맞추기가 될 수 있어요",
+    "low_discovery_confidence": "이 사이트에 정말 있는 일인지 AI도 확신이 낮아요",
+    "meta_goal_not_user_action": "사이트를 평가·분석하는 문장이라, 사용자가 하려는 일로 바꿔야 해요",
+    "restates_page_copy": "화면의 문구를 그대로 옮긴 문장이라, 길을 찾는 과제가 되지 않아요",
+    "validator_not_run": "과제 확인 단계를 건너뛰었어요",
 }
 
 CONFIDENCE_TEXT = {"high": "높음", "medium": "중간", "low": "낮음"}

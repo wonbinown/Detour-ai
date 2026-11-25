@@ -746,9 +746,16 @@ def apply_task_review(diag: dict, form: dict) -> None:
     enabled = set(form.get("enabled") or [])
     goals = form.get("goal") or {}
     for t in diag["tasks"]:
-        if t["status"] == "rejected" and t["source"] != "user":
-            continue
         new_goal = " ".join(str(goals.get(t["task_id"], t["goal"])).split())[:MAX_GOAL_CHARS]
+        if t["status"] == "rejected" and t["source"] != "user":
+            # 검증에서 빠진 과제(D-090): 문장을 고쳐 켜면 실행할 때 고친 문장으로 다시 검증한다(_run_tasks 1단계).
+            # 그대로 켜면 같은 이유로 또 빠지므로 받지 않는다
+            if t["task_id"] not in enabled:
+                continue
+            if not new_goal or new_goal == t["original_goal"]:
+                raise ReviewError(f"‘{t['original_goal']}’은(는) 이대로는 수행할 수 없습니다. 문장을 고쳐야 다시 검증합니다.")
+            t["goal"], t["status"], t["enabled"], t["rewritten"] = new_goal, "queued", True, True
+            continue
         if new_goal:
             t["goal"] = new_goal
         t["status"] = "queued" if t["task_id"] in enabled else "off"
@@ -841,7 +848,7 @@ def save_review(project_root: Path, path_run_id: str, choice: str, reason: str, 
 # ---------------------------------------------------------------------------
 
 TASK_STATUS_TEXT = {"pending": "대기", "off": "끔", "queued": "대기", "running": "수행 중", "done": "완료",
-                    "error": "오류", "rejected": "검증에서 제외", "skipped_budget": "비용 상한으로 건너뜀",
+                    "error": "오류", "rejected": "AI가 수행할 수 없는 과제", "skipped_budget": "비용 상한으로 건너뜀",
                     "interrupted": "중단됨"}
 BASIS_ORDER = {"measured": 0, "estimated": 1, "method": 2}
 NOT_A_PROBLEM = ("이번 실행에서는 눈에 띄는 걸림돌이 없었습니다", "추가로 측정된 걸림돌은 없습니다")
@@ -865,7 +872,7 @@ def task_outcome(project_root: Path, task: dict) -> dict:
 
 KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단",
              "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음",
-             "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "검증에서 제외"}
+             "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제"}
 JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")
 STATUS_KIND = {"error": "error", "skipped_budget": "skipped", "interrupted": "interrupted", "running": "interrupted",
                "queued": "interrupted", "pending": "interrupted"}

@@ -62,8 +62,8 @@ class RunsPageTest(unittest.TestCase):
 
     def test_three_axes_and_summaries(self):
         page = self.c.get("/runs").get_data(as_text=True)
-        self.assertIn("접속 차단 · 과제 판정 불가", page)
-        self.assertIn("실행 오류 · 과제 판정 불가", page)
+        self.assertIn("접속 차단 · 성공·실패 판정 안 함", page)
+        self.assertIn("실행 오류 · 성공·실패 판정 안 함", page)
         self.assertIn("사이트 화면이 열리지 않아", page)
         self.assertIn("DETOUR의 AI 호출이 실패해 1단계에서 멈췄습니다. 사이트 문제가 아닙니다.", page)
         self.assertIn("성공 기준 ‘요금표가 보인다’을 도착 화면에서 확인했습니다.", page)

@@ -97,17 +97,25 @@
       {% endif %}
       <ul class="task-edit-list">
         {% for r in v.rows %}{% set t = r.task %}
-        <li class="task-edit{% if not r.editable %} is-disabled{% endif %}" data-enter data-task-no="{{ loop.index }}">
+        {% set open = r.editable or r.rewritable %}
+        <li class="task-edit{% if r.rewritable %} is-rejected{% elif not r.editable %} is-disabled{% endif %}" data-enter data-task-no="{{ loop.index }}"
+          {% if r.rewritable %}data-rewrite data-original="{{ t.original_goal }}"{% endif %}>
           <label class="switch">
-            <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not r.editable %}disabled{% endif %}
+            <input type="checkbox" name="enabled" value="{{ t.task_id }}" {% if t.enabled and r.editable %}checked{% endif %} {% if not open %}disabled{% endif %}
               aria-label="과제 {{ loop.index }} 수행: {{ t.goal }}"{% if r.reasons or r.evidence %} aria-describedby="why-{{ t.task_id }}"{% endif %}>
             <span class="switch-ui" aria-hidden="true"></span>
           </label>
           <div class="task-edit-body">
             <span class="tr-no" aria-hidden="true">{{ loop.index }}</span>
-            <input class="task-goal" type="text" name="goal_{{ t.task_id }}" value="{{ t.goal }}" maxlength="120"
-              aria-label="과제 {{ loop.index }} 문장" {% if r.reasons or r.evidence %}aria-describedby="why-{{ t.task_id }}"{% endif %} {% if not r.editable %}disabled{% endif %}>
-            {% if not r.editable %}<p class="task-reasons-note">검증에서 제외된 과제라 수행할 수 없습니다.</p>{% endif %}
+            <input class="task-goal" type="text" id="goal-{{ t.task_id }}" name="goal_{{ t.task_id }}" value="{{ t.goal }}" maxlength="120"
+              aria-label="과제 {{ loop.index }} 문장" {% if r.reasons or r.evidence %}aria-describedby="why-{{ t.task_id }}"{% endif %} {% if not open %}disabled{% endif %}>
+            {% if r.rewritable %}
+            <div class="task-reject" data-testid="task-reject">
+              <p class="task-reject-msg" data-rewrite-msg><b>AI가 이대로는 수행할 수 없는 과제예요.</b> ‘추천 근거’ {{ loop.index }}번의 이유를 보고 문장을 고치면, 실행할 때 고친 문장으로 다시 확인합니다.</p>
+              <p class="task-reject-msg ok" data-rewrite-ok hidden><b>고친 문장으로 다시 확인합니다.</b> 실행을 누르면 먼저 확인하고, 또 맞지 않으면 수행하지 않고 이유를 다시 알려 드립니다.</p>
+              <button class="btn line sm" type="button" data-rewrite-btn aria-controls="goal-{{ t.task_id }}">문장 고쳐서 다시 확인</button>
+            </div>
+            {% elif not r.editable %}<p class="task-reasons-note">AI가 수행할 수 없는 과제입니다. 이유는 ‘추천 근거’에 있습니다.</p>{% endif %}
           </div>
         </li>
         {% endfor %}
@@ -148,7 +156,11 @@
             {% if r.evidence %}<p class="task-evidence">화면 근거: {% for e in r.evidence %}‘{{ e.text or '이름 없는 요소' }}’{% if not loop.last %}, {% endif %}{% endfor %}</p>
             {% elif t.source == 'user' %}<p class="task-evidence">직접 적은 과제입니다.</p>
             {% else %}<p class="task-evidence">첫 화면에서 위치를 짚을 수 있는 근거 요소가 기록되지 않았습니다.</p>{% endif %}
-            {% if r.reasons %}<ul class="task-reasons">{% for reason in r.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+            {% if r.reason_help %}<ul class="task-reasons{% if r.rewritable or not r.editable %} is-block{% endif %}" data-testid="task-reasons">{% for h in r.reason_help %}
+              <li><b class="tr-reason-title">{{ h.title }}</b>{% if h.why and (r.rewritable or not r.editable) %}<span class="tr-reason-why">{{ h.why }}</span>
+                {% if h.fix and r.rewritable %}<span class="tr-reason-fix">이렇게 고쳐 보세요: <s>{{ h.fix[0] }}</s> → <b>{{ h.fix[1] }}</b></span>{% endif %}{% endif %}</li>{% endfor %}
+              {% if r.human_ok and (r.rewritable or not r.editable) %}<li class="tr-reason-human">사람은 할 수 있는 일이에요. <a class="text-link" href="{{ url_for('challenges_new_entry') }}">사람 vs AI 챌린지</a>로 만들어 직접 해 보게 할 수 있어요.</li>{% endif %}
+            </ul>{% endif %}
           </div>
         </li>
         {% endfor %}

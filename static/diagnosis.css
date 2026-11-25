@@ -555,3 +555,24 @@
   .tr .review-footer .small { margin: 0; font-size: 13px; }
   .tr-run { width: 100%; }
 }
+
+/* 검증에서 빠진 과제(D-090): 회색으로 잠그지 않고 '고치면 다시 확인' 상태로 보인다. 색은 기존 호박색 토큰(다크 모드 포함) */
+.tr .task-edit.is-rejected { background: var(--amber-bg); border-color: var(--amber-ink); border-style: dashed; }
+.tr .task-edit.is-rejected:has(input[name=enabled]:checked) { border-style: solid; border-color: var(--ink); background: var(--sheet); }
+.tr .task-edit.is-rejected .task-goal { background: var(--paper); }
+.task-reject { grid-column: 2; display: grid; gap: 8px; justify-items: start; margin-top: 4px; }
+.task-reject-msg { margin: 0; font-size: var(--fs-s); line-height: 1.5; color: var(--ink); }
+.task-reject-msg b { color: var(--amber-ink); }
+.task-reject-msg.ok b { color: var(--ok); }
+.task-edit.is-rejected:has(input[name=enabled]:checked) [data-rewrite-btn] { display: none; }
+.tr-why-list .task-reasons.is-block { display: grid; gap: 8px; margin-top: 8px; color: var(--ink); }
+.task-reasons.is-block > li { display: grid; gap: 3px; padding: 8px 10px; background: var(--paper); border-left: 3px solid var(--amber-ink); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
+.task-reasons.is-block > li + li { margin-top: 0; }
+.tr-reason-title { font-weight: 600; }
+.task-reasons:not(.is-block) .tr-reason-title { font-weight: 400; }
+.tr-reason-why { color: var(--ink-2); }
+.tr-reason-fix { font-size: 13px; }
+.tr-reason-fix s { color: var(--ink-2); }
+.tr-reason-fix b { color: var(--ok); }
+.task-reasons.is-block > li.tr-reason-human { border-left-color: var(--human, #3A78EE); }
+.task-reasons.is-block > li.tr-reason-human { display: block; }

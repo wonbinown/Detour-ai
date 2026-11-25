@@ -32,6 +32,42 @@ VALIDATION_TEXT = {
     "criteria_from_validator": "과제 세트에서 고친 과제라 성공 기준이 없습니다. 진단을 시작할 때 새로 만듭니다(이 과제만 이전 버전과 같은 조건이 아님)",
 }
 
+# 검증에서 빠진 과제를 사용자가 고쳐 쓸 수 있게(D-090): 이유마다 '왜'와 '이렇게 고쳐 보세요(예시)'.
+# 예시는 문장 모양만 보여 준다(특정 사이트의 정답이 아니다). human=True면 사람 챌린지로는 쓸 수 있는 과제다
+REASON_HELP = {
+    "evidence_missing_or_unknown": {"why": "AI가 이 과제를 짐작한 근거가 첫 화면 기록에 없습니다.",
+                                    "fix": ("사이트 안내를 본다", "자주 묻는 질문 목록을 연다")},
+    "ui_command_not_user_goal": {"why": "어디를 누를지 정해 주면 AI가 길을 찾을 필요가 없어 평가가 되지 않습니다.",
+                                 "fix": ("Downloads를 클릭한다", "최신 버전을 내려받는 화면을 연다")},
+    "too_vague": {"why": "무엇을 찾으면 끝나는지 알 수 있어야 판정자가 도달 여부를 정할 수 있습니다.",
+                  "fix": ("가격", "요금제별 가격이 나온 화면을 연다")},
+    "requires_restricted_action": {"why": "안전을 위해 AI는 로그인·결제·글 제출·가입을 하지 않습니다. 그 전 단계까지는 할 수 있습니다.",
+                                   "fix": ("회원가입한다", "회원가입 방법 안내를 찾는다")},  # 사람 테스트로도 내지 않는다(first_click)
+    "needs_text_input": {"why": "AI는 클릭만 하고 글자를 입력하지 않습니다. 메뉴를 따라 찾을 수 있는 일로 바꾸면 됩니다.",
+                         "fix": ("‘환불’을 검색한다", "환불 규정 안내 화면을 연다"), "human": True},
+    "vague_target": {"why": "‘관심 있는’, ‘원하는’은 사람마다 달라 판정자가 맞는 화면을 정할 수 없습니다.",
+                     "fix": ("관심 있는 학과 정보를 본다", "컴퓨터공학과 교육과정 화면을 연다")},
+    "meta_goal_not_user_action": {"why": "DETOUR는 사이트를 쓰는 사람의 일을 대신 해 봅니다. 사이트를 평가하는 문장은 수행할 수 없습니다.",
+                                  "fix": ("메뉴 구성이 쉬운지 확인한다", "배송비 안내 화면을 찾는다")},
+    "restates_page_copy": {"why": "화면에 보이는 글을 그대로 옮기면 길을 찾지 않고 글자만 맞춰도 끝납니다.",
+                           "fix": ("지금 가입하고 첫 달 무료", "첫 달 무료 조건을 확인한다")},
+    "duplicate": {"why": "같은 과제를 두 번 수행하면 비용만 듭니다. 다른 일로 바꾸면 수행할 수 있습니다.",
+                  "fix": None},
+    "no_verifiable_success_criteria": {"why": "도착했을 때 보일 화면을 떠올릴 수 있어야 판정자가 성공 기준을 만듭니다.",
+                                       "fix": ("이 학교에 대해 알아본다", "입학 전형 일정 화면을 연다")},
+}
+
+
+def reason_help(codes: list) -> list:
+    """이유 코드 → [{code, title, why, fix:(전,후)|None, human}]. 설명이 없는 코드는 제목만(지어내지 않는다)."""
+    out = []
+    for c in codes:
+        h = REASON_HELP.get(c) or {}
+        out.append({"code": c, "title": VALIDATION_TEXT.get(c, c), "why": h.get("why"), "fix": h.get("fix"),
+                    "human": bool(h.get("human"))})
+    return out
+
+
 RUN_TONE = {"reached": "ok", "no_navigation": "ok", "not_reached": "no", "blocked": "warn",
             "undetermined": "muted", "missing": "muted"}
 TASK_TONE = {"pending": "idle", "queued": "idle", "running": "active", "done": "done", "error": "error",
@@ -192,7 +228,11 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
             "status_text": diagnosis.TASK_STATUS_TEXT.get(t["status"], t["status"]),
             "tone": TASK_TONE.get(t["status"], "idle"),
             "reasons": reasons,
+            "reason_help": reason_help((v.get("issues") or []) + (v.get("warnings") or [])),
             "editable": t["status"] != "rejected",
+            # 검증에서 빠진 과제도 문장을 고치면 다시 검증한다(D-090, 과제 검토 단계에서만)
+            "rewritable": t["status"] == "rejected" and t.get("source") != "user" and diag.get("status") == "ready",
+            "human_ok": any((REASON_HELP.get(c) or {}).get("human") for c in v.get("issues") or []),
             "user_written": t.get("source") == "user",
             "phase_text": diagnosis.PHASE_TEXT.get(t.get("phase") or "", ""),
             "live": t.get("live"),

@@ -328,7 +328,7 @@ class SecondRoundTest(unittest.TestCase):
         client = web_app.app.test_client()
         with patch("src.web_app.PROJECT_ROOT", root), patch.object(diagnosis, "runtime", lambda r: (store, worker)):
             body = client.get(f"/d/{did}").data.decode("utf-8")
-        self.assertEqual(body.count("검증에서 제외"), 2)  # 칩 1 + 켜서 시작한 과제 행 1(탐색 단계 거절 T-003은 행 없음)
+        self.assertEqual(body.count("AI가 수행할 수 없는 과제"), 2)  # 칩 1 + 켜서 시작한 과제 행 1(탐색 단계 거절 T-003은 행 없음)
         self.assertNotIn("검증 거절", body)
         self.assertIn('class="result-goal-link"', body)  # 행 전체가 아니라 과제 문장만 링크
 

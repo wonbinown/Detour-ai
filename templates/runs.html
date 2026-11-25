@@ -79,7 +79,7 @@
         {% if run.exec_kind == 'completed' %}<span class="rl-badge k-{{ run.verdict_kind }}">{{ run.verdict_kind_text }}</span>
         {% elif run.exec_kind == 'running' %}<span class="rl-badge k-running">실행 중</span>
         {% elif run.exec_kind == 'unknown' %}<span class="rl-badge k-unknown">{{ run.verdict_kind_text }} · 실행 상태 확인 필요</span>
-        {% else %}<span class="rl-badge k-{{ run.exec_kind }}">{{ run.exec_kind_text }} · 과제 판정 불가</span>{% endif %}
+        {% else %}<span class="rl-badge k-{{ run.exec_kind }}">{{ run.exec_kind_text }} · 성공·실패 판정 안 함</span>{% endif %}
         {% if run.mock %}<span class="tag tag-mock">MOCK</span>{% endif %}</span>
       <span class="rl-goal">{{ run.goal }}</span>
       <span class="rl-summary">{{ run.summary }}</span>
