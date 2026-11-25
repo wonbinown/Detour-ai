@@ -1,0 +1,22 @@
+{# 사람이 만든 챌린지 소개 화면의 덧붙임(D-083): AI도 해 보기, 신고. 필요한 값: ch, ai_try, report_reasons #}
+<section class="me-sec hf-ai" aria-labelledby="hf-ai-h" data-testid="hf-ai-try">
+  <h2 class="me-h" id="hf-ai-h">AI도 이 과제를 해 볼까요?</h2>
+  {% if ai_try and ai_try.done %}
+    {% if ai_try.reached %}<p><b>AI도 도착했습니다.</b> 같은 주소와 과제 문장으로 AI가 실제 사이트에서 길을 찾았습니다. <a class="text-link" href="{{ ai_try.url }}">AI가 간 길 보기</a></p>
+    {% else %}<p><b>AI는 도착하지 못했습니다.</b>{% if ai_try.reason %} {{ ai_try.reason }}{% endif %} <a class="text-link" href="{{ ai_try.url }}">AI가 멈춘 곳 보기</a></p>{% endif %}
+  {% elif ai_try %}<p>AI가 이 과제를 해 보는 중입니다. <a class="text-link" href="{{ ai_try.url }}">진행 보기</a></p>
+  {% else %}
+  <p class="me-help">같은 주소와 과제 문장으로 AI가 실제 사이트에서 길을 찾습니다. 도착하든 막히든 결과가 이 챌린지에 함께 보입니다. 로그인한 사람의 하루 진단 횟수를 1회 씁니다.</p>
+  {% if current_user %}<form method="post" action="{{ url_for('challenge_hf_ai_try', cid=ch.id) }}"><button class="me-btn" type="submit">AI도 해 보기</button></form>
+  {% else %}<p><a class="text-link" href="{{ url_for('auth_login', next=request.path) }}">로그인하고 AI도 해 보기</a></p>{% endif %}
+  {% endif %}
+</section>
+<details class="hf-report" data-testid="hf-report">
+  <summary>이 챌린지 신고하기</summary>
+  <form method="post" action="{{ url_for('challenge_hf_report', cid=ch.id) }}">
+    <fieldset class="cm-radios"><legend class="me-label">이유</legend>
+      {% for k, v in report_reasons.items() %}<label class="cm-radio"><input type="radio" name="reason" value="{{ k }}"{% if loop.first %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
+    </fieldset>
+    <button class="me-btn" type="submit">신고</button>
+  </form>
+</details>

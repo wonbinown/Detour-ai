@@ -64,6 +64,7 @@ from . import (
     challenge_stats,
     feature_lab,
     first_click,
+    human_challenge,
     image_ux,
     observer,
     quick_ux,
@@ -145,6 +146,7 @@ _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challeng
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
             "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-063)
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
+            "challenge_hf_raw",  # 사람 챌린지 이미지는 객체 저장소에서 바로 읽는다(D-083)
             "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
 
@@ -1662,10 +1664,13 @@ def _challenge_or_404(cid: str, mode: str = "agent_first") -> dict:
     ch = challenge.get(PROJECT_ROOT, cid)
     if not ch:
         abort(404)
-    if ch["mode"] != mode:  # 60초 챌린지와 첫 클릭 테스트(D-059)는 같은 표에 있지만 화면이 다르다
+    if ch["mode"] != mode and not (mode == "agent_first" and ch["mode"] == human_challenge.MODE):
+        # 60초 챌린지와 첫 클릭 테스트(D-059)는 같은 표에 있지만 화면이 다르다. 사람이 만든 챌린지(D-083)는 같은 플레이 화면을 쓴다
         if ch["mode"] == first_click.MODE and request.endpoint == "challenge_intro":
             abort(redirect(url_for("fc_intro", cid=cid)))
         abort(404)
+    if ch["mode"] == human_challenge.MODE and ch["status"] in ("pending", "rejected", "deleted"):
+        abort(404)  # 승인 전·반려·삭제된 사람 챌린지는 플레이 화면이 없다(만든 사람은 만들기 화면에서 미리 해 본다)
     if ch["status"] == "open":  # 원본 진단 공개가 취소됐으면 여기서 닫는다(진행 중 시도는 무효). Neon 색인만 본다
         challenge.ensure_source_public(PROJECT_ROOT, ch)
     return ch
@@ -1898,16 +1903,189 @@ def challenge_close(cid):
         if not access.owns_diag(store.load(ch["diagnosis_id"])):
             abort(404)
     challenge.close(PROJECT_ROOT, cid)
+    if ch["mode"] == human_challenge.MODE:  # 사람이 찍은 화면은 닫으면 바로 지운다(처리방침 4항, D-083)
+        human_challenge.purge_images(PROJECT_ROOT, ch)
     flash("닫았습니다. 목록에서 빠지고 더 이상 참여할 수 없습니다. 이미 끝난 참여 기록은 참여자에게 그대로 남습니다.")
     return redirect(url_for("challenges_mine"), code=303)
+
+
+# ── 사람이 먼저 만드는 챌린지(CHALLENGE-03, D-083): 내가 찍은 화면 + 누른 곳 표시 → 운영팀 승인 → 공개 ──
+def _hf_owned_or_404(cid: str) -> dict:
+    ch = challenge.get(PROJECT_ROOT, cid)
+    if not ch or ch["mode"] != human_challenge.MODE or ch["status"] == "deleted" or ch["created_by"] != _participant():
+        abort(404)
+    return ch
+
+
+def _hf_editor(ch=None):
+    return render_template("challenge_hf_new.html", ch=ch, min_pages=human_challenge.MIN_PAGES, max_pages=human_challenge.MAX_PAGES,
+                           max_image=human_challenge.MAX_IMAGE, note_max=human_challenge.NOTE_MAX, title_max=challenge.TITLE_MAX,
+                           blurb_max=challenge.BLURB_MAX, levels=challenge.LEVELS, daily=human_challenge.DAILY_SUBMITS,
+                           raw_urls=[url_for("challenge_hf_raw", cid=ch["id"], page=i) for i in range(len(ch["snapshot"]["pages"]))] if ch else [])
+
+
+@app.route("/challenges/new/screens", methods=["GET"])
+def challenge_hf_new():
+    return _hf_editor()
+
+
+@app.route("/c/<cid>/edit", methods=["GET"])
+def challenge_hf_edit(cid):
+    if (r := _login_required()):
+        return r
+    ch = _hf_owned_or_404(cid)
+    if ch["status"] not in ("pending", "rejected"):
+        abort(404)
+    return _hf_editor(ch)
+
+
+@app.route("/challenges/new/screens", methods=["POST"])
+def challenge_hf_submit():
+    """편집기(JS)가 보낸 화면 이미지(순서대로)와 표시(JSON). 새로 만들기, 또는 cid가 있으면 승인 전·반려된 내 챌린지 고치기."""
+    if not g.get("user"):
+        return jsonify(error="로그인해야 만들 수 있습니다.", login=url_for("auth_login", next=url_for("challenge_hf_new"))), 401
+    try:
+        meta = json.loads(request.form.get("meta") or "{}")
+    except ValueError:
+        return jsonify(error="보낸 값이 올바르지 않습니다."), 400
+    files = [f.read(human_challenge.MAX_IMAGE + 1) for f in request.files.getlist("images")]
+    try:
+        cid = human_challenge.submit(PROJECT_ROOT, _participant(), meta, files, (request.form.get("cid") or "")[:40] or None)
+    except challenge.ChallengeError as e:
+        return jsonify(error=str(e)), getattr(e, "status", 400) or 400
+    platform_db.record_event(PROJECT_ROOT, "challenge_hf_submit", "ok", g.user["id"], cid)
+    flash("제출했습니다. 운영팀이 확인한 뒤 목록에 공개됩니다. 진행 상황은 ‘내 플레이 기록’의 ‘내가 만든 챌린지’에서 볼 수 있습니다.")
+    return jsonify(ok=True, next=url_for("challenges_mine"))
+
+
+@app.route("/c/<cid>/raw/<int:page>")
+def challenge_hf_raw(cid, page):
+    """승인 전 화면: 만든 사람(고치기)·운영팀(검토)만. 공개된 뒤 플레이 화면은 /c/<cid>/img(진행 중 시도만)를 쓴다."""
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    if not human_challenge.can_view_raw(ch, _participant(), catalog.is_admin(g.get("user"))):
+        abort(404)
+    got = human_challenge.load_image(PROJECT_ROOT, ch, page) or abort(404)
+    resp = app.response_class(got[0], mimetype=got[1])
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@app.route("/c/<cid>/delete", methods=["POST"])
+def challenge_hf_delete(cid):
+    if (r := _login_required()):
+        return r
+    ch = _hf_owned_or_404(cid)
+    human_challenge.delete(PROJECT_ROOT, ch)
+    flash("지웠습니다. 올린 화면 이미지도 저장소에서 지웠습니다.")
+    return redirect(url_for("challenges_mine"), code=303)
+
+
+@app.route("/c/<cid>/report", methods=["POST"])
+def challenge_hf_report(cid):
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    who = _participant()
+    if ch["mode"] != human_challenge.MODE or ch["status"] != "open" or not who:
+        abort(404)
+    try:
+        new = human_challenge.report(PROJECT_ROOT, ch, who, request.form.get("reason", ""))
+    except challenge.ChallengeError as e:
+        flash(str(e))
+    else:
+        flash("신고했습니다. 운영팀이 확인합니다." if new else "이미 신고한 챌린지입니다.")
+    return redirect(url_for("challenge_intro", cid=cid), code=303)
+
+
+@app.route("/c/<cid>/ai-try", methods=["POST"])
+def challenge_hf_ai_try(cid):
+    """'AI도 해 보기': 같은 주소·과제로 챌린지 만들기 진단(AI 실행)을 시작하고 이 챌린지에 잇는다. 결과는 소개 화면에 보인다."""
+    if (r := _login_required()):
+        return r
+    ch = _challenge_or_404(cid)
+    if ch["mode"] != human_challenge.MODE or ch["status"] != "open":
+        abort(404)
+    snap = ch["snapshot"]
+
+    def make(store):
+        diag = store.create(snap["start_url"], access.workspace_for_new())
+
+        def fill(d):
+            d["challenge_draft"] = {"goal": snap["goal"], "title": "", "blurb": "", "by": g.user["id"], "created_at": platform_db._now(),
+                                    "challenge_id": None, "hf_for": cid}
+            d["tasks"] = [{"task_id": "U-001", "goal": snap["goal"], "original_goal": snap["goal"], "source": "user", "evidence_ids": [],
+                           "validation": {"status": "unvalidated", "issues": [], "warnings": []}, "predicted_met_on_start": False,
+                           "enabled": True, "status": "pending"}]
+
+        return store.update(diag["diagnosis_id"], fill) or diag
+
+    diag, error, _status = _admit_diagnosis(make)
+    if error:
+        flash(error)
+        return redirect(url_for("challenge_intro", cid=cid), code=303)
+    human_challenge.ai_try_link(PROJECT_ROOT, ch, diag["diagnosis_id"])
+    return redirect(url_for("challenge_build", diagnosis_id=diag["diagnosis_id"]), code=303)
+
+
+def _ai_try_state(ch: dict) -> dict | None:
+    """사람 챌린지에 이은 AI 시도의 상태: 진행 중 / 도달 / 막힘(멈춘 이유)."""
+    t = (ch.get("snapshot") or {}).get("ai_try")
+    if not t:
+        return None
+    store, _ = _diag_runtime()
+    diag = store.load(t["diagnosis_id"])
+    if not diag:
+        return None
+    task = (diag.get("tasks") or [{}])[0]
+    out = {"diagnosis_id": t["diagnosis_id"], "url": url_for("diagnosis_page", diagnosis_id=t["diagnosis_id"]), "done": False}
+    if diag.get("status") in ("completed", "interrupted", "failed"):
+        verdict = str(((task.get("judgement") or {}).get("verdict")) or task.get("verdict") or "").upper()
+        out.update(done=True, reached=verdict == "SUCCESS", reason=str(task.get("stop_reason") or "")[:200])
+    return out
+
+
+@app.route("/admin/challenges")
+def admin_challenges():
+    if (r := _login_required()):
+        return r
+    if not catalog.is_admin(g.user):
+        abort(404)
+    lists = human_challenge.admin_lists(PROJECT_ROOT)
+    raw = {c["id"]: [url_for("challenge_hf_raw", cid=c["id"], page=i) for i in range(len(c["snapshot"]["pages"]))]
+           for c in lists["pending"] + lists["reported"]}
+    return render_template("admin_challenges.html", **lists, raw=raw, title_of=challenge.display_title, level_of=challenge.level_info)
+
+
+@app.route("/admin/challenges/<cid>", methods=["POST"])
+def admin_challenge_review(cid):
+    if (r := _login_required()):
+        return r
+    if not catalog.is_admin(g.user):
+        abort(404)
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    act = request.form.get("action")
+    try:
+        if act in ("approve", "reject"):
+            human_challenge.review(PROJECT_ROOT, ch, g.user["id"], act == "approve", request.form.get("reason", ""))
+            flash("승인했습니다. 목록에 공개됩니다." if act == "approve" else "반려했습니다. 만든 사람에게 이유가 보입니다.")
+        elif act == "hide" and ch["status"] == "open":
+            human_challenge.hide(PROJECT_ROOT, ch)
+            flash("숨겼습니다. 목록에서 빠지고 더 이상 참여할 수 없습니다.")
+        else:
+            abort(400)
+    except challenge.ChallengeError as e:
+        flash(str(e))
+    return redirect(url_for("admin_challenges"), code=303)
 
 
 @app.route("/challenges/mine")
 def challenges_mine():
     challenge.purge_if_due(PROJECT_ROOT)
     who = _participant()
+    created = challenge.created_by(PROJECT_ROOT, who) if who else []
+    for c in created:  # 사람이 만든 챌린지(D-083): 반려 이유를 만든 사람에게 보인다
+        if c["mode"] == human_challenge.MODE and c["status"] == "rejected":
+            c["reject_reason"] = (((challenge.get(PROJECT_ROOT, c["id"]) or {}).get("snapshot") or {}).get("review") or {}).get("reason")
     return render_template("challenges_mine.html", attempts=challenge.my_attempts(PROJECT_ROOT, who) if who else [],
-                           created=challenge.created_by(PROJECT_ROOT, who) if who else [], fc_mode=first_click.MODE,
+                           created=created, fc_mode=first_click.MODE, hf_mode=human_challenge.MODE, hf_status=human_challenge.STATUS_TEXT,
                            retention=challenge.RETENTION_DAYS, result_text=challenge.RESULT_TEXT)
 
 
@@ -2040,7 +2218,20 @@ def challenge_intro(cid):
     ch = _challenge_or_404(cid)
     return render_template("challenge_intro.html", ch=ch, personas=challenge.PERSONAS, can_play=bool(_participant()),
                            seconds=challenge.time_limit(ch["snapshot"]), retention=challenge.RETENTION_DAYS, title=challenge.display_title(ch),
-                           blurb=challenge.display_blurb(ch), level=challenge.level_info(ch["snapshot"]), crowd=challenge_stats.crowd(PROJECT_ROOT, ch))
+                           blurb=challenge.display_blurb(ch), level=challenge.level_info(ch["snapshot"]), crowd=challenge_stats.crowd(PROJECT_ROOT, ch),
+                           hf=ch["mode"] == human_challenge.MODE, ai_try=_ai_try_state(ch) if ch["mode"] == human_challenge.MODE else None,
+                           maker=_maker_name(ch), report_reasons=human_challenge.REPORT_REASONS)
+
+
+def _maker_name(ch: dict) -> str | None:
+    """사람이 만든 챌린지의 만든 사람 표시 이름(계정 참여자 키 u:<id>일 때만)."""
+    who = ch.get("created_by") or ""
+    if ch.get("mode") != human_challenge.MODE or not who.startswith("u:"):
+        return None
+    try:
+        return (platform_db.get_user(PROJECT_ROOT, who[2:]) or {}).get("display_name")
+    except Exception:  # noqa: BLE001
+        return None
 
 
 @app.route("/c/<cid>/start", methods=["POST"])
@@ -2067,6 +2258,11 @@ def challenge_play(cid, aid):
 
 def _send_challenge_shot(ch: dict, page: int, cache: str = "private, no-store"):
     pages = ch["snapshot"]["pages"]
+    if ch["mode"] == human_challenge.MODE:  # 사람이 올린 화면(D-083): 객체 저장소에서
+        got = human_challenge.load_image(PROJECT_ROOT, ch, page) or abort(404)
+        resp = app.response_class(got[0], mimetype=got[1])
+        resp.headers["Cache-Control"] = cache
+        return resp
     seeded = challenge.seed_dir(ch)  # 운영팀 데모(D-066): 화면 이미지는 코드와 함께 배포된 시드 폴더에 있다
     directory = seeded or PROJECT_ROOT / "data" / "path_runs" / ch["source_path_run_id"]
     if not seeded and not (directory / pages[page]["shot"]).exists():
@@ -3844,8 +4040,8 @@ SITE_CONTACT = "12wonbin1@gmail.com"
 POLICY_EFFECTIVE = "2026년 11월 8일"
 # 개인정보 처리방침만 따로 시행일을 둔다(D-055 챌린지 반영). 운영 배포 날짜로 PRIVACY_EFFECTIVE를 바꾸고,
 # PRIVACY_PREVIOUS에 직전 시행일을 넣으면 처리방침 맨 위에 변경 안내가 보인다(None이면 안내 없음)
-PRIVACY_EFFECTIVE = "2026년 11월 24일"  # D-076: 사람 vs AI 챌린지 이름, 익명 통계 공개 위치·항목, 직접 만들기(운영 배포일로 맞춘다)
-PRIVACY_PREVIOUS = "2026년 11월 22일"
+PRIVACY_EFFECTIVE = "2026년 11월 25일"  # D-083: 내가 찍은 화면으로 만드는 챌린지(이미지·표시 저장, 승인 뒤 공개), 챌린지 신고(사용자 승인 2026-11-25)
+PRIVACY_PREVIOUS = "2026년 11월 24일"
 
 
 def _site_url() -> str:

@@ -59,7 +59,9 @@ SCHEMA = """
     CREATE TABLE IF NOT EXISTS challenge_events (
         attempt_id TEXT NOT NULL, seq INTEGER NOT NULL, client_event_id TEXT NOT NULL, t_ms INTEGER NOT NULL, received_at TEXT NOT NULL,
         page_ref TEXT NOT NULL, x INTEGER, y INTEGER, element_ref TEXT, element_role TEXT, element_href TEXT,
-        path_relation TEXT, kind TEXT NOT NULL, PRIMARY KEY (attempt_id, seq), UNIQUE (attempt_id, client_event_id))
+        path_relation TEXT, kind TEXT NOT NULL, PRIMARY KEY (attempt_id, seq), UNIQUE (attempt_id, client_event_id));
+    CREATE TABLE IF NOT EXISTS challenge_reports (
+        challenge_id TEXT NOT NULL, reporter TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (challenge_id, reporter))
 """
 _ready: set = set()
 _purged_at: dict = {}
@@ -379,7 +381,7 @@ def list_cards(root: Path, q: str = "", level: str = "", limit: int = 300) -> li
         except ValueError:
             ch["snapshot"] = {}
         ch["level"] = level_info(ch["snapshot"])
-        if level and ch["mode"] == "agent_first" and ch["level"]["key"] != level:
+        if level and ch["mode"] in ("agent_first", "human_first") and ch["level"]["key"] != level:
             continue
         ch["title"], ch["blurb"] = display_title(ch), display_blurb(ch)
         out.append(ch)
@@ -526,6 +528,8 @@ def ensure_source_public(root: Path, ch: dict) -> bool:
     if ch["status"] != "open":
         return False
     if is_seeded(ch):  # 운영팀 데모: 사용자의 진단이 아니라 코드와 함께 배포된 기록이다(D-066)
+        return True
+    if ch.get("mode") == "human_first":  # 사람이 만든 챌린지(D-083): 원본 진단이 없다. 운영팀 승인으로 열린다
         return True
     if community_hub.is_public(root, ch["diagnosis_id"]):
         return True

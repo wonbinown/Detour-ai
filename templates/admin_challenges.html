@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}챌린지 승인 — DETOUR AI{% endblock %}
+{% block content %}
+{# 사람이 만든 챌린지(D-083) 승인·반려, 신고된 챌린지 숨기기. 화면과 표시한 네모를 그대로 보고 정한다 #}
+<link rel="stylesheet" href="{{ url_for('static', filename='challenge_hf.css') }}">
+<h1 class="page-title">챌린지 승인</h1>
+<p class="lede">사용자가 찍어 올린 화면으로 만든 챌린지입니다. 개인정보가 보이지 않는지, 표시한 길이 맞는지 보고 정하세요. 승인하면 목록에 공개됩니다.</p>
+
+{% macro review_card(c, kind) %}
+{% set lv = level_of(c.snapshot) %}
+<li class="hf-sec" data-testid="adm-{{ kind }}">
+  <p class="cm-kind"><span class="cm-kind-chip">{{ c.site_key }}</span> {{ lv.name }} · 화면 {{ c.snapshot.pages|length }}장 · 제출 {{ (c.snapshot.review.submitted_at or c.created_at)[:16] }}{% if kind == 'reported' %} · <b>신고 {{ c.reports }}건</b> ({{ c.report_reasons|join(', ') }}){% endif %}</p>
+  <h2 class="me-h">{{ title_of(c) }}</h2>
+  <p>과제: {{ c.goal }}<br><span class="me-help">시작 주소: {{ c.snapshot.start_url }}</span></p>
+  <ol class="hf-review">{% for p in c.snapshot.pages %}{% set b = p.go.box if p.go else p.answer_box %}
+    <li><span class="me-help">{{ loop.index }}{{ ' · 도착(답)' if not p.go else '' }}{% if p.note %} · {{ p.note }}{% endif %}</span>
+      <span class="hf-review-shot"><img src="{{ raw[c.id][loop.index0] }}" alt="{{ loop.index }}번째 화면" loading="lazy">
+        <span class="hf-review-box{{ ' arrive' if not p.go else '' }}" style="left: {{ (b[0] / p.dims[0] * 100)|round(2) }}%; top: {{ (b[1] / p.dims[1] * 100)|round(2) }}%; width: {{ (b[2] / p.dims[0] * 100)|round(2) }}%; height: {{ (b[3] / p.dims[1] * 100)|round(2) }}%"></span></span></li>
+  {% endfor %}</ol>
+  <form method="post" action="{{ url_for('admin_challenge_review', cid=c.id) }}" class="inline-actions">
+    {% if kind == 'pending' %}
+    <button class="me-btn primary" name="action" value="approve" type="submit">승인</button>
+    <label class="sr" for="r-{{ c.id }}">반려 이유</label><input id="r-{{ c.id }}" name="reason" maxlength="300" placeholder="반려 이유(만든 사람에게 보임)">
+    <button class="me-btn" name="action" value="reject" type="submit">반려</button>
+    {% else %}
+    <a class="text-link" href="{{ url_for('challenge_intro', cid=c.id) }}">챌린지 보기</a>
+    <button class="me-btn" name="action" value="hide" type="submit" onclick="return confirm('숨기면 목록에서 빠지고 참여를 받지 않습니다. 숨길까요?')">숨기기</button>
+    {% endif %}
+  </form>
+</li>
+{% endmacro %}
+
+<section aria-labelledby="adm-p-h"><h2 class="me-h" id="adm-p-h">승인 대기 {{ pending|length }}개</h2>
+  {% if pending %}<ul class="hf-adm">{% for c in pending %}{{ review_card(c, 'pending') }}{% endfor %}</ul>
+  {% else %}<p class="me-help">승인을 기다리는 챌린지가 없습니다.</p>{% endif %}</section>
+<section aria-labelledby="adm-r-h"><h2 class="me-h" id="adm-r-h">신고된 챌린지 {{ reported|length }}개</h2>
+  {% if reported %}<ul class="hf-adm">{% for c in reported %}{{ review_card(c, 'reported') }}{% endfor %}</ul>
+  {% else %}<p class="me-help">신고된 챌린지가 없습니다.</p>{% endif %}</section>
+{% endblock %}

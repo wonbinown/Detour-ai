@@ -72,6 +72,7 @@
       <h2>운영</h2>
       <a href="{{ url_for('admin_flags') }}"{% if here == 'admin_flags' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>신고 처리</a>
       <a href="{{ url_for('admin_contributions') }}"{% if here == 'admin_contributions' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 10l3 3 5-5"/></svg>제공 검토</a>
+      <a href="{{ url_for('admin_challenges') }}"{% if here == 'admin_challenges' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M9 13l2 2 4-4"/></svg>챌린지 승인</a>
       <a href="{{ url_for('admin_sites') }}"{% if here == 'admin_sites' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>사이트 심사</a>
     </nav>
     {% endif %}

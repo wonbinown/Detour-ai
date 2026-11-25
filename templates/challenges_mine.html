@@ -17,11 +17,14 @@
 <section class="me-sec" aria-labelledby="ch-made-h" data-testid="my-created">
   <div class="me-sec-head"><h2 class="me-h" id="ch-made-h">내가 만든 챌린지·테스트</h2></div>
   <p class="me-help">참여 수는 사람 참여(무효 처리된 시도 제외)만 셉니다. 닫으면 목록에서 빠지고 새 참여를 받지 않습니다.</p>
-  <ul class="me-list">{% for c in created %}<li class="me-row-wrap">
-    <a class="me-row" href="{{ url_for('fc_intro' if c.mode == fc_mode else 'challenge_intro', cid=c.id) }}">
+  <ul class="me-list">{% for c in created if c.status != 'deleted' %}<li class="me-row-wrap" data-testid="made-{{ c.mode }}">
+    <a class="me-row" href="{{ url_for('fc_intro', cid=c.id) if c.mode == fc_mode else (url_for('challenge_intro', cid=c.id) if c.status in ('open', 'closed') else url_for('challenge_hf_edit', cid=c.id)) }}">
       <span class="me-row-main"><span class="me-row-title">{{ c.goal }}</span>
-        <span class="me-row-sub">{{ '첫 클릭 테스트' if c.mode == fc_mode else '사람 vs AI 챌린지' }} · {{ c.site_key }} · 참여 {{ c.plays }}번</span></span>
-      <span class="me-row-side"><span class="chip">{{ '열림' if c.status == 'open' else '닫힘' }}</span><span class="me-date">{{ c.created_at[:10] }}</span></span></a>
+        <span class="me-row-sub">{{ '첫 클릭 테스트' if c.mode == fc_mode else ('내가 찍은 화면 챌린지' if c.mode == hf_mode else '사람 vs AI 챌린지') }} · {{ c.site_key }} · 참여 {{ c.plays }}번</span>
+        {% if c.reject_reason %}<span class="me-row-sub hf-reject" data-testid="reject-reason">반려 이유: {{ c.reject_reason }}</span>{% endif %}</span>
+      <span class="me-row-side"><span class="chip">{{ hf_status.get(c.status, '닫힘') if c.mode == hf_mode else ('열림' if c.status == 'open' else '닫힘') }}</span><span class="me-date">{{ c.created_at[:10] }}</span></span></a>
+    {% if c.mode == hf_mode and c.status in ('pending', 'rejected') %}<a class="me-btn" href="{{ url_for('challenge_hf_edit', cid=c.id) }}">고치기</a>{% endif %}
+    {% if c.mode == hf_mode %}<form method="post" action="{{ url_for('challenge_hf_delete', cid=c.id) }}" onsubmit="return confirm('지우면 올린 화면 이미지도 함께 지워집니다. 지울까요?')"><button class="me-btn" type="submit">지우기</button></form>{% endif %}
     {% if c.status == 'open' %}<form method="post" action="{{ url_for('challenge_close', cid=c.id) }}" onsubmit="return confirm('닫으면 새 참여를 받지 않습니다. 닫을까요?')"><button class="me-btn" type="submit">닫기</button></form>{% endif %}
   </li>{% endfor %}</ul>
 </section>

@@ -117,6 +117,17 @@ class S3Store:
         except (urllib.error.URLError, OSError) as e:
             raise ObjectStoreError(f"GET {type(e).__name__}") from e
 
+    def delete(self, key: str) -> None:
+        """없는 객체를 지워도 오류가 아니다(S3 DELETE는 204)."""
+        try:
+            with self._request("DELETE", key) as r:
+                r.read()
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise ObjectStoreError(f"DELETE HTTP {e.code}") from e
+        except (urllib.error.URLError, OSError) as e:
+            raise ObjectStoreError(f"DELETE {type(e).__name__}") from e
+
 
 class DirStore:
     """시험용: 로컬 폴더."""
@@ -135,6 +146,9 @@ class DirStore:
     def get(self, key: str) -> bytes | None:
         p = self.base / _check_key(key)
         return p.read_bytes() if p.exists() else None
+
+    def delete(self, key: str) -> None:
+        (self.base / _check_key(key)).unlink(missing_ok=True)
 
 
 class PgStore:
@@ -170,6 +184,11 @@ class PgStore:
         with contextlib.closing(self._conn()) as conn:
             row = conn.execute("SELECT body FROM storage_objects WHERE key = ?", (_check_key(key),)).fetchone()
         return bytes(row[0]) if row else None
+
+    def delete(self, key: str) -> None:
+        with contextlib.closing(self._conn()) as conn:
+            conn.execute("DELETE FROM storage_objects WHERE key = ?", (_check_key(key),))
+            conn.commit()
 
 
 def _env(*names: str) -> str:

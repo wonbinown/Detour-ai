@@ -47,7 +47,8 @@ WRITE_ENDPOINTS = {"create_diagnosis", "start_diagnosis", "resume_diagnosis", "r
                    "fc_new",  # D-059 첫 클릭 테스트 만들기도 같은 이유(viewer 차단)
                    "lab_set", "lab_share",
                    "delete_diagnosis", "task_set_delete", "project_rename", "challenge_close",
-                   "challenges_new_entry", "challenge_build_run", "challenge_build_finish"}  # D-075 관리 기능  # D-073 기능 실험실: 아이디어 생성(LLM 호출)·공유 링크 만들기/끊기도 viewer 차단(POST만)
+                   "challenges_new_entry", "challenge_build_run", "challenge_build_finish",
+                   "challenge_hf_submit", "challenge_hf_delete", "challenge_hf_ai_try"}  # D-083 사람이 만드는 챌린지  # D-075 관리 기능  # D-073 기능 실험실: 아이디어 생성(LLM 호출)·공유 링크 만들기/끊기도 viewer 차단(POST만)
 
 
 def _auth_flag() -> str:

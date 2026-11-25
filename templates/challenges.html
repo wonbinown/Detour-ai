@@ -84,7 +84,14 @@
     <h2 id="ch-make-h">내 사이트로 챌린지 만들기</h2>
     <p>사이트 주소와 과제 한 문장을 넣으면 AI가 먼저 길을 찾고, 도착한 화면들로 챌린지를 만듭니다. AI가 도착하지 못하면 이유를 알려 드리고 만들지 않습니다.</p>
   </div>
-  <a class="me-btn" href="{{ url_for('challenges_new_entry') }}">챌린지 만들기</a>
+  <a class="me-btn" href="{{ url_for('challenges_new_entry') }}">AI가 길 찾게 하기</a>
+</section>
+<section class="chx-make" aria-labelledby="ch-make-hf-h" data-testid="make-band-hf">
+  <div>
+    <h2 id="ch-make-hf-h">내가 찍은 화면으로 만들기</h2>
+    <p>직접 길을 찾으며 찍은 화면을 순서대로 올리고, 화면마다 누른 곳을 표시하세요. AI가 찾지 못하는 긴 길도 챌린지가 됩니다. 운영팀이 확인한 뒤 공개됩니다.</p>
+  </div>
+  <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}">화면 올려서 만들기</a>
 </section>
 <aside class="ch-note" aria-label="플레이 방식 안내">
   <b>실제 사이트가 아니라 저장된 화면입니다.</b> AI가 방문했을 때 저장한 화면 위에서 걷습니다. 지금 사이트와 다를 수 있고, AI가 지나간 화면만 볼 수 있으며, 스크롤과 마우스 올리기 메뉴는 제한됩니다.

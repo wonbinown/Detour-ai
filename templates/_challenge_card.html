@@ -14,7 +14,8 @@
       <li>제한 <b>{{ c.level.seconds }}초</b></li>
     </ul>
     <p class="chx-vs">
-      <span class="chx-who ai"><span>AI {% if c.ai_ms %}<b>{{ '%.0f'|format(c.ai_ms / 1000) }}초</b>에 도달{% else %}도달{% endif %}</span></span>
+      {% if c.mode == 'human_first' %}<span class="chx-who" data-testid="hf-card"><span>사람이 만든 길</span></span>
+      {% else %}<span class="chx-who ai"><span>AI {% if c.ai_ms %}<b>{{ '%.0f'|format(c.ai_ms / 1000) }}초</b>에 도달{% else %}도달{% endif %}</span></span>{% endif %}
       <span class="chx-who"><span>사람 <b>{{ c.people }}명</b> 참여</span></span>
     </p>
     <a class="me-btn primary" href="{{ url_for('challenge_intro', cid=c.id) }}">플레이<span class="sr"> — {{ c.title }}</span></a>
