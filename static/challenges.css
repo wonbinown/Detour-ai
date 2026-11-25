@@ -1,0 +1,102 @@
+/* 사람 vs AI 챌린지 목록(D-086). 대결 무대·바뀌는 문구는 메인(home.css·home_arena.js)과 같은 부품을 쓰고, 여기서는 색 토큰과 배치만 정한다.
+   색 의미: 사람=파랑, AI=골드(밝은 바탕의 작은 골드 글자는 어두운 골드 #8A5A00), 집중 영역=남색. 버튼은 무대 안의 골드 하나가 주인공 */
+.is-challenge {
+  --arena: #101827; --arena-2: #1C293B; --arena-line: #2B3A50; --arena-ink: #F5F7FA; --arena-ink-2: #C3CEDD; --arena-ink-3: #93A3BA;
+  --gold: #F2A900; --gold-hi: #FFBE2E; --gold-ink: #8A5A00; --h-blue: #2457D6; --h-light: #79A7FF;
+  --c-line: #DADDD3; --c-ink: #191B16; --c-ink-2: #5B6054;
+}
+
+/* 머리: 제목 한 줄 + 오른쪽 보조 링크 둘 */
+.chl-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 16px; }
+.chl-head .page-title { margin: 0; font-size: clamp(26px, 2.6vw, 32px); }
+.chl-head-links { display: flex; gap: 20px; font-size: 14px; font-weight: 650; }
+.chl-head-links a { color: var(--c-ink); text-decoration: none; }
+.chl-head-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.chl-head-links a:focus-visible { outline: 3px solid var(--h-blue); outline-offset: 3px; border-radius: 4px; }
+
+/* 대표 챌린지 무대 */
+.chl-stage { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr); gap: 8px 28px; align-items: center;
+  padding: 28px 28px 22px 32px; border-radius: 16px; background: var(--arena); color: var(--arena-ink); overflow: hidden; }
+.chl-stage::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(40% 70% at 58% 70%, rgba(121,167,255,.16), transparent 70%), radial-gradient(36% 64% at 92% 62%, rgba(242,169,0,.13), transparent 70%); }
+.chl-rot-title { margin: 0; font: 780 clamp(26px, 2.6vw, 36px)/1.2 var(--body); letter-spacing: -.035em; word-break: keep-all; }
+.chl-stage .hv-phrase em.h { color: var(--h-light); }
+.chl-feat { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--arena-line); }
+.chl-feat-site { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 13px; color: var(--arena-ink-3); }
+.chl-feat-site span { padding: 2px 8px; border-radius: 6px; background: var(--arena-2); color: var(--arena-ink-2); font-size: 12px; }
+.chl-feat-title { margin: 6px 0 0; font: 740 20px/1.35 var(--body); letter-spacing: -.02em; color: #FFFFFF; word-break: keep-all; }
+.chl-feat-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 10px 0 0; font-size: 13px; color: var(--arena-ink-2); }
+.chl-feat-meta b { color: var(--arena-ink); font-variant-numeric: tabular-nums; }
+.chl-feat-meta .ai b { color: var(--gold); }
+.chl-feat-meta .chx-level { color: var(--arena-ink-2); }
+.chl-feat-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 18px 0 0; }
+.chl-stage .hv-cta { min-height: 48px; font-size: 16px; }
+.chl-stage .hv-canvas { aspect-ratio: 800 / 430; }
+
+/* 고르기: 분야 칩 · 길이 칩 · 검색을 한 줄에 */
+.chl-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 22px 0 4px; }
+.chl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chl-chips a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--c-line);
+  background: #FFFFFF; color: var(--c-ink); font-size: 14px; font-weight: 620; text-decoration: none; }
+.chl-chips a small { color: var(--c-ink-2); font-weight: 500; }
+.chl-chips a:hover { border-color: var(--c-ink); }
+.chl-chips a[aria-current] { background: var(--c-ink); border-color: var(--c-ink); color: #FFFFFF; }
+.chl-chips a[aria-current] small { color: #D9DCD2; }
+.chl-chips a:focus-visible { outline: 3px solid var(--h-blue); outline-offset: 2px; }
+.chl-chips.sub { padding-left: 14px; border-left: 1px solid var(--c-line); }
+.chl-chips.sub a { min-height: 32px; font-size: 13px; padding: 0 12px; }
+.chl-search { display: flex; margin-left: auto; min-width: 220px; border: 1px solid var(--c-line); border-radius: 999px; background: #FFFFFF; overflow: hidden; }
+.chl-search:focus-within { outline: 3px solid var(--h-blue); outline-offset: 1px; }
+.chl-search input { flex: 1; min-width: 0; min-height: 38px; padding: 0 4px 0 16px; border: 0; background: transparent; font-size: 14px; color: var(--c-ink); }
+.chl-search input:focus { outline: none; }
+.chl-search button { width: 40px; border: 0; background: transparent; color: var(--c-ink-2); cursor: pointer; display: grid; place-items: center; }
+.chl-search svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* 목록 */
+.chl-sec { margin-top: 26px; }
+.chl-h { margin: 0 0 14px; font: 740 21px/1.3 var(--body); letter-spacing: -.02em; color: var(--c-ink); }
+.is-challenge .chx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; list-style: none; margin: 0; padding: 0; }
+.is-challenge .chx-card { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--c-line); border-radius: 14px; background: #FFFFFF; overflow: hidden;
+  transition: border-color 160ms, transform 160ms; }
+.is-challenge .chx-card:hover { border-color: var(--c-ink); transform: translateY(-2px); }
+.is-challenge .chx-card:focus-within { border-color: var(--h-blue); }
+.is-challenge .chx-thumb { display: block; aspect-ratio: 16 / 6.5; overflow: hidden; background: #F0F1EC; border-bottom: 1px solid var(--c-line); }
+.is-challenge .chx-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.is-challenge .chx-body { display: flex; flex-direction: column; flex: 1; gap: 0; padding: 16px 20px 20px; }
+.is-challenge .chx-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 13px; color: var(--c-ink-2); }
+.chx-cat { padding: 1px 8px; border-radius: 6px; background: #F0F1EC; color: var(--c-ink); font-size: 12px; font-weight: 650; }
+.is-challenge .chx-title { margin: 6px 0 0; font: 720 18px/1.4 var(--body); letter-spacing: -.015em; color: var(--c-ink); word-break: keep-all;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.is-challenge .chx-blurb { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--c-ink-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.is-challenge .chx-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 10px 0 0; padding: 0; font-size: 13px; color: var(--c-ink-2); }
+.is-challenge .chx-facts b { color: var(--c-ink); }
+.chx-recs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #ECEDE7; }
+.chx-rec { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.chx-rec small { font-size: 12px; color: var(--c-ink-2); display: inline-flex; align-items: center; gap: 6px; }
+.chx-rec small::before { content: ""; width: 8px; height: 8px; }
+.chx-rec.ai small::before { background: var(--gold); transform: rotate(45deg); }
+.chx-rec.me small::before { background: var(--h-blue); border-radius: 50%; }
+.chx-rec b { font: 760 18px/1.2 var(--body); font-variant-numeric: tabular-nums; }
+.chx-rec.ai b { color: var(--gold-ink); }
+.chx-rec.me b { color: var(--h-blue); }
+.chx-yet { font-size: 14px; color: var(--c-ink-2); line-height: 1.5; }
+.chx-go { margin-top: auto; align-self: flex-start; display: inline-flex; align-items: center; min-height: 42px; padding: 0 16px; margin-top: 16px;
+  border-radius: 10px; border: 1px solid var(--c-ink); color: var(--c-ink); font-size: 15px; font-weight: 700; text-decoration: none; transition: background 150ms, color 150ms; }
+.chx-go:hover { background: var(--c-ink); color: #FFFFFF; }
+.chx-go:focus-visible { outline: 3px solid var(--h-blue); outline-offset: 2px; }
+.chx-card[data-played] .chx-go { border-color: var(--c-line); color: var(--c-ink-2); }
+.chl-note { margin: 28px 0 0; font-size: 13px; color: var(--c-ink-2); }
+
+@media (max-width: 960px) {
+  .chl-stage { grid-template-columns: minmax(0, 1fr); padding: 22px 18px 16px; }
+  .chl-stage .hv-arena { order: 2; }
+  .chl-search { margin-left: 0; flex-basis: 100%; }
+  .chl-chips.sub { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 520px) {
+  .chl-head { flex-direction: column; align-items: flex-start; }
+  .chl-stage .hv-canvas { aspect-ratio: 800 / 500; }
+  .chl-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; padding-bottom: 2px; }
+  .chl-chips a { flex: none; }
+  .is-challenge .chx-cards { grid-template-columns: minmax(0, 1fr); }
+}

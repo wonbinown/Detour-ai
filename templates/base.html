@@ -40,6 +40,10 @@
   {# 앱 메뉴(PLAT-02 1단계, D-032 → 사이드바 정리 D-072): 맨 위 주 버튼은 '새 진단' 하나, 계정(로그인·작업 공간)은 맨 아래.
      '처음 화면' 메뉴는 로고가 대신한다. 구현된 화면만 보인다 #}
   {% macro app_menu(here) %}
+    {# 사람 vs AI 챌린지를 사이드바 맨 위에(D-086): 누구나 바로 해 볼 수 있는 대표 기능 #}
+    <nav class="side-group appnav side-play" aria-label="사람 vs AI" data-testid="nav-play">
+      <a class="side-play-link" href="{{ url_for('challenges_page') }}"{% if here and here.startswith('challenge') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>사람 vs AI 챌린지</a>
+    </nav>
     {% if can_write %}<a class="btn amber sm side-new" href="{{ url_for('diagnoses_page') }}#new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 진단</a>{% endif %}
     {% if not auth_on or current_user or login_optional %}
     <nav class="side-group appnav" aria-label="내 작업">
@@ -57,7 +61,6 @@
       <h2>둘러보기</h2>
       <a href="{{ url_for('community_page') }}"{% if here in ('community_page', 'community_post') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>UX 커뮤니티</a>
       <a href="{{ url_for('explore_page') }}"{% if here in ('explore_page', 'explore_site') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>사이트 탐색</a>
-      <a href="{{ url_for('challenges_page') }}"{% if here and here.startswith('challenge') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>사람 vs AI 챌린지</a>
     </nav>
     {% if auth_on and current_user %}
     <nav class="side-group appnav" aria-label="공동 연구">

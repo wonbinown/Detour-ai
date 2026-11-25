@@ -11,6 +11,7 @@
   <p class="hfx-eyebrow">내가 찾은 길로 만드는 챌린지</p>
   <h1 class="page-title">{{ '챌린지 고치기' if ch else '챌린지 만들기' }}</h1>
   <p class="hfx-lede">실제 사이트에서 목적지까지 가며 화면을 찍어 두세요. 그 화면들을 올리고 누른 곳만 표시하면, 다른 사람이 같은 길을 찾아보는 챌린지가 됩니다.</p>
+  {% if not ch %}<p class="hfx-alt" data-testid="make-by-ai"><a class="text-link" href="{{ url_for('challenges_new_entry') }}">찍은 화면이 없나요? 주소와 과제만 넣고 AI에게 길 찾기를 맡길 수도 있습니다 →</a></p>{% endif %}
   <ol class="hfx-how" aria-label="만드는 방법">
     <li><span class="hfx-how-no">1</span><b>목표 정하기</b><span>무엇을 찾으면 끝나는지 한 문장으로</span></li>
     <li><span class="hfx-how-no">2</span><b>화면 올리기</b><span>찍은 순서대로 2~{{ max_pages }}장</span></li>

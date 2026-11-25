@@ -1,24 +1,21 @@
-{# 챌린지 카드(목록 화면과 메인이 함께 쓴다, CHALLENGE-02 §7·D-084). 숫자는 모두 실제 기록에서 센다 #}
-{% macro level_badge(lv) %}<span class="chx-level l{{ lv.no }}" title="화면 {{ lv.moves }}번 넘김"><i></i><i></i><i></i><span>{{ lv.name }}</span></span>{% endmacro %}
+{# 챌린지 카드(목록 화면, D-086). 정보 순서: 사이트·분야 → 과제 → 제한 시간·길이 → AI 기록(골드) → 내 기록(파랑) → 도전하기.
+   숫자는 모두 실제 기록에서만. 아직 안 해 본 챌린지는 0초가 아니라 '도전 전' #}
+{% macro level_badge(lv) %}<span class="chx-level l{{ lv.no }}" title="{{ lv.name }}"><i></i><i></i><i></i><span>{{ lv.name }}</span></span>{% endmacro %}
 {% macro card(c, demo) %}
-<li><article class="chx-card" data-testid="challenge-card" data-level="{{ c.level.key }}">
+<li><article class="chx-card" data-testid="challenge-card" data-level="{{ c.level.key }}"{% if c.mine %} data-played="1"{% endif %}>
   <a class="chx-thumb" href="{{ url_for('challenge_intro', cid=c.id) }}" tabindex="-1" aria-hidden="true">
     <img src="{{ url_for('challenge_start_image', cid=c.id) }}" alt="" loading="lazy" width="1280" height="800" onerror="this.parentNode.hidden=true"></a>
   <div class="chx-body">
-    <p class="chx-meta">{% if demo %}<span class="cm-badge">운영팀 데모</span>{% else %}<span class="chx-user-badge">사용자 제작</span>{% endif %}<span>{{ c.site_key }}</span></p>
+    <p class="chx-meta"><span>{{ c.site_key }}</span>{% if c.cat_text %}<span class="chx-cat">{{ c.cat_text }}</span>{% endif %}{% if c.mode == 'human_first' %}<span class="chx-user-badge">사용자 제작</span>{% endif %}</p>
     <h3 class="chx-title">{{ c.title }}</h3>
-    {% if c.blurb %}<p class="chx-blurb">{{ c.blurb }}</p>{% elif c.title != c.goal %}<p class="chx-blurb">{{ c.goal }}</p>{% endif %}
-    <ul class="chx-facts">
-      <li>{{ level_badge(c.level) }}</li>
-      <li>화면 <b>{{ c.level.moves }}번</b> 넘김</li>
-      <li>제한 <b>{{ c.level.seconds }}초</b></li>
-    </ul>
-    <p class="chx-vs">
-      {% if c.mode == 'human_first' %}<span class="chx-who" data-testid="hf-card"><span>사람이 만든 길</span></span>
-      {% else %}<span class="chx-who ai"><span>AI {% if c.ai_ms %}<b>{{ '%.0f'|format(c.ai_ms / 1000) }}초</b>에 도달{% else %}도달{% endif %}</span></span>{% endif %}
-      <span class="chx-who"><span>사람 <b>{{ c.people }}명</b> 참여</span></span>
-    </p>
-    <a class="me-btn primary" href="{{ url_for('challenge_intro', cid=c.id) }}">플레이<span class="sr"> — {{ c.title }}</span></a>
+    {% if c.blurb %}<p class="chx-blurb">{{ c.blurb }}</p>{% endif %}
+    <p class="chx-facts">{{ level_badge(c.level) }}<span>제한 <b>{{ c.level.seconds }}초</b></span></p>
+    <div class="chx-recs">
+      <p class="chx-rec ai">{% if c.mode == 'human_first' %}<small>사람이 만든 길</small>{% else %}<small>AI 기록</small><b>{% if c.ai_ms %}{{ '%.1f'|format(c.ai_ms / 1000) }}초{% else %}—{% endif %}</b>{% endif %}</p>
+      <p class="chx-rec me">{% if c.mine %}<small>내 기록</small><b>{% if c.mine.reached %}✓ {% if c.mine.time_ms is not none %}{{ '%.1f'|format(c.mine.time_ms / 1000) }}초{% else %}도착{% endif %}{% else %}{{ '시간 초과' if c.mine.result == 'timed_out' else '미완료' }}{% endif %}</b>
+        {% else %}<small>내 기록</small><span class="chx-yet">도전 전</span>{% endif %}</p>
+    </div>
+    <a class="chx-go" href="{{ url_for('challenge_intro', cid=c.id) }}">{{ '다시 도전하기' if c.mine else '도전하기' }}<span class="sr"> — {{ c.title }}</span></a>
   </div>
 </article></li>
 {% endmacro %}

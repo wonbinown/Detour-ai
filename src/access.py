@@ -27,7 +27,7 @@ PUBLIC_ENDPOINTS = {"job_upload", "job_commit", "static", "auth_login", "auth_si
                     "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
                     "explore_page", "explore_site", "explore_ops_image", "community_page", "community_post",
                     # 60초 챌린지: 로그인 없이 플레이(익명 공간 쿠키). 결과·이미지는 본인 시도만(D-055)
-                    "challenges_page", "challenges_mine", "challenge_intro", "challenge_start", "challenge_play",
+                    "challenges_page", "challenge_random", "challenges_mine", "challenge_intro", "challenge_start", "challenge_play",
                     "challenge_image", "challenge_events", "challenge_result", "challenge_attempt_delete",
                     "challenge_purge_task",
                     # D-059: 화면 이미지 분석·첫 클릭 테스트도 로그인 없이(익명 공간 쿠키). 결과는 본인만

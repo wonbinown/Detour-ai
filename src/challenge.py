@@ -745,6 +745,27 @@ def my_attempts(root: Path, participant: str) -> list:
     return [dict(r) for r in rows]
 
 
+def my_latest(root: Path, participant: str) -> dict:
+    """챌린지별 이 참여자의 가장 최근 끝난 기록(목록 카드의 '내 기록', D-086). 한 번의 조회로 읽는다(카드마다 따로 읽지 않음).
+    시간은 서버가 검증한 값(human_interaction_time)만 쓴다. 보관 기간이 지난 기록은 넣지 않는다."""
+    cutoff = _iso(_now() - timedelta(days=RETENTION_DAYS))
+    with _db(root) as conn:
+        rows = conn.execute("SELECT a.challenge_id, a.result, m.data AS metrics FROM challenge_attempts a "
+                            "LEFT JOIN challenge_metrics m ON m.attempt_id = a.id "
+                            "WHERE a.participant = ? AND a.actor_kind = 'human' AND a.result IS NOT NULL AND (a.ended_at IS NULL OR a.ended_at >= ?) "
+                            "ORDER BY a.started_at DESC", (participant, cutoff)).fetchall()
+    out: dict = {}
+    for r in rows:
+        if r["challenge_id"] in out:
+            continue
+        try:
+            m = json.loads(r["metrics"]) if r["metrics"] else {}
+        except ValueError:
+            m = {}
+        out[r["challenge_id"]] = {"result": r["result"], "reached": r["result"] == "reached", "time_ms": m.get("human_interaction_time")}
+    return out
+
+
 def close(root: Path, cid: str, reason: str = "owner_closed") -> bool:
     """챌린지·첫 클릭 테스트를 닫는다(설계 §2 close_reason owner_closed, D-075). 진행 중 시도는 무효(집계 제외)로 닫고,
     끝난 시도 기록은 참여자가 '내 플레이 기록'에서 계속 본다(보존 기간 그대로)."""

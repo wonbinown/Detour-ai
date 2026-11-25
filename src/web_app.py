@@ -142,7 +142,7 @@ app.logger.info("OPENAI_API_KEY loaded: %s", bool(os.environ.get("OPENAI_API_KEY
 
 # 챌린지 기록은 Neon에만 쓴다: 이벤트·결과·내 기록 요청은 Blob 목록 조회·올리기를 하지 않는다(무료 한도, D-055)
 _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challenges_mine", "challenge_attempt_delete",
-            "challenges_page", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
+            "challenges_page", "challenge_random", "challenge_intro", "challenge_play", "challenge_image", "challenge_purge_task",
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
             "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-063)
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
@@ -1739,17 +1739,63 @@ def challenges_page():
         app.logger.exception("챌린지 목록을 읽지 못함")
         cards, stats = None, None
     paths = [c for c in cards or [] if c["mode"] != first_click.MODE]
-    has_next = len(paths) > page * CHALLENGE_PAGE
-    shown = paths[(page - 1) * CHALLENGE_PAGE: page * CHALLENGE_PAGE]
-    ids = [c["id"] for c in shown]
-    people = challenge_stats.people_counts(PROJECT_ROOT, ids) if cards is not None else {}
-    ai_ms = challenge_stats.agent_times(PROJECT_ROOT, ids) if cards is not None else {}
-    for c in shown:
-        c["people"], c["ai_ms"] = people.get(c["id"], 0), ai_ms.get(c["id"])
-    fcs = [c for c in cards or [] if c["mode"] == first_click.MODE] if feature_on("first_click") and not level else []
-    return render_template("challenges.html", items=cards, stats=stats, demos=[c for c in shown if c["origin_kind"] == "demo"],
-                           others=[c for c in shown if c["origin_kind"] != "demo"], first_clicks=fcs, q=q, level=level,
-                           levels=challenge.LEVELS, page=page, has_next=has_next)
+    cats = _challenge_categories()
+    for c in paths:
+        c["cat"] = cats.get(c["site_key"], "other")
+        c["cat_text"] = community_hub.INDUSTRIES.get(c["cat"], "기타")
+    # 분야 칩은 실제로 챌린지가 있는 분야만(D-086). 고른 분야로 거르기 전의 수로 센다
+    cat_counts = {k: sum(1 for c in paths if c["cat"] == k) for k in community_hub.INDUSTRIES}
+    cat = request.args.get("cat") if request.args.get("cat") in community_hub.INDUSTRIES else ""
+    if cat:
+        paths = [c for c in paths if c["cat"] == cat]
+    ids = [c["id"] for c in paths]
+    ai_ms = challenge_stats.agent_times(PROJECT_ROOT, ids) if cards is not None and ids else {}
+    for c in paths:
+        c["ai_ms"] = ai_ms.get(c["id"])
+    who = _participant()
+    mine = challenge.my_latest(PROJECT_ROOT, who) if who and cards is not None else {}
+    for c in paths:
+        c["mine"] = mine.get(c["id"])
+    # 대표 챌린지(첫 쪽, 거르지 않았을 때만): 메인과 같은 기준(_home_pick) — 인기·참여 수로 고르지 않는다
+    featured = _home_pick(paths)[0] if page == 1 and not (q or level or cat) else None
+    rest = [c for c in paths if not featured or c["id"] != featured["id"]]
+    has_next = len(rest) > page * CHALLENGE_PAGE
+    shown = rest[(page - 1) * CHALLENGE_PAGE: page * CHALLENGE_PAGE]
+    fcs = [c for c in cards or [] if c["mode"] == first_click.MODE] if feature_on("first_click") and not (level or cat) else []
+    return render_template("challenges.html", items=cards, stats=stats, featured=featured,
+                           demos=[c for c in shown if c["origin_kind"] == "demo" or c["mode"] == "agent_first"],
+                           others=[c for c in shown if not (c["origin_kind"] == "demo" or c["mode"] == "agent_first")],
+                           first_clicks=fcs, q=q, level=level, cat=cat, cat_counts=cat_counts, cats=community_hub.INDUSTRIES,
+                           levels=challenge.LEVELS, page=page, has_next=has_next, played=len(mine))
+
+
+_CH_CATS: dict = {}
+
+
+def _challenge_categories() -> dict:
+    """챌린지 사이트의 분야(D-086): 사이트 탐색의 운영팀 등록 사이트 분야를 그대로 쓴다(파일에서 한 번 읽음). 없는 사이트는 '기타'."""
+    if not _CH_CATS:
+        try:
+            for s in json.loads(community_hub.SEED_FILE.read_text(encoding="utf-8")).get("sites", []):
+                host = urlparse(s.get("url") or "").hostname
+                if host and s.get("category"):
+                    _CH_CATS[community_hub.site_key(host)] = s["category"]
+        except (OSError, ValueError):
+            app.logger.exception("챌린지 분야: 사이트 목록을 읽지 못함")
+    return _CH_CATS
+
+
+@app.route("/challenges/random")
+def challenge_random():
+    """아무거나 도전(D-086): 열린 챌린지(첫 클릭 테스트 제외) 가운데 아직 끝내지 않은 것을 먼저 무작위로 고른다. 없으면 목록으로."""
+    import random
+    paths = [c for c in challenge.list_cards(PROJECT_ROOT, limit=300) if c["mode"] != first_click.MODE]
+    if not paths:
+        return redirect(url_for("challenges_page"))
+    who = _participant()
+    done = set(challenge.my_latest(PROJECT_ROOT, who)) if who else set()
+    pool = [c for c in paths if c["id"] not in done] or paths
+    return redirect(url_for("challenge_intro", cid=random.choice(pool)["id"]))
 
 
 # ── 챌린지 직접 만들기(CHALLENGE-02 §4): 주소 + 과제 한 문장 → AI 실행(과제 찾기 없이) → 확인 → 공개 → 챌린지 ──

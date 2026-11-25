@@ -1,70 +1,99 @@
 {% extends "base.html" %}
 {% block title %}사람 vs AI 챌린지 — DETOUR AI{% endblock %}
-{% block description %}AI가 실제로 찾아간 웹사이트 저장 화면 위에서 같은 목적지를 찾아보세요. 짧은 길·여러 단계·긴 탐색으로 나눠 사람과 AI가 어디서 다르게 움직였는지 단계별로 보여 줍니다.{% endblock %}
+{% block description %}AI가 실제로 찾아간 웹사이트 저장 화면 위에서 같은 목적지를 찾아보세요. 끝나면 어느 화면에서 사람과 AI가 다르게 움직였는지 나란히 보여 줍니다.{% endblock %}
 {% block body_attr %} class="is-challenge"{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='challenges.css') }}">{% endblock %}
 {% block content %}
-{# 사람 vs AI 챌린지 목록(CHALLENGE-02 §7). 모든 숫자는 실제 기록에서 센다. 순위표는 만들지 않는다(조건이 같지 않아 공정하지 않다).
-   데모는 운영팀이 실제 AI 성공 기록으로 만든 것만 — 가짜 결과는 없다 #}
+{# 사람 vs AI 챌린지 목록(D-086): 제목 한 줄 → 대표 챌린지 무대(바뀌는 문구·대결 장면·바로 도전) → 고르기(분야·길이·검색) → 카드.
+   만들기 진입점은 오른쪽 위 하나. 모든 숫자는 실제 기록에서만, 순위표는 없다(조건이 같지 않아 공정하지 않다) #}
 {% from "_challenge_card.html" import level_badge, card %}
 
-<header class="chx-hero">
-  <div>
-    <p class="ac-eyebrow">사람 vs AI</p>
-    <h1 class="page-title">AI보다 빨리 찾을 수 있을까?</h1>
-    <p class="lede">AI가 실제로 찾아간 웹사이트의 저장 화면 위에서 같은 목적지를 찾아보세요. 짧은 길은 60초, 여러 단계는 90초, 긴 탐색은 120초가 주어집니다.
-      끝나면 어느 화면에서 AI와 다르게 움직였는지 단계별로 보여 드립니다.</p>
-    <div class="chx-acts">
-      <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}" data-testid="make-challenge">+ 챌린지 만들기</a>
-      <a class="me-btn" href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
-    </div>
-  </div>
-  {% if stats %}<dl class="chx-stats" data-testid="challenge-stats" aria-label="실제 기록 수치">
-    <div><dt>열린 챌린지</dt><dd>{{ stats.open }}<small>개</small></dd></div>
-    <div><dt>누적 플레이</dt><dd>{{ stats.plays }}<small>번</small></dd></div>
-    <div><dt>참여한 사람</dt><dd>{{ stats.people }}<small>명</small></dd></div>
-  </dl>{% endif %}
+<header class="chl-head">
+  <h1 class="page-title">사람 vs AI 챌린지</h1>
+  <nav class="chl-head-links" aria-label="챌린지 바로가기">
+    <a href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
+    <a href="{{ url_for('challenge_hf_new') }}" data-testid="make-challenge">+ 챌린지 만들기</a>
+  </nav>
 </header>
 
-<ol class="chx-how" aria-label="사람과 AI를 비교하는 방식" data-testid="how-compare">
-  <li><b>같은 저장 화면</b><p>AI가 지나간 화면을 그대로 걷습니다. 실제 사이트가 아니라 저장된 화면이라, 지금 사이트와 다를 수 있습니다.</p></li>
-  <li><b>같은 목적지</b><p>AI가 도착해 독립 판정자가 확인한 화면이 목적지입니다. AI가 지나가지 않은 길을 고르면 틀린 것이 아니라 ‘기록된 다른 길’입니다.</p></li>
-  <li><b>승패 대신 차이</b><p>사람과 AI는 시간을 재는 방식이 달라 점수를 합치지 않습니다. 화면마다 누가 어디를 눌렀는지 나란히 보여 줍니다.</p></li>
-</ol>
+{% set fe = featured %}
+<section class="chl-stage" aria-labelledby="chl-stage-h" data-testid="featured-challenge">
+  <div class="chl-stage-text">
+    <p class="hv-eyebrow"><span class="h">사람</span><span class="vs">vs</span><span class="a">AI</span></p>
+    <h2 id="chl-stage-h" class="chl-rot-title"><span class="sr">당신은 AI를 이길 수 있을까요?</span>
+      <span class="hv-rot" data-rotator aria-hidden="true">
+        <span class="hv-phrase is-on" data-phrase>당신은 AI를<br>이길 수 있을까요?</span>
+        <span class="hv-phrase" data-phrase>아직은 <em class="h">사람이</em><br>더 잘할지도.</span>
+        <span class="hv-phrase" data-phrase>당신의 <em class="h">탐색 능력</em>을<br>확인해 보세요.</span>
+        <span class="hv-phrase" data-phrase>같은 목적지,<br>서로 다른 선택.</span>
+        <span class="hv-phrase" data-phrase>AI가 찾은 길,<br><em class="h">당신도</em> 찾을 수 있을까요?</span>
+      </span>
+    </h2>
+    {% if fe %}
+    <div class="chl-feat">
+      <p class="chl-feat-site">{{ fe.site_key }}<span>{{ fe.cat_text }}</span></p>
+      <p class="chl-feat-title">{{ fe.title }}</p>
+      <p class="chl-feat-meta">{{ level_badge(fe.level) }}<span>제한 <b>{{ fe.level.seconds }}초</b></span>{% if fe.ai_ms %}<span class="ai">AI 기록 <b>{{ '%.1f'|format(fe.ai_ms / 1000) }}초</b></span>{% endif %}</p>
+      <p class="chl-feat-acts"><a class="hv-cta" href="{{ url_for('challenge_intro', cid=fe.id) }}" data-testid="featured-cta">지금 도전하기
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="hv-link-night" href="{{ url_for('challenge_random') }}" data-testid="random-challenge">아무거나 도전</a></p>
+    </div>
+    {% else %}
+    <p class="chl-feat-acts"><a class="hv-cta" href="{{ url_for('challenge_random') }}" data-testid="random-challenge">아무거나 도전</a></p>
+    {% endif %}
+  </div>
+  <div class="hv-arena" data-arena>
+    <div class="hv-names" aria-hidden="true">
+      <span class="hv-name h"><b>사람</b><small>HUMAN</small></span>
+      <span class="hv-name-vs">VS</span>
+      <span class="hv-name a"><b>AI</b><small>AI AGENT</small></span>
+    </div>
+    <canvas class="hv-canvas" aria-hidden="true"></canvas>
+    <button class="hv-pause" type="button" data-arena-toggle aria-pressed="false" aria-label="움직임 멈춤" title="움직임 멈춤">
+      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l10 6-10 6z"/></svg>
+    </button>
+  </div>
+</section>
 
-<div class="chx-filter">
-  <nav class="chx-tabs" aria-label="난이도" data-testid="level-filter">
-    <a href="{{ url_for('challenges_page', q=q or none) }}"{% if not level %} aria-current="true"{% endif %}>전체</a>
-    {% for n, lv in levels.items() %}<a href="{{ url_for('challenges_page', level=lv[0], q=q or none) }}"{% if level == lv[0] %} aria-current="true"{% endif %}>{{ lv[1] }} <small>{{ '1~2' if n == 1 else ('3' if n == 2 else '4+') }}번 · {{ lv[2] }}초</small></a>{% endfor %}
+<div class="chl-filter">
+  <nav class="chl-chips" aria-label="분야" data-testid="cat-filter">
+    <a href="{{ url_for('challenges_page', level=level or none, q=q or none) }}"{% if not cat %} aria-current="true"{% endif %}>전체</a>
+    {% for k, name in cats.items() if cat_counts.get(k) %}<a href="{{ url_for('challenges_page', cat=k, level=level or none, q=q or none) }}"{% if cat == k %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}
   </nav>
-  <form class="rl-search" method="get" action="{{ url_for('challenges_page') }}" role="search" data-testid="challenge-search">
-    {% if level %}<input type="hidden" name="level" value="{{ level }}">{% endif %}
+  <nav class="chl-chips sub" aria-label="탐색 길이" data-testid="level-filter">
+    <a href="{{ url_for('challenges_page', cat=cat or none, q=q or none) }}"{% if not level %} aria-current="true"{% endif %}>모든 길이</a>
+    {% for n, lv in levels.items() %}<a href="{{ url_for('challenges_page', level=lv[0], cat=cat or none, q=q or none) }}"{% if level == lv[0] %} aria-current="true"{% endif %}>{{ lv[1] }} <small>{{ lv[2] }}초</small></a>{% endfor %}
+  </nav>
+  <form class="chl-search" method="get" action="{{ url_for('challenges_page') }}" role="search" data-testid="challenge-search">
+    {% if level %}<input type="hidden" name="level" value="{{ level }}">{% endif %}{% if cat %}<input type="hidden" name="cat" value="{{ cat }}">{% endif %}
     <label class="sr" for="ch-q">과제·사이트 검색</label>
-    <input class="me-input" type="search" id="ch-q" name="q" value="{{ q }}" maxlength="100" placeholder="과제 문장이나 사이트 주소로 찾기">
-    <button class="me-btn" type="submit">찾기</button>
+    <input type="search" id="ch-q" name="q" value="{{ q }}" maxlength="100" placeholder="과제나 사이트로 찾기">
+    <button type="submit" aria-label="찾기"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg></button>
   </form>
 </div>
-{% if q %}<p class="me-help">‘{{ q }}’ 검색 결과입니다. <a class="text-link" href="{{ url_for('challenges_page', level=level or none) }}">검색 지우기</a></p>{% endif %}
+{% if q %}<p class="me-help">‘{{ q }}’ 검색 결과입니다. <a class="text-link" href="{{ url_for('challenges_page', level=level or none, cat=cat or none) }}">검색 지우기</a></p>{% endif %}
 
 {% if items is none %}
 <div class="rl-empty" role="alert"><p><b>챌린지 목록을 불러오지 못했습니다.</b> 잠시 뒤 다시 시도해 주세요.</p><a class="me-btn" href="{{ url_for('challenges_page') }}">다시 불러오기</a></div>
 {% else %}
-<section class="me-sec" aria-labelledby="ch-demo-h">
-  <div class="me-sec-head"><h2 class="me-h" id="ch-demo-h">운영팀 데모</h2></div>
+<section class="chl-sec" aria-labelledby="ch-demo-h">
+  <h2 class="chl-h" id="ch-demo-h">지금 도전할 수 있는 챌린지</h2>
   {% if demos %}<ul class="chx-cards" data-testid="demo-cards">{% for c in demos %}{{ card(c, true) }}{% endfor %}</ul>
-  {% else %}<p class="me-help" data-testid="no-demo">{% if level or q %}조건에 맞는 운영팀 데모가 없습니다.{% else %}아직 공개한 데모가 없습니다. 데모는 실제 AI가 목적지에 도달하고 화면 증거가 남은 과제로만 만듭니다.{% endif %}</p>{% endif %}
+  {% else %}<p class="me-help" data-testid="no-demo">{% if level or q or cat %}조건에 맞는 챌린지가 없습니다. <a class="text-link" href="{{ url_for('challenges_page') }}">전체 보기</a>{% else %}지금 열린 챌린지가 없습니다.{% endif %}</p>{% endif %}
 </section>
 
-<section class="me-sec" aria-labelledby="ch-user-h">
-  <div class="me-sec-head"><h2 class="me-h" id="ch-user-h">사용자가 만든 챌린지</h2></div>
-  {% if others %}<ul class="chx-cards" data-testid="user-cards">{% for c in others %}{{ card(c, false) }}{% endfor %}</ul>
-  {% else %}<div class="chx-empty" data-testid="no-user-challenge"><p>{% if level or q %}조건에 맞는 사용자 챌린지가 없습니다.{% else %}아직 사용자가 만든 챌린지가 없습니다. 길을 찾으며 찍은 화면 몇 장이면 첫 챌린지를 만들 수 있습니다.{% endif %}</p>
-    <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}">첫 챌린지 만들기</a></div>{% endif %}
+{% if others %}
+<section class="chl-sec" aria-labelledby="ch-user-h">
+  <h2 class="chl-h" id="ch-user-h">사용자가 만든 챌린지</h2>
+  <ul class="chx-cards" data-testid="user-cards">{% for c in others %}{{ card(c, false) }}{% endfor %}</ul>
 </section>
+{% endif %}
 
 {% if first_clicks %}
-<section class="me-sec" aria-labelledby="ch-fc-h" data-testid="first-click-list">
-  <div class="me-sec-head"><h2 class="me-h" id="ch-fc-h">첫 클릭 테스트</h2></div>
-  <p class="me-help">첫 화면 한 장에서 ‘어디를 먼저 누를지’만 봅니다. AI가 과제를 끝내지 못한 사이트도 참여할 수 있습니다.</p>
+<section class="chl-sec" aria-labelledby="ch-fc-h" data-testid="first-click-list">
+  <h2 class="chl-h" id="ch-fc-h">첫 클릭 테스트</h2>
+  <p class="me-help">첫 화면 한 장에서 ‘어디를 먼저 누를지’만 봅니다.</p>
   <ul class="ch-list">{% for c in first_clicks %}<li><a class="ch-item" href="{{ url_for('fc_intro', cid=c.id) }}">
     <span class="cm-badge">첫 클릭</span><span class="ch-site">{{ c.site_key }}</span><span class="ch-goal">{{ c.goal }}</span><span class="ch-go">참여 →</span></a></li>{% endfor %}</ul>
 </section>
@@ -72,22 +101,12 @@
 
 {% if page > 1 or has_next %}
 <nav class="pager" aria-label="챌린지 목록 쪽" data-testid="challenge-pager">
-  {% if page > 1 %}<a class="me-btn" href="{{ url_for('challenges_page', q=q or none, level=level or none, page=page - 1) }}">← 이전</a>{% endif %}
+  {% if page > 1 %}<a class="me-btn" href="{{ url_for('challenges_page', q=q or none, level=level or none, cat=cat or none, page=page - 1) }}">← 이전</a>{% endif %}
   <span class="pager-pos">{{ page }}쪽</span>
-  {% if has_next %}<a class="me-btn" href="{{ url_for('challenges_page', q=q or none, level=level or none, page=page + 1) }}">다음 →</a>{% endif %}
+  {% if has_next %}<a class="me-btn" href="{{ url_for('challenges_page', q=q or none, level=level or none, cat=cat or none, page=page + 1) }}">다음 →</a>{% endif %}
 </nav>
 {% endif %}
 {% endif %}
-
-<section class="chx-make" aria-labelledby="ch-make-h" data-testid="make-band">
-  <div>
-    <h2 id="ch-make-h">챌린지 만들기</h2>
-    <p>직접 길을 찾으며 찍은 화면을 순서대로 올리고, 화면마다 누른 곳을 표시하면 챌린지가 됩니다. 운영팀이 확인한 뒤 공개됩니다.
-      <a class="text-link" href="{{ url_for('challenges_new_entry') }}">화면 없이 주소와 과제만으로 AI에게 길을 찾게 할 수도 있습니다.</a></p>
-  </div>
-  <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}">챌린지 만들기</a>
-</section>
-<aside class="ch-note" aria-label="플레이 방식 안내">
-  <b>실제 사이트가 아니라 저장된 화면입니다.</b> AI가 방문했을 때 저장한 화면 위에서 걷습니다. 지금 사이트와 다를 수 있고, AI가 지나간 화면만 볼 수 있으며, 스크롤과 마우스 올리기 메뉴는 제한됩니다.
-</aside>
+<p class="chl-note">AI가 방문했을 때 저장한 화면에서 진행합니다. 지금 사이트와 다를 수 있습니다.</p>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='home_arena.js') }}" defer></script>{% endblock %}
