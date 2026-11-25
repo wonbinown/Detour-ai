@@ -130,8 +130,7 @@ class MotionBrowserTest(unittest.TestCase):
             page = self.page(width=width)
             page.goto(self.base + "/")
             fig = page.locator("[data-replay]")
-            if width == 375:
-                fig.scroll_into_view_if_needed()
+            fig.scroll_into_view_if_needed()  # D-084: 실행 기록 창은 메인의 AI 진단 구간(첫 화면 아래)에 있다
             page.wait_for_function("() => document.querySelector('[data-replay]').dataset.replayMs")
             self.assertEqual(fig.get_attribute("data-real"), "1")
             total = int(fig.get_attribute("data-replay-ms"))
@@ -211,9 +210,14 @@ class MotionBrowserTest(unittest.TestCase):
                 status=200, content_type="text/html; charset=utf-8", body=body)))(html))
             page.goto(url)
             moving = page.evaluate("""() => document.getAnimations().filter(a => {
-                const r = a.effect.target.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }).length""")
+                const t = a.effect.target; if (t.closest && t.closest('[data-arena]')) return false;
+                const r = t.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }).length""")
+            # 예외(D-084): 메인 히어로의 대결 장면은 사용자가 요청한 장식 애니메이션이며 멈춤 버튼·화면 밖 정지·동작 줄이기를 갖췄다(WCAG 2.2.2)
             self.assertEqual(moving, 0, url)  # 화면 안은 움직이지 않는다(화면 아래 .reveal은 들어올 때 움직여도 된다)
             page.unroute(url)
+        page.locator("[data-replay]").scroll_into_view_if_needed()  # D-084: 실행 기록 창은 첫 화면 아래
+        page.wait_for_function("() => document.querySelector('[data-replay]').dataset.replayMs")
+        page.wait_for_selector("[data-replay-again]:not([hidden])", timeout=10000)
         self.assertTrue(page.locator("[data-replay-again]").is_visible())  # 재생은 버튼으로만
         self.assertEqual(self.errors, [])
 
