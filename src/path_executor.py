@@ -171,6 +171,27 @@ _STEP_OBSERVE_JS = r"""
            rect.left < window.innerWidth && rect.top < window.innerHeight;
   }
 
+  // 닿을 수 있는 요소인가(D-081): 마우스를 올려야 펼쳐지는 메뉴는 보통 문서 밖 좌표(예: y=-29798)로 밀어 두거나
+  // 높이 0인 상자(overflow:hidden) 안에 접어 둔다. 스타일로는 '보임'이지만 누를 수 없어 클릭이 시간 초과로 끝난다.
+  // 스크롤로 닿지 않는 위치(문서 위·왼쪽 밖, 문서 오른쪽 끝 밖)와, overflow가 hidden·clip인 조상 상자 밖으로 잘린 요소는 뺀다.
+  // overflow:auto·scroll 상자는 스크롤해서 닿을 수 있으므로 빼지 않는다.
+  function reachable(el, rect) {
+    const de = document.documentElement;
+    const top = rect.top + window.scrollY, left = rect.left + window.scrollX;
+    if (top + rect.height <= 0 || left + rect.width <= 0) return false;
+    if (left >= Math.max(de.scrollWidth, window.innerWidth)) return false;
+    for (let p = el.parentElement; p && p !== document.body && p !== de; p = p.parentElement) {
+      const s = window.getComputedStyle(p);
+      const clipX = s.overflowX === 'hidden' || s.overflowX === 'clip';
+      const clipY = s.overflowY === 'hidden' || s.overflowY === 'clip';
+      if (!clipX && !clipY) continue;
+      const r = p.getBoundingClientRect();
+      if (clipY && (rect.bottom <= r.top + 1 || rect.top >= r.bottom - 1)) return false;
+      if (clipX && (rect.right <= r.left + 1 || rect.left >= r.right - 1)) return false;
+    }
+    return true;
+  }
+
   function estimateRole(tag, inputType, explicitRole) {
     if (explicitRole) return explicitRole;
     if (tag === 'a') return 'link';
@@ -209,6 +230,7 @@ _STEP_OBSERVE_JS = r"""
     const disabled = !!el.disabled || el.getAttribute('aria-disabled') === 'true';
     if (disabled) continue;
     if (!isVisible(el)) continue;
+    if (!reachable(el, el.getBoundingClientRect())) continue;  // 숨은 메뉴 안 링크(D-081)
 
     let text = '';
     if (tag === 'a' || tag === 'button' || tag === 'select') {
