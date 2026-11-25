@@ -185,7 +185,8 @@ class AdsensePagePolicyTest(SeoTest):
         self.assertEqual(self.client.get(f"/explore-ops/img/{img}").status_code, 200)
         self.assertEqual(self.client.get("/explore-ops/img/..%2Fvercel.com.json").status_code, 404)
         skipped = self.page("/explore/gov.kr")[4]
-        self.assertIn("이 사이트는 지금 진단할 수 없습니다", skipped)
+        self.assertIn('data-testid="site-access"', skipped)
+        self.assertIn("자동 탐색이 막힌 사이트", skipped)  # 차단은 사람용 문장, 원문은 기록 자세히에(D-087)
 
     def test_tab_title_is_page_title_only_on_indexed_pages(self):
         post = community_hub.get_post(self.root, self.seeded[0])

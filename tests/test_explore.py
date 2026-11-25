@@ -19,12 +19,14 @@ RUN = "20261031T070643674800Z_227eaf5d"
 
 
 def counts(page: str) -> tuple:
-    m = re.search(r"등록 사이트 <b>(\d+)</b>개 · 공개 진단이 있는 사이트 <b>(\d+)</b>개", page)
+    """(사이트 수, 공개 진단이 있는 사이트 수) — 화면 문구가 아니라 data 속성에서 읽는다(D-087)."""
+    m = re.search(r'data-sites="(\d+)" data-public="(\d+)"', page)
     return int(m.group(1)), int(m.group(2))
 
 
 def names(page: str) -> list:
-    return re.findall(r'<h[23] class="xp-name"><a href="[^"]+">([^<]+)</a>', page)
+    """사이트 갤러리 카드의 이름(보이는 순서)."""
+    return re.findall(r'<span class="xv-card-name">([^<]+)</span>', page)
 
 
 @unittest.skipUnless((SRC / "path_runs" / RUN).exists(), "실제 실행 기록이 필요합니다")
@@ -71,7 +73,7 @@ class ExploreTest(PgLoginBase):
             self.assertEqual(conn.execute("SELECT description FROM hub_sites WHERE site_key = 'inflearn.com'").fetchone()[0], "운영 중 고친 설명")
 
     def test_filters_counts_and_empty_states(self):
-        # 공개 진단이 없는 상태를 본다. 운영팀 정밀 진단(D-077)은 따로 확인하므로 여기서는 비운다
+        """D-087: 분야·목적·검색 셋으로만 거른다. 공개 진단이 없으면 판정·사례 영역이 없다. 사람용 문장(운영팀 등록 같은 말 없음)."""
         from unittest.mock import patch as _patch
         from src import ops_diagnoses
         empty = self.root / "no_ops"
@@ -82,47 +84,38 @@ class ExploreTest(PgLoginBase):
         c = self.visitor()
         page = c.get("/explore").get_data(as_text=True)
         self.assertEqual(counts(page), (18, 0))  # 사이트 정보만으로는 '공개 진단이 있는 사이트'가 늘지 않는다
-        self.assertIn('data-testid="explore-no-public"', page)
         self.assertNotIn('data-testid="explore-featured"', page)  # 실제 사례가 없으면 사례 영역 없음
+        self.assertNotIn('data-testid="explore-stories"', page)  # 운영팀 기록이 없으면 이야기도 없음(가짜 이야기 없음)
         self.assertNotIn("xp-verdict", page)  # 판정 표시 없음
-        self.assertIn("진단해 볼 과제", page)
-        for label in ("분야", "진단 상태", "정렬"):
-            self.assertIn(f">{label}</label>", page)
-        self.assertEqual(len(names(page)), 18)  # 전체: 분야별로 나눠 모두
-        groups = re.findall(r'data-testid="explore-group-(\w+)"', page)
-        self.assertEqual(groups, list(community_hub.CATEGORIES))  # 분야 순서대로
-        edu_sec = page[page.index('data-testid="explore-group-education"'):page.index('data-testid="explore-group-shopping"')]
-        self.assertEqual(sorted(names(edu_sec)), sorted(["인프런", "패스트캠퍼스", "K-MOOC"]))
-        with patch.object(community_hub, "SITE_PAGE", 2):  # 분야 하나를 고르면 페이지 나누기
-            self.assertEqual(len(names(c.get("/explore?category=education").get_data(as_text=True))), 2)
-            self.assertEqual(len(names(c.get("/explore?category=education&page=2").get_data(as_text=True))), 1)
+        self.assertNotIn("운영팀 등록", page)
+        for label in ("진단 상태", "정렬"):  # 사이트 수에 비해 많던 조건은 뺐다
+            self.assertNotIn(f">{label}</label>", page)
+        self.assertEqual(len(names(page)), 18)
+        cats = re.findall(r'<a class="c-(\w+)" href', page[page.index('data-testid="explore-categories"'):])
+        self.assertEqual(cats[:6], list(community_hub.CATEGORIES))  # 분야 순서대로
 
         edu = c.get("/explore?category=education").get_data(as_text=True)
         self.assertEqual(sorted(names(edu)), sorted(["인프런", "패스트캠퍼스", "K-MOOC"]))
-        self.assertIn('aria-current="page">교육', edu)
+        self.assertIn('aria-current="page"><i aria-hidden="true"></i>교육', edu)
         self.assertEqual(names(c.get("/explore?category=finance&q=토스").get_data(as_text=True)), ["토스뱅크"])
         self.assertEqual(names(c.get("/explore?q=docs.github").get_data(as_text=True)), ["GitHub Docs"])  # 도메인으로도
         both = c.get("/explore?category=education&q=bank").get_data(as_text=True)
         self.assertEqual(names(both), [])
-        self.assertIn("교육 분야에서 ‘bank’에 맞는 사이트가 없습니다", both)
-        self.assertIn("금융 분야에 조건에 맞는 사이트가 없습니다", c.get("/explore?category=finance&type=navigation").get_data(as_text=True))
+        self.assertIn("‘bank’에 맞는 사이트가 없습니다", both)
+        self.assertIn('data-testid="explore-empty"', both)
         self.assertIn("‘없는사이트’에 맞는 사이트가 없습니다", c.get("/explore?q=없는사이트").get_data(as_text=True))
-        self.assertIn("아직 공개된 진단이 없습니다", c.get("/explore?state=public").get_data(as_text=True))
-        self.assertEqual(len(names(c.get("/explore?state=none&category=devtools").get_data(as_text=True))), 3)
-        by_name = names(c.get("/explore?sort=name&category=public").get_data(as_text=True))
-        self.assertEqual(by_name, sorted(by_name, key=str.lower))
-        self.assertIn("category=public", c.get("/explore?q=gov&sort=name").get_data(as_text=True))  # 분야 링크가 검색·정렬을 유지
-        self.assertIn("sort=name", c.get("/explore?q=gov&sort=name").get_data(as_text=True))
+        self.assertIn("category=public", c.get("/explore?q=gov").get_data(as_text=True))  # 분야 링크가 검색을 유지
+        self.assertIn("q=gov", c.get("/explore?q=gov&category=public").get_data(as_text=True))
 
         site = c.get("/explore/inflearn.com").get_data(as_text=True)
-        self.assertIn("운영팀 등록 정보", site)
-        self.assertIn("진단해 볼 과제", site)
-        self.assertIn("아직 이 사이트에 공개된 진단이 없습니다", site)
+        self.assertNotIn("운영팀 등록", site)
+        self.assertIn("AI에게 이런 일을 시켜 볼 수 있어요", site)  # 실행하지 않은 과제는 후보로만
+        self.assertIn('data-testid="site-no-public"', site)
         self.assertIn("/diagnoses?url=https", site)  # 새 진단: 주소를 채운 진단 화면
         self.assertEqual(c.get("/explore/www.inflearn.com").status_code, 200)
         self.assertEqual(c.get("/explore/nothing.example").status_code, 404)
 
-        with patch.object(community_hub, "explore_index", side_effect=RuntimeError("db down")):
+        with patch.object(community_hub, "_site_entries", side_effect=RuntimeError("db down")):
             r = c.get("/explore")
         self.assertEqual(r.status_code, 503)
         self.assertIn('data-testid="explore-error"', r.get_data(as_text=True))
@@ -130,7 +123,7 @@ class ExploreTest(PgLoginBase):
     def test_private_public_withdraw(self):
         owner, viewer = self.visitor(), self.visitor()
         did = self.owned_diagnosis(owner)
-        for url in ("/explore", "/explore?q=dongyang", "/explore?state=public", "/explore?category=education"):
+        for url in ("/explore", "/explore?q=dongyang", "/explore?purpose=learn", "/explore?category=education"):
             page = viewer.get(url).get_data(as_text=True)
             self.assertNotIn("www.dongyang.ac.kr", names(page))  # 비공개: 목록·검색·집계 어디에도 없다
             self.assertNotIn("dongyang.ac.kr", page.replace('value="dongyang"', "").replace("q=dongyang", "").replace("‘dongyang’", ""))
@@ -143,9 +136,8 @@ class ExploreTest(PgLoginBase):
         self.assertIn('data-testid="explore-featured"', page)  # 실제 실행 기록·화면 증거가 있는 사례
         self.assertIn("자퇴 방법을 확인한다", page)
         self.assertIn(f"/d/{did}", page)
-        self.assertIn("공개 진단의 과제", page)
-        self.assertEqual(names(viewer.get("/explore?state=public").get_data(as_text=True)), ["www.dongyang.ac.kr"])
-        self.assertEqual(names(viewer.get("/explore?category=education&state=public&q=dongyang").get_data(as_text=True)), ["www.dongyang.ac.kr"])
+        self.assertIn("공개 진단 1", page)  # 카드에 실제 공개 진단 수
+        self.assertEqual(names(viewer.get("/explore?category=education&q=dongyang").get_data(as_text=True)), ["www.dongyang.ac.kr"])
         detail = viewer.get("/explore/dongyang.ac.kr").get_data(as_text=True)
         self.assertIn("공개 소유자", detail)
         self.assertIn("공개 진단에서 생긴 사이트", detail)

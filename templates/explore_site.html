@@ -1,27 +1,47 @@
 {% extends "base.html" %}
 {% block title %}{{ site.name if site else '사이트' }} — 사이트 탐색 · DETOUR AI{% endblock %}
-{% block description %}{% if site %}{{ site.name }}({{ site.domain }})에서 실제 과제를 수행한 공개 UX 진단 기록: 과제별 판정, 단계 화면 증거, 발견한 사용성 문제와 토론.{% if site.description %} {{ site.description|replace('\n', ' ') }}{% endif %}{% else %}{{ site_description }}{% endif %}{% endblock %}
+{% block description %}{% if site %}{{ site.name }}({{ site.domain }})에서 AI가 실제로 간 길과 도착 화면, 같은 화면으로 도전하는 챌린지, 관찰 글과 공개 진단.{% if site.description %} {{ site.description|replace('\n', ' ') }}{% endif %}{% else %}{{ site_description }}{% endif %}{% endblock %}
 {% block content %}
-{# 사이트별 기록(D-049): 사이트 정보 → 공개 진단(진단마다 공개한 사람·실행 조건·과제·판정·증거) → 리포트·토론·새 진단.
-   과제 하나의 결과를 사이트 전체 품질로 넓히지 않는다 — 점수·순위를 만들지 않는다. #}
+{# 사이트별 기록(D-049 → 재설계 D-087): 사이트 모습 → AI가 해 본 일(길·도착 화면) → 직접 도전 → 글 → 공개 진단 → 새 진단.
+   과제 하나의 결과를 사이트 전체 품질로 넓히지 않는다 — 점수·순위를 만들지 않는다. 실행 조건 같은 기술 정보는 '기록 자세히'에. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='explore.css') }}">
+{% set VERDICT = {'reached': '목적지 도착', 'undetermined': '도착 여부 판단 못 함', 'not_reached': '도착하지 못함', 'blocked': '접근 제한'} %}
+<div class="xv">
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('explore_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span>{{ site.name if site else '사이트' }}</span></nav>
 {% if error %}
-<div class="xp-empty" role="alert"><p><b>사이트 기록을 불러오지 못했습니다.</b> 잠시 뒤 다시 시도해 주세요.</p>
+<div class="xv-empty" role="alert"><p><b>사이트 기록을 불러오지 못했습니다.</b> 잠시 뒤 다시 시도해 주세요.</p>
   <a class="me-btn" href="{{ request.full_path }}">다시 불러오기</a> <a class="me-btn" href="{{ url_for('explore_page') }}">사이트 탐색으로</a></div>
 {% else %}
-<header class="xp-head" data-testid="site-head">
-  <div>
-    <p class="xp-card-top"><span class="xp-cat">{{ site.category_text }}</span>{% if site.source == 'operator' %}<span class="xp-src">운영팀 등록 정보</span>{% elif site.source == 'mine' %}<span class="xp-src">내가 진단한 사이트</span>{% else %}<span class="xp-src">공개 진단에서 생긴 사이트</span>{% endif %}</p>
-    <h1 class="page-title">{{ site.name }}</h1>
-    <p class="xp-domain"><a class="text-link" href="{{ site.url }}" rel="noopener nofollow" target="_blank">{{ site.domain }}</a></p>
-    {% if site.description %}<p class="lede">{{ site.description }}</p>{% endif %}
+<header class="xv-site-hero c-{{ view.category }}" data-testid="site-head">
+  <div class="xv-site-info">
+    <p class="xv-card-cat"><svg class="xv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ view.style[1] }}"/></svg>{{ site.category_text }}
+      {% if site.source == 'mine' %}<span class="xv-pill">내가 진단한 사이트</span>{% elif site.source == 'community' %}<span class="xv-pill">공개 진단에서 생긴 사이트</span>{% endif %}</p>
+    <h1 class="xv-site-name">{{ site.name }}</h1>
+    {% if site.description %}<p class="xv-site-desc">{{ site.description }}</p>{% endif %}
+    <p><a class="xv-visit" href="{{ site.url }}" rel="noopener nofollow" target="_blank">{{ site.domain }} 열기 <span aria-hidden="true">↗</span></a></p>
+    <ul class="xv-site-acts">
+      {% if walks %}<li><a class="me-btn primary" href="#walks">AI가 간 길 {{ walks|length }}개 보기</a></li>{% endif %}
+      {% if challenges %}<li><a class="me-btn{{ '' if walks else ' primary' }}" href="#play">직접 도전하기</a></li>{% endif %}
+      <li><a class="me-btn" href="{{ new_url }}" data-testid="site-new-diagnosis">이 사이트에 다른 과제 시키기</a></li>
+    </ul>
   </div>
-  <a class="me-btn primary" href="{{ new_url }}" data-testid="site-new-diagnosis">이 사이트 새 진단</a>
+  <figure class="xv-site-shot{{ ' none' if not view.img }}">
+    {% if view.img %}<img src="{{ view.img.src }}" alt="{{ site.name }} 화면(저장 시점)" width="1280" height="800">
+      <figcaption>{{ view.img.from }}{% if view.img.date %} · {{ view.img.date }} 저장{% endif %} · 지금 사이트와 다를 수 있습니다</figcaption>
+    {% else %}<span class="xv-mono big" aria-hidden="true"><svg class="xv-ico" viewBox="0 0 24 24"><path d="{{ view.style[1] }}"/></svg><b>{{ site.name[:1] }}</b></span>{% endif %}
+  </figure>
 </header>
 
+{% if view.access %}
+<section class="xv-access {{ view.access.kind }}" data-testid="site-access">
+  <b>{{ view.access.label }}</b><p>{{ view.access.text }}</p>
+  <details><summary>기록 자세히</summary><p class="small">운영팀 기록({{ site.ops.run_date }}): {{ view.access.detail }}</p></details>
+</section>
+{% endif %}
+
 {% if mine %}
-<section class="me-sec xp-mine" aria-labelledby="xp-mine-h" data-testid="site-mine">
-  <div class="me-sec-head"><h2 class="me-h" id="xp-mine-h">내 진단 {{ mine.count }}건 <span class="xp-src">나만 보임</span></h2></div>
+<section class="xv-sec xp-mine" aria-labelledby="xp-mine-h" data-testid="site-mine">
+  <div class="xv-sec-head"><h2 id="xp-mine-h">내 진단 {{ mine.count }}건 <span class="xv-pill">나만 보임</span></h2></div>
   <ul class="xp-reports">{% for r in mine.rows %}
     <li class="xp-report">
       <div class="xp-report-head"><p class="xp-meta">실행일 {{ r.date }} · {{ r.status_text }}{% if r.done %} · 과제 {{ r.done }}개 중 도달 {{ r.reached }}{% endif %} · {{ '공개함' if r.public else '비공개' }}</p></div>
@@ -33,40 +53,49 @@
 </section>
 {% endif %}
 
-{% if site.ops %}
-<section class="me-sec xp-ops-sec" aria-labelledby="xp-ops-h" data-testid="site-ops">
-  <div class="me-sec-head"><h2 class="me-h" id="xp-ops-h">운영팀 정밀 진단{% if site.ops.tasks %} <span class="xp-n">과제 {{ site.ops.tasks|length }}개 중 도달 {{ site.ops.reached }}</span>{% endif %}</h2></div>
-  {% if site.ops.skipped %}<div class="xp-empty"><p><b>이 사이트는 지금 진단할 수 없습니다.</b> {{ site.ops.skipped }}</p></div>{% endif %}
-  {% if site.ops.tasks %}
-  <p class="me-help">운영팀이 정한 과제를 진단과 같은 코드와 AI 모델({{ site.ops.model }})로 {{ site.ops.run_date }}에 과제마다 1회 실행했고, 도착 화면은 운영팀이 직접 확인했습니다.
-    운영팀 컴퓨터(국내망)에서 실행해 해외 서버에서 돌리는 일반 진단과 접속 결과가 다를 수 있습니다. 과제 하나의 결과이며 사이트 전체 평가가 아닙니다.</p>
-  <ul class="xp-ops-list">{% for t in site.ops.tasks %}
-    <li class="xp-ops-task" data-testid="ops-task">
-      <p class="xp-ops-goal"><b>{{ t.goal }}</b> <span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></p>
-      <p class="xp-meta">{{ t.line }} · 클릭 {{ t.clicks }}번 · {{ t.seconds }}초{% if t.llm_calls %} · AI 호출 {{ t.llm_calls }}회{% endif %}</p>
-      {% if t.path %}<ol class="xp-ops-path">{% for st in t.path %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
-      {% if t.observation %}<p class="xp-feat-obs">{{ t.observation }}</p>{% endif %}
-      {% if t.quote %}<blockquote class="quote">{{ t.quote }}</blockquote>{% endif %}
-      {% if t.final_img %}<figure class="xp-ops-shot"><img src="{{ url_for('explore_ops_image', name=t.final_img) }}" alt="도착 화면: {{ t.goal }}" loading="lazy" width="1280" height="800"><figcaption>AI가 멈춘 화면(저장 시점)</figcaption></figure>{% endif %}
-      <p class="small">확인: {{ t.verified.note }}</p>
-    </li>{% endfor %}</ul>
-  {% endif %}
+{% if walks %}
+<section class="xv-sec" id="walks" aria-labelledby="xv-walk-h" data-testid="site-ops">
+  <div class="xv-sec-head"><h2 id="xv-walk-h">AI가 이 사이트에서 해 본 일</h2>
+    <p>과제 문장만 받은 AI가 실제 사이트에서 길을 찾았습니다. 도착 화면은 운영팀이 직접 확인했습니다. 과제 하나의 결과이며 사이트 전체 평가가 아닙니다.</p></div>
+  <ol class="xv-walks">{% for t in walks %}
+    <li class="xv-walk" id="walk-{{ t.no }}" data-testid="ops-task">
+      <div class="xv-walk-text">
+        <span class="xv-tag t-{{ 'stuck' if t.tag == 'AI도 헤맨 순간' else ('quick' if t.tag == '한 번에 찾은 길' else 'walk') }}">{{ t.tag }}</span>
+        <h3>{{ t.title }}</h3>
+        <p class="xv-walk-verdict v-{{ t.kind }}">{{ VERDICT.get(t.kind, t.kind_text) }} · 클릭 {{ t.clicks }}번 · {{ t.seconds }}초</p>
+        {% if t.path %}<ol class="xv-steps" aria-label="AI가 누른 순서">{% for st in t.path %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
+        {% if t.observation %}<p class="xv-obs">{{ t.observation }}</p>{% endif %}
+        {% if t.quote %}<blockquote class="xv-quote">도착 화면의 글자: {{ t.quote }}</blockquote>{% endif %}
+        <details class="xv-more"><summary>기록 자세히</summary>
+          <p class="small">{{ t.line }}{% if t.llm_calls %} · AI 호출 {{ t.llm_calls }}회{% endif %} · 모델 {{ site.ops.model }} · {{ site.ops.run_date }} 실행. 운영팀 컴퓨터(국내망)에서 과제마다 1회 실행해, 해외 서버에서 돌리는 일반 진단과 접속 결과가 다를 수 있습니다.</p>
+          <p class="small">운영팀 확인: {{ t.verified.note }}</p></details>
+      </div>
+      {% if t.final_img %}<figure class="xv-walk-shot"><img src="{{ url_for('explore_ops_image', name=t.final_img) }}" alt="AI가 멈춘 화면: {{ t.title }}" loading="lazy" width="1280" height="800"><figcaption>AI가 멈춘 화면(저장 시점)</figcaption></figure>{% endif %}
+    </li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if challenges %}
+<section class="xv-sec xv-play" id="play" aria-labelledby="xv-play-h" data-testid="site-challenges">
+  <div class="xv-sec-head"><h2 id="xv-play-h">직접 도전하기</h2><p>저장된 화면 위에서 같은 목적지를 찾아보세요. 끝나면 화면마다 어디서 다르게 움직였는지 보여 드립니다.</p></div>
+  <ul class="xv-play-grid">{% for c in challenges %}<li><a class="xv-play-card" href="{{ url_for('challenge_intro', cid=c.id) }}">
+    <img src="{{ url_for('challenge_start_image', cid=c.id) }}" alt="" loading="lazy" width="1280" height="800" onerror="this.hidden=true">
+    <span><small>{{ c.level.name }} · 제한 {{ c.level.seconds }}초{% if c.mode == 'human_first' %} · 사람이 만든 길{% endif %}</small><b>{{ c.title }}</b><em>도전하기 →</em></span></a></li>{% endfor %}</ul>
 </section>
 {% endif %}
 
 {% if site_posts %}
-<section class="me-sec" aria-labelledby="xp-posts-h" data-testid="site-posts">
-  <div class="me-sec-head"><h2 class="me-h" id="xp-posts-h">이 사이트를 다룬 글 {{ site_posts|length }}개</h2></div>
-  <p class="me-help">운영팀이 이 사이트에서 과제를 직접 따라가 보고 남긴 관찰 기록입니다. 기록한 날의 화면 기준이라 지금은 다를 수 있습니다.</p>
-  <ul class="xp-posts">{% for p in site_posts %}<li><a class="xp-post" href="{{ url_for('community_post', slug=p.slug) }}">
-    <span class="xp-post-kind">{{ p.kind_text }} · {{ (p.published_at or '')[:10] }}</span><b>{{ p.title }}</b><span class="xp-post-sum">{{ p.summary }}</span></a></li>{% endfor %}</ul>
+<section class="xv-sec" aria-labelledby="xp-posts-h" data-testid="site-posts">
+  <div class="xv-sec-head"><h2 id="xp-posts-h">이 사이트를 다룬 글</h2><p>사람이 이 사이트에서 과제를 직접 따라가 보고 남긴 관찰 기록입니다. 기록한 날의 화면 기준입니다.</p></div>
+  <ul class="xv-posts">{% for p in site_posts %}<li><a class="xv-post" href="{{ url_for('community_post', slug=p.slug) }}">
+    <span class="xv-post-kind">{{ p.kind_text }} · {{ (p.published_at or '')[:10] }}</span><b>{{ p.title }}</b><span>{{ p.summary }}</span></a></li>{% endfor %}</ul>
 </section>
 {% endif %}
 
-<section class="me-sec" aria-labelledby="xp-reports-h">
-  <div class="me-sec-head"><h2 class="me-h" id="xp-reports-h">공개 진단 {{ reports|length }}건</h2></div>
+<section class="xv-sec" aria-labelledby="xp-reports-h">
+  <div class="xv-sec-head"><h2 id="xp-reports-h">사용자가 공개한 진단{% if reports %} <span class="xv-n">{{ reports|length }}</span>{% endif %}</h2></div>
   {% if reports %}
-  <p class="me-help">진단마다 공개한 사람과 실행 조건이 다릅니다. 판정은 그 과제를 수행한 결과이며, 사이트 전체에 대한 평가가 아닙니다.</p>
+  <p class="xv-sub">진단마다 공개한 사람과 실행 조건이 다릅니다. 판정은 그 과제를 수행한 결과이며, 사이트 전체에 대한 평가가 아닙니다.</p>
   <ul class="xp-reports" data-testid="site-reports">
     {% for r in reports %}
     <li class="xp-report">
@@ -86,16 +115,17 @@
     {% endfor %}
   </ul>
   {% else %}
-  <div class="xp-empty"><p><b>아직 이 사이트에 공개된 진단이 없습니다.</b> 진단을 실행하고 리포트 아래 ‘커뮤니티’에서 공개하면 여기에 모입니다.</p></div></div>
+  <p class="xv-sub" data-testid="site-no-public">아직 이 사이트에 공개된 진단이 없습니다. 내 진단을 리포트 아래 ‘커뮤니티’에서 공개하면 여기에 모입니다.</p>
   {% endif %}
 </section>
 
-{% if site.candidate_tasks and not (site.ops and (site.ops.tasks or site.ops.skipped)) %}
-<section class="me-sec" aria-labelledby="xp-cand-h">
-  <h2 class="me-h" id="xp-cand-h">진단해 볼 과제</h2>
-  <p class="me-help">운영팀이 제안한 과제 후보입니다. 아직 실행한 결과가 아닙니다. 새 진단에서 AI가 첫 화면을 보고 과제를 다시 찾으며, 과제는 수행 전에 직접 고를 수 있습니다.</p>
-  <ul class="me-facts">{% for t in site.candidate_tasks %}<li>{{ t }}</li>{% endfor %}</ul>
+{% if site.candidate_tasks and not walks and not view.access %}
+<section class="xv-sec" aria-labelledby="xp-cand-h">
+  <div class="xv-sec-head"><h2 id="xp-cand-h">AI에게 이런 일을 시켜 볼 수 있어요</h2><p>아직 실행하지 않은 과제 후보입니다. 새 진단에서 AI가 첫 화면을 보고 과제를 다시 찾으며, 수행 전에 직접 고를 수 있습니다.</p></div>
+  <ul class="xv-cand">{% for t in site.candidate_tasks %}<li>{{ t }}</li>{% endfor %}</ul>
+  <p><a class="me-btn primary" href="{{ new_url }}">이 사이트로 진단 시작</a></p>
 </section>
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}

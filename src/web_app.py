@@ -63,6 +63,7 @@ from . import (
     diagnosis_view,
     challenge_stats,
     feature_lab,
+    explore_view,
     first_click,
     human_challenge,
     image_ux,
@@ -1426,41 +1427,91 @@ def _explore_args() -> dict:
             "page": int(page) if page.isdigit() else 1}
 
 
-def _explore_url(args: dict):
+def _explore_url(args: dict, purpose: str = ""):
     """지금 검색·필터를 유지한 주소(바꿀 값만 넘긴다). 빈 값과 기본 정렬은 주소에서 뺀다."""
     def build(**over):
-        p = {"q": args["q"], "category": args["category"], "state": args["state"],
+        p = {"q": args["q"], "category": args["category"], "purpose": purpose, "state": args["state"],
              "sort": "" if args["sort"] == "recent" else args["sort"], "type": args["type"], **over}
         return url_for("explore_page", **{k: v for k, v in p.items() if v not in ("", None, 1)})
     return build
 
 
+def _explore_links() -> dict:
+    """사이트 열쇠 → 이 사이트의 열린 챌린지·공개 관찰 글과 대표 화면 재료(D-087). 하나를 못 읽어도 나머지는 보인다."""
+    chs, posts = {}, {}
+    try:
+        for c in challenge.list_cards(PROJECT_ROOT):
+            if c["mode"] in ("agent_first", human_challenge.MODE):
+                chs.setdefault(c["site_key"], []).append(c)
+    except Exception:  # noqa: BLE001
+        app.logger.exception("사이트 탐색: 챌린지를 읽지 못함")
+    try:
+        for p in community_hub.public_posts(PROJECT_ROOT):
+            k = community_hub.site_key(p["related"].get("site") or "")
+            if k:
+                posts.setdefault(k, []).append({**p, "img": explore_view.first_post_image(p["body"])})
+    except Exception:  # noqa: BLE001
+        app.logger.exception("사이트 탐색: 글을 읽지 못함")
+    post_imgs = {k: next((p["img"] for p in ps if p["img"]), None) for k, ps in posts.items()}
+    ch_imgs = {k: url_for("challenge_start_image", cid=cs[0]["id"]) for k, cs in chs.items()}
+    return {"challenges": chs, "posts": posts, "post_imgs": {k: v for k, v in post_imgs.items() if v}, "ch_imgs": ch_imgs}
+
+
+def _site_view(s: dict, links: dict, mine: dict | None) -> dict:
+    """사이트 하나를 카드·상세에 쓸 모양으로: 대표 화면, 분야 표시, 접근 상태, 실제 기록 수, 목적."""
+    s = {"category": "other", "public_count": 0, "ops": None, **s}  # 내 진단으로만 생긴 사이트는 분류·공개 기록이 없다(D-070)
+    ops = s.get("ops") or {}
+    tasks = ops.get("tasks") or []
+    texts = [t["goal"] for t in tasks] + [c["goal"] for c in links["challenges"].get(s["key"], [])] + \
+        [p["title"] for p in links["posts"].get(s["key"], [])]
+    return {**s, "img": explore_view.pick_image(s, lambda n: url_for("explore_ops_image", name=n), links["post_imgs"], links["ch_imgs"]),
+            "style": explore_view.CAT_STYLE.get(s["category"], explore_view.CAT_STYLE["other"]),
+            "access": explore_view.access_state(s.get("ops")), "n_walks": len(tasks), "n_reached": ops.get("reached", 0),
+            "n_challenges": len(links["challenges"].get(s["key"], [])), "n_posts": len(links["posts"].get(s["key"], [])),
+            "purposes": sorted({k for t in texts for k in explore_view.purposes_of(t)}),
+            "mine": (mine or {}).get(s["key"]), "teaser": explore_view.story_title(tasks[0]["goal"]) if tasks else None}
+
+
 @app.route("/explore")
 def explore_page():
-    """사이트 탐색(D-049): 분야별 사이트 → 공개 진단의 실제 과제·증거 → 사이트별 기록·토론."""
+    """사이트 탐색(D-049 → 화면 재설계 D-087): 실제 저장 화면으로 사이트를 발견하고, AI가 간 길을 보고, 같은 과제에 도전한다.
+    목록은 분야·목적·검색 셋으로만 거른다(사이트 수가 적어 정렬·상태 필터는 뺐다). 숫자는 모두 실제 기록."""
     args = _explore_args()
+    purpose = request.args.get("purpose") if request.args.get("purpose") in explore_view.PURPOSE_LABEL else ""
     try:
-        data = community_hub.explore_index(PROJECT_ROOT, args["q"], args["category"], args["state"], args["sort"], args["type"],
-                                           args["page"])
+        every = list(community_hub._site_entries(PROJECT_ROOT).values())
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트 탐색 목록을 읽지 못함")
         g.thin_page = True
-        return render_template("explore.html", error=True, args=args, data=None, featured=[], card_tasks={}, qs=_explore_url(args),
-                               categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES), 503
-    card_tasks, featured = {}, []
-    for x in data["sites"]:  # 공개 진단이 있으면 그 진단의 실제 과제, 없으면 '진단해 볼 과제'
-        for rep in x["reports"]:
-            got = _public_tasks(rep)
-            if got and got["tasks"]:
-                card_tasks[x["key"]] = got["tasks"][:2]
-                break
-    if not any(args[k] for k in ("q", "category", "state", "type")) and args["page"] == 1:
-        featured = _featured_cases()
-    mine = _my_site_records()
-    # 공개 진단이 하나도 없으면 목록은 등록 정보뿐이라 광고를 싣지 않는다(검색에는 둔다, D-072)
-    g.no_ads = not featured and not any(x.get("public_count") or x.get("ops_count") for x in data["sites"])
-    return render_template("explore.html", error=False, args=args, data=data, featured=featured, card_tasks=card_tasks, qs=_explore_url(args),
-                           categories=community_hub.CATEGORIES, types=community_hub.PROBLEM_TYPES, mine=mine)
+        return render_template("explore.html", error=True, args=args, purpose=purpose, categories=community_hub.CATEGORIES), 503
+    links, mine = _explore_links(), _my_site_records()
+    views = [_site_view(s, links, mine) for s in every]
+    ql = args["q"].lower()
+
+    def keep(v, use_category=True, use_purpose=True):
+        if ql and ql not in v["name"].lower() and ql not in v["key"] and ql not in v["domain"].lower():
+            return False
+        if use_purpose and purpose and purpose not in v["purposes"]:
+            return False
+        return not (use_category and args["category"] and v["category"] != args["category"])
+
+    shown = sorted((v for v in views if keep(v)),
+                   key=lambda v: (v["img"] is None, v["access"] is not None, -(v["n_walks"] + v["n_challenges"] + v["n_posts"] + v["public_count"]),
+                                  v["name"].lower()))
+    cat_counts = {k: sum(1 for v in views if keep(v, use_category=False) and v["category"] == k) for k in community_hub.CATEGORIES}
+    pur_counts = {k: sum(1 for v in views if keep(v, use_purpose=False) and k in v["purposes"]) for k, _, _ in explore_view.PURPOSES}
+    filtered = bool(args["q"] or args["category"] or purpose)
+    by_key = {v["key"]: v for v in views}
+    picks = [] if filtered else [{**c, "site": by_key[c["site_key"]]} for k, cs in links["challenges"].items() if k in by_key for c in cs[:1]][:3]
+    featured = [] if filtered else _featured_cases()
+    totals = {"sites": len(views), "walks": sum(v["n_walks"] for v in views), "challenges": sum(v["n_challenges"] for v in views),
+              "posts": sum(v["n_posts"] for v in views), "public": sum(1 for v in views if v["public_count"])}
+    # 공개 진단도 운영팀 기록도 없으면 등록 정보뿐이라 광고를 싣지 않는다(검색에는 둔다, D-072·D-077)
+    g.no_ads = not featured and not any(v["public_count"] or v["n_walks"] for v in views)
+    return render_template("explore.html", error=False, args=args, purpose=purpose, sites=shown, cat_counts=cat_counts,
+                           purposes=[(k, lbl, pur_counts[k]) for k, lbl, _ in explore_view.PURPOSES if pur_counts[k]],
+                           stories=[] if filtered else explore_view.stories(views), picks=picks, featured=featured, totals=totals,
+                           mine=mine, filtered=filtered, categories=community_hub.CATEGORIES, qs=_explore_url(args, purpose))
 
 
 @app.route("/explore-ops/img/<name>")
@@ -1483,7 +1534,7 @@ def explore_site(host):
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트 기록을 읽지 못함")
         g.thin_page = True
-        return render_template("explore_site.html", error=True, site=None, reports=[], site_posts=[]), 503
+        return render_template("explore_site.html", error=True, site=None, view=None, walks=[], challenges=[], reports=[], site_posts=[]), 503
     mine = _my_site_records().get(community_hub.site_key(host[:200]))
     if not site and mine:  # 등록·공개 전 사이트라도 내 진단이 있으면 내 기록을 보여 준다(D-070)
         h = mine["host"]
@@ -1500,10 +1551,15 @@ def explore_site(host):
         reports.append({**rep, "tasks": got["tasks"], "mock": got["mock"], "models": got["models"], "comments": counts.get(rep["diagnosis_id"], 0),
                         "start_url": got["diag"].get("url"), "run_date": (rep.get("diagnosed_at") or "")[:10]})
     site_posts = _site_posts(site["key"])
+    links = _explore_links()
+    view = _site_view(site, links, {site["key"]: mine} if mine else None)
+    walks = [{**t, "no": i + 1, "tag": explore_view.task_tag(t), "title": explore_view.story_title(t["goal"])}
+             for i, t in enumerate(((site.get("ops") or {}).get("tasks")) or [])]
+    challenges = links["challenges"].get(site["key"], [])
     # 공개 진단도, 이 사이트를 다룬 글도 없으면 등록 정보뿐인 빈 화면: 광고를 싣지 않고 검색에서도 뺀다(D-072)
-    g.thin_page = not reports and not site_posts and not site.get("ops_count")  # 운영팀 정밀 진단도 읽을 내용(D-077)
-    return render_template("explore_site.html", error=False, site=site, reports=reports, mine=mine, site_posts=site_posts,
-                           new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
+    g.thin_page = not reports and not site_posts and not site.get("ops_count") and not challenges  # 운영팀 기록·챌린지도 읽을 내용(D-077·D-087)
+    return render_template("explore_site.html", error=False, site=site, view=view, walks=walks, challenges=challenges, reports=reports,
+                           mine=mine, site_posts=site_posts, new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
 
 
 def _site_posts(key: str) -> list:
