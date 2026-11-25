@@ -1,0 +1,47 @@
+{# AI 탐색 리플레이(D-087 3차). 필요한 값: replays(목록), rp_title.
+   다리 달린 'A'·'I' 두 꼬마가 실제 저장 화면 위에서 AI가 실제로 누른 자리로 뛰어가 꾹 밟고, 도착하면 둘이 붙어 'AI' 글자가 된다.
+   움직임은 모두 기록(단계 화면·클릭 좌표)에서 나온다. 움직임 줄이기 설정이면 단계별 정지 화면으로 보인다. #}
+{% if replays %}
+<section class="rp" aria-labelledby="rp-h" data-testid="explore-replay">
+  <div class="rp-head">
+    <div>
+      <p class="rp-eyebrow">AI 탐색 다시 보기</p>
+      <h2 id="rp-h">{{ rp_title }}</h2>
+    </div>
+    {% if replays|length > 1 %}<nav class="rp-pick" aria-label="다른 사이트 보기">{% for r in replays %}
+      <button type="button" data-rp="{{ loop.index0 }}"{% if loop.first %} aria-current="true"{% endif %}>{{ r.name }}</button>{% endfor %}</nav>{% endif %}
+  </div>
+  <p class="rp-goal" data-rp-goal>과제: {{ replays[0].goal }}</p>
+  <div class="rp-stage" data-rp-stage>
+    <img class="rp-shot" data-rp-shot src="{{ replays[0].pages[0].img }}" alt="AI가 지나간 저장 화면" width="1280" height="800">
+    <span class="rp-press" data-rp-press hidden></span>
+    <span class="rp-flag" data-rp-flag hidden aria-hidden="true"><svg viewBox="0 0 24 32"><path d="M3 31V2"/><path d="M3 3h17l-4 6 4 6H3"/></svg></span>
+    <div class="rp-bots" data-rp-bots aria-hidden="true">
+      <span class="rp-bot b-a"><svg viewBox="0 0 64 96">
+        <g class="rp-legs"><path class="leg l" d="M24 60 L20 86"/><path class="leg r" d="M40 60 L44 86"/><ellipse class="foot l" cx="18" cy="87" rx="6" ry="3"/><ellipse class="foot r" cx="46" cy="87" rx="6" ry="3"/></g>
+        <text x="32" y="64" text-anchor="middle">A</text>
+        <g class="rp-eyes"><circle cx="26" cy="44" r="5"/><circle cx="38" cy="44" r="5"/><circle class="p" cx="27.5" cy="45" r="2.2"/><circle class="p" cx="39.5" cy="45" r="2.2"/></g>
+      </svg></span>
+      <span class="rp-bot b-i"><svg viewBox="0 0 36 96">
+        <g class="rp-legs"><path class="leg l" d="M13 60 L10 86"/><path class="leg r" d="M23 60 L26 86"/><ellipse class="foot l" cx="8" cy="87" rx="5" ry="3"/><ellipse class="foot r" cx="28" cy="87" rx="5" ry="3"/></g>
+        <text x="18" y="64" text-anchor="middle">I</text>
+        <g class="rp-eyes"><circle cx="13" cy="30" r="4.5"/><circle cx="23" cy="30" r="4.5"/><circle class="p" cx="14.3" cy="31" r="2"/><circle class="p" cx="24.3" cy="31" r="2"/></g>
+      </svg></span>
+      <span class="rp-say" data-rp-say hidden></span>
+    </div>
+    <div class="rp-end" data-rp-end hidden>
+      <p class="rp-word" aria-hidden="true"><span>A</span><span>I</span></p>
+      <p class="rp-end-text">AI가 이 사이트를 이렇게 썼어요.</p>
+      <p class="rp-end-acts"><a class="me-btn primary" data-rp-try href="{{ url_for('challenge_intro', cid=replays[0].cid) }}">이번엔 내 차례 — 같은 화면에서 찾아보기</a>
+        <button type="button" class="me-btn" data-rp-again>다시 보기</button></p>
+    </div>
+  </div>
+  <div class="rp-bar">
+    <button type="button" class="rp-play" data-rp-toggle aria-label="일시정지">❚❚</button>
+    <ol class="rp-dots" data-rp-dots aria-label="단계"></ol>
+    <p class="rp-cap" data-rp-cap aria-live="polite">준비 중…</p>
+  </div>
+  <p class="rp-note">실제 사이트가 아니라 AI가 지나간 저장 화면과, AI가 실제로 누른 자리를 다시 그린 것입니다. 지금 사이트와 다를 수 있습니다.</p>
+  <script type="application/json" data-rp-data>{{ replays|tojson }}</script>
+</section>
+{% endif %}

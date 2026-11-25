@@ -24,7 +24,7 @@ LOCAL = platform_db.LOCAL_WORKSPACE
 # 토큰으로만 여는 내부 주소(INFRA-01 Sandbox 결과 받기): 로그인·같은 출처 검사 대신 작업별 1회용 토큰을 검사한다
 TOKEN_ENDPOINTS = {"job_upload", "job_commit"}
 PUBLIC_ENDPOINTS = {"job_upload", "job_commit", "static", "auth_login", "auth_signup", "healthz", "index", "sites_page", "site_page",
-                    "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
+                    "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page", "replay_image",
                     "explore_page", "explore_site", "explore_ops_image", "community_page", "community_post",
                     # 60초 챌린지: 로그인 없이 플레이(익명 공간 쿠키). 결과·이미지는 본인 시도만(D-055)
                     "challenges_page", "challenge_random", "challenges_mine", "challenge_intro", "challenge_start", "challenge_play",

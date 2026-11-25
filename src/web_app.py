@@ -147,7 +147,7 @@ _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challeng
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
             "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-063)
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
-            "challenge_hf_raw",  # 사람 챌린지 이미지는 객체 저장소에서 바로 읽는다(D-083)
+            "challenge_hf_raw", "replay_image",  # 사람 챌린지 이미지는 객체 저장소에서 바로 읽는다(D-083)
             "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
 
@@ -1511,7 +1511,54 @@ def explore_page():
     return render_template("explore.html", error=False, args=args, purpose=purpose, sites=shown, cat_counts=cat_counts,
                            purposes=[(k, lbl, pur_counts[k]) for k, lbl, _ in explore_view.PURPOSES if pur_counts[k]],
                            stories=[] if filtered else explore_view.stories(views), picks=picks, featured=featured, totals=totals,
-                           mine=mine, filtered=filtered, categories=community_hub.CATEGORIES, qs=_explore_url(args, purpose))
+                           mine=mine, filtered=filtered, categories=community_hub.CATEGORIES, qs=_explore_url(args, purpose),
+                           replays=[] if filtered else _replays())
+
+
+REPLAY_NAMES = {"starbucks.co.kr": "스타벅스"}  # 사이트 탐색에 등록되지 않은 데모 사이트의 이름
+
+
+def _replays(site_key: str | None = None) -> list:
+    """AI 탐색 리플레이(D-087 3차): 운영팀 데모 챌린지의 실제 단계 화면과 AI가 실제로 누른 자리(좌표).
+    단계 화면과 좌표가 모두 있는 기록만 쓴다. 날마다 다른 것을 앞에 둔다."""
+    from datetime import date
+    out = []
+    try:
+        for d in challenge.demo_seeds():
+            s = d["snapshot"]
+            if site_key and s.get("site_key") != site_key:
+                continue
+            pages = s.get("pages") or []
+            if len(pages) < 2 or not all(p.get("go") for p in pages[:-1]):
+                continue
+            vp = s.get("viewport") or {"width": 1280, "height": 800}
+            quotes = (s.get("arrival") or {}).get("quotes") or []
+            out.append({"slug": d["slug"], "cid": "ch_demo_" + d["slug"], "site": s.get("site_key"), "goal": s.get("goal"),
+                        "w": vp.get("width", 1280), "h": vp.get("height", 800), "quote": (quotes[0] if quotes else "")[:90],
+                        "pages": [{"img": url_for("replay_image", slug=d["slug"], name=p["shot"]),
+                                   "box": (p.get("go") or {}).get("box"), "text": ((p.get("go") or {}).get("text") or "").strip()[:30]}
+                                  for p in pages]})
+    except Exception:  # noqa: BLE001
+        app.logger.exception("리플레이 기록을 읽지 못함")
+        return []
+    names = community_hub.site_names(PROJECT_ROOT) if out else {}
+    for r in out:
+        r["name"] = names.get(r["site"]) or REPLAY_NAMES.get(r["site"], r["site"])
+    if out and not site_key:
+        k = date.today().toordinal() % len(out)
+        out = out[k:] + out[:k]
+    return out
+
+
+@app.route("/replay/<slug>/<name>")
+def replay_image(slug, name):
+    """운영팀 데모의 단계 화면(공개 사이트의 공개 화면, D-066). 그 데모 스냅숏에 있는 파일 이름만."""
+    for d in challenge.demo_seeds():
+        if d["slug"] == slug and name in {p.get("shot") for p in d["snapshot"].get("pages") or []}:
+            resp = send_from_directory(challenge.DEMO_DIR / slug, name)
+            resp.headers["Cache-Control"] = "public, max-age=86400"
+            return resp
+    abort(404)
 
 
 @app.route("/explore-ops/img/<name>")
@@ -1559,7 +1606,8 @@ def explore_site(host):
     # 공개 진단도, 이 사이트를 다룬 글도 없으면 등록 정보뿐인 빈 화면: 광고를 싣지 않고 검색에서도 뺀다(D-072)
     g.thin_page = not reports and not site_posts and not site.get("ops_count") and not challenges  # 운영팀 기록·챌린지도 읽을 내용(D-077·D-087)
     return render_template("explore_site.html", error=False, site=site, view=view, walks=walks, challenges=challenges, reports=reports,
-                           mine=mine, site_posts=site_posts, new_url=url_for("diagnoses_page", url=site["url"]) + "#new")
+                           mine=mine, site_posts=site_posts, new_url=url_for("diagnoses_page", url=site["url"]) + "#new",
+                           replays=_replays(site["key"]))
 
 
 def _site_posts(key: str) -> list:

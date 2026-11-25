@@ -5,6 +5,7 @@
 {# 사이트별 기록(D-049 → 재설계 D-087): 사이트 모습 → AI가 해 본 일(길·도착 화면) → 직접 도전 → 글 → 공개 진단 → 새 진단.
    과제 하나의 결과를 사이트 전체 품질로 넓히지 않는다 — 점수·순위를 만들지 않는다. 실행 조건 같은 기술 정보는 '기록 자세히'에. #}
 <link rel="stylesheet" href="{{ url_for('static', filename='explore.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='replay.css') }}">
 {% set VERDICT = {'reached': '목적지 도착', 'undetermined': '도착 여부 판단 못 함', 'not_reached': '도착하지 못함', 'blocked': '접근 제한'} %}
 <div class="xv">
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('explore_page') }}">사이트 탐색</a><span aria-hidden="true">›</span><span>{{ site.name if site else '사이트' }}</span></nav>
@@ -52,6 +53,8 @@
     </li>{% endfor %}</ul>
 </section>
 {% endif %}
+
+{% set replays = replays|default([]) %}{% set rp_title = 'AI가 이 사이트를 쓰는 모습' %}{% include "_replay.html" %}
 
 {% if walks %}
 <section class="xv-sec" id="walks" aria-labelledby="xv-walk-h" data-testid="site-ops">
@@ -129,3 +132,4 @@
 {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='replay.js') }}" defer></script>{% endblock %}

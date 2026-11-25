@@ -5,6 +5,7 @@
 {# 사이트 탐색(D-049 → 재설계 D-087). 데이터를 나열하지 않고 '발견 → AI가 간 길 → 직접 도전'으로 잇는다.
    그림은 실제 저장 화면만, 숫자는 실제 기록만. 비공개 진단은 '내 기록'(나만 보임) 말고는 어디에도 쓰지 않는다. #}
 <link rel="stylesheet" href="{{ url_for('static', filename='explore.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='replay.css') }}">
 {% set VERDICT = {'reached': '목적지 도착', 'undetermined': '도착 여부 판단 못 함', 'not_reached': '도착하지 못함', 'blocked': '접근 제한'} %}
 {% macro icon(style) %}<svg class="xv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ style[1] }}"/></svg>{% endmacro %}
 
@@ -36,6 +37,8 @@
 <div class="xv-empty" role="alert" data-testid="explore-error"><p><b>사이트 목록을 불러오지 못했습니다.</b> 잠시 뒤 다시 시도해 주세요.</p>
   <a class="me-btn" href="{{ request.full_path }}">다시 불러오기</a></div>
 {% else %}
+
+{% set rp_title = '다리 달린 AI가 진짜 사이트를 써 봤어요' %}{% include "_replay.html" %}
 
 {% if stories %}
 <section class="xr" aria-labelledby="xr-h" data-testid="explore-stories">
@@ -144,3 +147,4 @@
 {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='replay.js') }}" defer></script>{% endblock %}
