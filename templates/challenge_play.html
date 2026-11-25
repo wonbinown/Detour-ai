@@ -1,52 +1,77 @@
 {% extends "base.html" %}
 {% block title %}사람 vs AI 챌린지 — DETOUR AI{% endblock %}
-{% block body_attr %} class="is-challenge"{% endblock %}
+{% block body_attr %} class="is-challenge is-play"{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='challenge_play.css') }}">{% endblock %}
 {% block content %}
-{# 플레이: 화면 이미지를 모두 미리 받은 뒤 시간을 잰다(불러오는 시간 제외). 경로·도달 판단은 서버가 한다(정답 요소를 내려보내지 않음).
+{# 플레이(D-088): 화면 이미지를 모두 미리 받고 → 3·2·1 → 시간을 잰다(불러오기·카운트다운 제외). 경로·도달 판단은 서버가 한다(정답 요소를 내려보내지 않음).
+   위쪽 표시줄은 과제·원형 타이머·클릭 수·이전·종료만. 정답 방향·남은 단계·AI 진행은 보이지 않는다(스스로 찾는 행동을 바꾸지 않게).
+   시간이 끝나면 '계속 찾아보기(연장전)'와 '정답 경로 보기' 중에서 고른다. 연장전 도착은 제한 시간 안 기록과 따로 남는다.
    클릭 좌표는 이미지 자체(여백 제외)의 원본 픽셀로 바꿔 보낸다. 응답을 기다리는 동안 들어온 입력은 버린다(한 입력 = 한 기록) #}
-<div class="ch-play" data-play data-events="{{ url_for('challenge_events', cid=ch.id, aid=a.id) }}" data-seconds="{{ seconds }}"
+<div class="ch-play pl" data-play data-events="{{ url_for('challenge_events', cid=ch.id, aid=a.id) }}" data-seconds="{{ seconds }}" data-overtime="{{ overtime_s }}"
   data-imgs="{% for p in range(pages) %}{{ url_for('challenge_image', cid=ch.id, page=p, a=a.id) }}{{ '|' if not loop.last }}{% endfor %}">
-  <div class="ch-bar">
-    <div class="ch-mission">
-      <p class="ch-mission-title"><b>{{ title }}</b></p>
-      {% if title != ch.goal %}<details class="ch-goal-full" data-testid="goal-full"><summary>과제 원문</summary><p>{{ ch.goal }}</p></details>
-      {% else %}<p class="ch-goal-full-plain me-help" data-testid="goal-full">과제 원문 그대로입니다.</p>{% endif %}
+  <div class="pl-hud">
+    <div class="pl-mission">
+      <p class="pl-label">찾을 곳</p>
+      <p class="pl-title"><b>{{ title }}</b></p>
+      {% if title != ch.goal %}<details class="ch-goal-full pl-goal" data-testid="goal-full"><summary>과제 원문</summary><p>{{ ch.goal }}</p></details>
+      {% else %}<p class="ch-goal-full-plain pl-goal" data-testid="goal-full" hidden>과제 원문 그대로입니다.</p>{% endif %}
     </div>
-    <div class="ch-tools">
-      <p class="ch-timer" role="timer" aria-live="off" aria-label="남은 시간"><span data-left>{{ seconds }}</span>초</p>
-      <button class="me-btn" type="button" data-back disabled>이전 화면</button>
-      <button class="me-btn" type="button" data-giveup>종료</button>
+    <div class="pl-timer" role="timer" aria-live="off" aria-label="남은 시간" data-timer>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="pl-ring-bg" cx="24" cy="24" r="21"/><circle class="pl-ring" cx="24" cy="24" r="21" data-ring/></svg>
+      <span class="pl-sec"><span data-left>{{ seconds }}</span><small data-unit>초</small></span>
+    </div>
+    <p class="pl-clicks" aria-label="클릭 수"><b data-clicks>0</b><small>클릭</small></p>
+    <div class="pl-tools">
+      <button class="pl-btn" type="button" data-back disabled>이전 화면</button>
+      <button class="pl-btn end" type="button" data-giveup>종료</button>
     </div>
   </div>
   <div class="ch-stage-wrap">
     <p class="ch-status" role="status" aria-live="polite"><span class="ch-status-tag">저장 화면 <span data-pageno>1</span>/{{ pages }}</span>
       <span class="ch-status-msg" data-msg>화면을 불러오는 중입니다. 다 불러온 뒤 시간이 흐릅니다.</span></p>
-    <div class="ch-stage"><img data-stage alt="저장된 웹사이트 화면. 목적지로 가는 곳을 눌러 보세요." hidden><span class="ch-ripple" data-ripple hidden></span></div>
+    <div class="ch-stage">
+      <img data-stage alt="저장된 웹사이트 화면. 목적지로 가는 곳을 눌러 보세요." hidden><span class="ch-ripple" data-ripple hidden></span>
+      <div class="pl-count" data-count hidden aria-hidden="true"><span data-count-n>3</span></div>
+      <div class="pl-over" data-over hidden role="dialog" aria-modal="false" aria-labelledby="pl-over-h">
+        <div class="pl-over-box">
+          <p class="pl-over-h" id="pl-over-h">시간이 끝났어요. 조금 더 찾아볼까요?</p>
+          <p class="pl-over-p">연장전은 최대 {{ overtime_s // 60 }}분이에요. 연장전에 도착한 기록은 제한 시간 안 기록과 따로 남아요.</p>
+          <p class="pl-over-acts"><button class="pl-btn primary" type="button" data-continue>계속 찾아보기</button>
+            <button class="pl-btn" type="button" data-reveal>정답 경로 보기</button></p>
+        </div>
+      </div>
+    </div>
   </div>
-  <p class="me-help">실제 사이트와 다를 수 있고, 스크롤·검색어 입력은 되지 않습니다. 이전 화면으로 가도 시간은 계속 흐릅니다.</p>
+  <p class="pl-foot">저장된 화면이라 지금 사이트와 다를 수 있어요. 스크롤·검색어 입력은 되지 않고, 이전 화면으로 가도 시간은 계속 흘러요.</p>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
 (function () {
   var root = document.querySelector("[data-play]"); if (!root) return;
-  var urls = root.dataset.imgs.split("|"), limit = +root.dataset.seconds * 1000;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var urls = root.dataset.imgs.split("|"), limit = +root.dataset.seconds * 1000, otLimit = +root.dataset.overtime * 1000;
   var img = root.querySelector("[data-stage]"), msg = root.querySelector("[data-msg]"), left = root.querySelector("[data-left]"),
-      rip = root.querySelector("[data-ripple]"), back = root.querySelector("[data-back]"), pageno = root.querySelector("[data-pageno]");
-  var seq = 0, page = 0, t0 = 0, busy = false, done = false, started = false, timer = null;
+      unit = root.querySelector("[data-unit]"), timerEl = root.querySelector("[data-timer]"), ring = root.querySelector("[data-ring]"),
+      clicksEl = root.querySelector("[data-clicks]"), rip = root.querySelector("[data-ripple]"), back = root.querySelector("[data-back]"),
+      pageno = root.querySelector("[data-pageno]"), countBox = root.querySelector("[data-count]"), countN = root.querySelector("[data-count-n]"),
+      over = root.querySelector("[data-over]");
+  var seq = 0, page = 0, t0 = 0, busy = false, done = false, started = false, timer = null, clicks = 0, mode = "play"; /* play → choice → overtime */
+  var RING = 2 * Math.PI * 21;
+  ring.style.strokeDasharray = RING; ring.style.strokeDashoffset = 0;
   var TEXT = {
     moved: "",
-    unobserved: "이 선택은 기록됐어요. 이어지는 저장 화면은 없어요.",
+    unobserved: "이 경로는 저장된 화면에 포함되어 있지 않아요. 선택은 기록됐어요.",
     text_input: "이 데모에서는 검색어를 입력할 수 없어요. 선택은 기록됐어요.",
     search: "이 데모에서는 검색을 할 수 없어요. 선택은 기록됐어요."
   };
   function now() { return Math.round(performance.now() - t0); }
-  function cid() { return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)) ; }
+  function cid() { return (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); }
   function show(p) { page = p; img.src = blobs[p]; pageno.textContent = p + 1; back.disabled = p === 0 || done; }
   function finish(url) { done = true; clearInterval(timer); location.href = url; }
   function send(ev) {
     if (done || busy || !started) return Promise.resolve();
-    busy = true; seq += 1; ev.seq = seq; ev.cid = cid(); ev.t_ms = Math.min(now(), limit + 900);
+    busy = true; seq += 1; ev.seq = seq; ev.cid = cid(); ev.t_ms = Math.min(now(), limit + otLimit + 900);
     return fetch(root.dataset.events, {method: "POST", headers: {"Content-Type": "application/json"}, credentials: "same-origin", body: JSON.stringify({events: [ev]})})
       .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
       .then(function (res) {
@@ -56,12 +81,33 @@
           seq -= 1; msg.textContent = res.j.error || "기록을 보내지 못했습니다. 다시 눌러 주세요."; return; }
         var j = res.j;
         if (j.page !== page) show(j.page);
-        if (j.ended) { msg.textContent = j.result === "reached" ? "저장된 목적지 화면에 도달했습니다." : "끝났습니다."; setTimeout(function () { finish(j.result_url); }, 700); return; }
+        if (j.ended) {
+          msg.textContent = j.result === "reached" ? "목적지 화면에 도착했어요!" : j.result === "reached_overtime" ? "연장전에서 목적지에 도착했어요!" : "끝났습니다.";
+          setTimeout(function () { finish(j.result_url); }, 700); return; }
+        if (ev.kind === "overtime") { msg.textContent = "연장전이에요. 시간은 따로 셉니다."; return; }
         if (ev.kind === "back") { msg.textContent = "직전 화면으로 돌아왔어요. 시간은 계속 흐릅니다."; return; }
         msg.textContent = j.relation === "on_ai_path" ? TEXT.moved : (TEXT[j.limit] || TEXT.unobserved);
       }, function () { busy = false; seq -= 1; msg.textContent = "연결이 불안정합니다. 다시 눌러 주세요."; });
   }
-  /* 모든 화면을 받은 뒤 시작한다. 하나라도 받지 못하면 시간을 재지 않고, 이 시도를 집계에서 빼도록 서버에 알린다 */
+  function tick() {
+    var t = now();
+    if (mode === "play") {
+      var rest = Math.max(0, limit - t), sec = Math.ceil(rest / 1000);
+      left.textContent = sec; ring.style.strokeDashoffset = RING * (1 - rest / limit);
+      timerEl.classList.toggle("is-low", sec <= 10);
+      if (rest <= 0 && !done) { mode = "choice"; timerEl.classList.add("is-over"); over.hidden = false; msg.textContent = "시간이 끝났어요."; over.querySelector("[data-continue]").focus(); }
+    } else if (mode === "overtime") {
+      var extra = Math.max(0, t - limit), restOt = otLimit - extra;
+      left.textContent = "+" + Math.floor(extra / 1000); unit.textContent = "초";
+      ring.style.strokeDashoffset = RING * (1 - Math.max(0, restOt) / otLimit);
+      if (restOt <= 0 && !done) { busy = false; send({kind: "timeout"}); mode = "ended"; }
+    } else if (mode === "choice" && t > limit + 15000 && !done) { busy = false; send({kind: "timeout"}); mode = "ended"; } // 고르지 않고 두면 시간 초과로 닫는다
+  }
+  function begin() {
+    show(0); img.hidden = false; msg.textContent = "목적지로 가는 곳을 눌러 보세요."; t0 = performance.now(); started = true;
+    timer = setInterval(tick, 200); tick();
+  }
+  /* 모든 화면을 받은 뒤 3·2·1, 그다음 시간이 흐른다. 하나라도 받지 못하면 시간을 재지 않고, 이 시도를 집계에서 빼도록 서버에 알린다 */
   var blobs = [];
   var cache = urls.map(function (u, k) {
     return fetch(u, {credentials: "same-origin"}).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
@@ -77,24 +123,36 @@
         body: JSON.stringify({events: [{seq: 1, cid: cid(), t_ms: 0, kind: "load_failed"}]})});
       done = true; return;
     }
-    show(0); img.hidden = false; msg.textContent = "목적지로 가는 곳을 눌러 보세요."; t0 = performance.now(); started = true;
-    timer = setInterval(function () {
-      var rest = Math.max(0, Math.ceil((limit - now()) / 1000)); left.textContent = rest;
-      if (rest === 0 && !done) { clearInterval(timer); busy = false; send({kind: "timeout"}); }
-    }, 250);
+    if (reduce) { begin(); return; }  // 동작 줄이기: 카운트다운 없이 바로
+    msg.textContent = "준비하세요."; countBox.hidden = false;
+    var n = 3; countN.textContent = n;
+    var cd = setInterval(function () {
+      n -= 1;
+      if (n > 0) { countN.textContent = n; countN.style.animation = "none"; void countN.offsetWidth; countN.style.animation = ""; return; }
+      clearInterval(cd); countBox.hidden = true; begin();
+    }, 700);
   });
   img.addEventListener("click", function (e) {
+    if (mode === "choice" || mode === "ended") return;
     /* 표시 크기와 원본 크기가 달라도 원본 이미지 좌표로 바꾼다. 이미지 밖 여백은 이 이벤트가 생기지 않는다 */
     var r = img.getBoundingClientRect();
     if (!r.width || !r.height) return;
     var x = (e.clientX - r.left) * img.naturalWidth / r.width, y = (e.clientY - r.top) * img.naturalHeight / r.height;
     if (x < 0 || y < 0 || x > img.naturalWidth || y > img.naturalHeight) return;
+    if (busy || done || !started) return;
     rip.hidden = false; rip.style.left = (e.clientX - r.left) + "px"; rip.style.top = (e.clientY - r.top) + "px";
     setTimeout(function () { rip.hidden = true; }, 350);
+    clicks += 1; clicksEl.textContent = clicks;
     send({kind: "click", x: Math.round(x), y: Math.round(y)});
   });
-  back.addEventListener("click", function () { if (page > 0) send({kind: "back"}); });
-  root.querySelector("[data-giveup]").addEventListener("click", function () { if (confirm("종료할까요? 지금까지의 기록으로 결과를 보여 드립니다.")) { busy = false; send({kind: "give_up"}); } });
+  back.addEventListener("click", function () { if (page > 0 && mode !== "choice") send({kind: "back"}); });
+  root.querySelector("[data-continue]").addEventListener("click", function () {
+    over.hidden = true; mode = "overtime"; timerEl.classList.remove("is-low"); timerEl.classList.add("is-ot"); busy = false; send({kind: "overtime"});
+  });
+  root.querySelector("[data-reveal]").addEventListener("click", function () { over.hidden = true; mode = "ended"; busy = false; send({kind: "timeout"}); });
+  root.querySelector("[data-giveup]").addEventListener("click", function () {
+    if (confirm("종료할까요? 지금까지의 기록으로 결과를 보여 드립니다.")) { busy = false; send({kind: mode === "choice" ? "timeout" : "give_up"}); }
+  });
 })();
 </script>
 {% endblock %}

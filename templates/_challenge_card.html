@@ -12,7 +12,7 @@
     <p class="chx-facts">{{ level_badge(c.level) }}<span>제한 <b>{{ c.level.seconds }}초</b></span></p>
     <div class="chx-recs">
       <p class="chx-rec ai">{% if c.mode == 'human_first' %}<small>사람이 만든 길</small>{% else %}<small>AI 기록</small><b>{% if c.ai_ms %}{{ '%.1f'|format(c.ai_ms / 1000) }}초{% else %}—{% endif %}</b>{% endif %}</p>
-      <p class="chx-rec me">{% if c.mine %}<small>내 기록</small><b>{% if c.mine.reached %}✓ {% if c.mine.time_ms is not none %}{{ '%.1f'|format(c.mine.time_ms / 1000) }}초{% else %}도착{% endif %}{% else %}{{ '시간 초과' if c.mine.result == 'timed_out' else '미완료' }}{% endif %}</b>
+      <p class="chx-rec me">{% if c.mine %}<small>내 기록</small><b>{% if c.mine.reached %}✓ {% if c.mine.time_ms is not none %}{{ '%.1f'|format(c.mine.time_ms / 1000) }}초{% else %}도착{% endif %}{% elif c.mine.result == 'reached_overtime' %}연장 {% if c.mine.overtime_ms %}{{ '%.1f'|format(c.mine.overtime_ms / 1000) }}초{% else %}도착{% endif %}{% else %}{{ '시간 초과' if c.mine.result == 'timed_out' else '미완료' }}{% endif %}</b>
         {% else %}<small>내 기록</small><span class="chx-yet">도전 전</span>{% endif %}</p>
     </div>
     <a class="chx-go" href="{{ url_for('challenge_intro', cid=c.id) }}">{{ '다시 도전하기' if c.mine else '도전하기' }}<span class="sr"> — {{ c.title }}</span></a>

@@ -1,0 +1,60 @@
+/* 챌린지 플레이 화면(D-088): 작은 상단 표시줄(과제·원형 타이머·클릭 수·이전·종료)로 저장 화면을 최대한 넓게. 색: 남색 표시줄, 사람=파랑, 10초 이하=주황, 연장전=주황 테두리 */
+.is-play { --pl-navy: #101827; --pl-navy-2: #1C293B; --pl-ink: #F5F7FA; --pl-ink-2: #B9C6D9; --pl-blue: #79A7FF; --pl-warn: #F59E0B; --pl-ot: #FB923C; --pl-gold: #F2A900; }
+.pl-hud { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px 18px;
+  margin: 0 0 8px; padding: 10px 14px; border-radius: 14px; background: var(--pl-navy); color: var(--pl-ink); }
+.pl-mission { min-width: 0; }
+.pl-label { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--pl-blue); }
+.pl-title { margin: 2px 0 0; font-size: 16px; line-height: 1.35; word-break: keep-all; }
+.pl-goal { margin-top: 2px; font-size: 12px; color: var(--pl-ink-2); }
+.pl-goal summary { cursor: pointer; }
+.pl-goal p { margin: 4px 0 0; }
+.pl-timer { position: relative; width: 56px; height: 56px; display: grid; place-items: center; }
+.pl-timer svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.pl-ring-bg { fill: none; stroke: var(--pl-navy-2); stroke-width: 4; }
+.pl-ring { fill: none; stroke: var(--pl-blue); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 200ms linear, stroke 200ms; }
+.pl-sec { position: relative; display: flex; align-items: baseline; gap: 1px; font: 800 18px/1 var(--body); font-variant-numeric: tabular-nums; }
+.pl-sec small { font-size: 10px; font-weight: 600; color: var(--pl-ink-2); }
+.pl-timer.is-low .pl-ring { stroke: var(--pl-warn); }
+.pl-timer.is-low .pl-sec { color: var(--pl-warn); }
+.pl-timer.is-over .pl-ring { stroke: var(--pl-ink-2); }
+.pl-timer.is-ot .pl-ring { stroke: var(--pl-ot); }
+.pl-timer.is-ot .pl-sec { color: var(--pl-ot); }
+.pl-clicks { margin: 0; display: flex; flex-direction: column; align-items: center; min-width: 40px; }
+.pl-clicks b { font: 800 18px/1 var(--body); font-variant-numeric: tabular-nums; }
+.pl-clicks small { font-size: 11px; color: var(--pl-ink-2); margin-top: 3px; }
+.pl-tools { display: flex; gap: 8px; }
+.pl-btn { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #3A4A63; background: transparent; color: var(--pl-ink); font-size: 14px; font-weight: 650; cursor: pointer; }
+.pl-btn:hover:not(:disabled) { background: var(--pl-navy-2); }
+.pl-btn:disabled { opacity: .45; cursor: default; }
+.pl-btn:focus-visible { outline: 3px solid var(--pl-blue); outline-offset: 2px; }
+.pl-btn.primary { background: var(--pl-gold); border-color: var(--pl-gold); color: #191B16; }
+.pl-btn.primary:hover { background: #FFBE2E; }
+.pl .ch-stage { position: relative; }
+.pl-count[hidden], .pl-over[hidden] { display: none; }
+/* 3·2·1 */
+.pl-count { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: rgba(16,24,39,.72); color: #FFFFFF; min-height: 240px; }
+.pl-count span { font: 800 clamp(64px, 12vw, 120px)/1 var(--body); font-variant-numeric: tabular-nums; animation: pl-pop 700ms ease-out; }
+@keyframes pl-pop { from { opacity: 0; transform: scale(.7); } 30% { opacity: 1; transform: scale(1); } to { opacity: .9; transform: scale(1); } }
+/* 시간 종료 선택 */
+.pl-over { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 16px; background: rgba(16,24,39,.62); }
+.pl-over-box { max-width: 440px; padding: 22px 24px; border-radius: 16px; background: var(--pl-navy); color: var(--pl-ink); box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+.pl-over-h { margin: 0; font: 760 20px/1.35 var(--body); word-break: keep-all; }
+.pl-over-p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--pl-ink-2); word-break: keep-all; }
+.pl-over-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
+.pl-over-acts .pl-btn { min-height: 46px; padding: 0 18px; font-size: 15px; }
+.pl-foot { margin: 8px 0 0; font-size: 12px; color: var(--ink-2, #5B6054); }
+@media (max-width: 640px) {
+  .pl-hud { grid-template-columns: minmax(0, 1fr) auto auto; padding: 8px 10px; gap: 8px 10px; border-radius: 12px; }
+  .pl-tools { grid-column: 1 / -1; justify-content: flex-end; }
+  .pl-btn { min-height: 38px; padding: 0 12px; font-size: 13px; }
+  .pl-timer { width: 48px; height: 48px; }
+  .pl-title { font-size: 15px; }
+  .pl-over { position: fixed; z-index: 30; }  /* 작은 화면: 저장 화면이 작아 선택창이 잘리지 않게 화면 전체 위에 */
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-ring { transition: none; }
+  .pl-count span { animation: none; }
+}
+/* 결과 화면: 첫 도전 / 연습 기록 표시(D-088) */
+.ch-try { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: #E8EEFB; color: #1C3F9E; font-size: 12px; font-weight: 700; vertical-align: middle; }
+.ch-try.practice { background: #F0F1EC; color: #5B6054; }

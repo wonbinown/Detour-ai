@@ -24,6 +24,7 @@ from . import community_hub, platform_db, result_view
 PLAY_SECONDS = 60             # 예전 챌린지·짧은 길(L1) 제한 시간. 챌린지별 값은 time_limit()(CHALLENGE-02 §3)
 DEADLINE_GRACE_S = 20          # 화면 이미지를 미리 받는 시간(시작 시각은 서버가 시도를 만든 때)
 TIME_TOLERANCE_MS = 2000       # 클라이언트 시간이 서버 경과 시간보다 이만큼 넘게 앞서면 시간 검증 실패
+OVERTIME_S = 180               # 연장전(D-088): 제한 시간이 끝난 뒤 '계속 찾아보기'를 고르면 이만큼 더 받는다. 공식 결과는 시간 초과
 MIN_HUMAN_MS = 150             # 화면을 본 뒤 이보다 빠른 첫 클릭은 사람의 반응으로 보기 어렵다 → 시간 검증 실패(리뷰 L-2)
 MAX_EVENTS = 200               # 시도 하나
 MAX_BATCH = 50                 # 전송 한 번
@@ -67,7 +68,7 @@ _ready: set = set()
 _purged_at: dict = {}
 
 PERSONAS = {"first_time": "이 사이트에 처음 와 봄", "familiar": "이 분야를 어느 정도 앎", "it_savvy": "IT·웹에 익숙함"}
-RESULT_TEXT = {"reached": "저장된 목적지 화면에 도달함", "timed_out": "시간 초과", "gave_up": "포기", "error": "오류",
+RESULT_TEXT = {"reached": "저장된 목적지 화면에 도달함", "reached_overtime": "연장전에 도착", "timed_out": "시간 초과", "gave_up": "포기", "error": "오류",
                "hit": "첫 클릭: 정답 위치", "miss": "첫 클릭: 다른 곳"}  # 첫 클릭 테스트(D-059)도 같은 기록 목록에 보인다
 # 챌린지를 만들 수 없는 이유(설계 §3-1)
 REASONS = {
@@ -586,9 +587,29 @@ def get_attempt(root: Path, aid: str) -> dict | None:
     return a
 
 
+_IN_OVERTIME = "EXISTS (SELECT 1 FROM challenge_events e WHERE e.attempt_id = challenge_attempts.id AND e.kind = 'overtime')"
+
+
 def _expire_overdue(conn, now: datetime) -> None:
+    # 연장전 중인 시도는 마감 + 연장전 시간까지 둔다(그 뒤에는 똑같이 시간 초과로 닫는다)
     conn.execute("UPDATE challenge_attempts SET status = 'expired', result = 'timed_out', ended_at = deadline_at "
-                 "WHERE status = 'active' AND deadline_at < ?", (_iso(now),))
+                 f"WHERE status = 'active' AND deadline_at < ? AND NOT {_IN_OVERTIME}", (_iso(now),))
+    conn.execute("UPDATE challenge_attempts SET status = 'expired', result = 'timed_out', ended_at = ? "
+                 f"WHERE status = 'active' AND deadline_at < ? AND {_IN_OVERTIME}", (_iso(now), _iso(now - timedelta(seconds=OVERTIME_S))))
+
+
+def is_first_attempt(root: Path, a: dict) -> bool:
+    """이 참여자가 이 챌린지를 처음 한 시도인가(D-088). 이전 시도가 있으면 '연습 기록'이다.
+    비로그인 참여자는 이 브라우저(익명 공간) 안에서만 알 수 있고, 보관 기간(30일)이 지나 지워진 시도는 세지 못한다."""
+    with _db(root) as conn:
+        n = conn.execute("SELECT COUNT(*) FROM challenge_attempts WHERE participant = ? AND challenge_id = ? AND actor_kind = 'human' "
+                         "AND started_at < ? AND status != 'voided'", (a["participant"], a["challenge_id"], a["started_at"])).fetchone()[0]
+    return n == 0
+
+
+def in_overtime(root: Path, aid: str) -> bool:
+    with _db(root) as conn:
+        return bool(conn.execute("SELECT 1 FROM challenge_events WHERE attempt_id = ? AND kind = 'overtime'", (aid,)).fetchone())
 
 
 TEXT_INPUT_ROLES = {"textbox", "searchbox", "combobox", "input", "textarea", "select"}
@@ -630,11 +651,14 @@ def record_events(root: Path, ch: dict, a: dict, events: list) -> dict:
     now = _now()
     if a["status"] != "active":
         raise ChallengeError("끝난 시도입니다.", 409)
-    if now > _parse(a["deadline_at"]):
+    overtime = in_overtime(root, a["id"])
+    if now > _parse(a["deadline_at"]) + timedelta(seconds=OVERTIME_S if overtime else 0):
         with _db(root) as conn:
             _expire_overdue(conn, now)
             conn.commit()
         raise ChallengeError("시간이 지나 끝난 시도입니다.", 409)
+    limit_ms = attempt_limit_s(a) * 1000
+    elapsed_ms = (now - _parse(a["started_at"])).total_seconds() * 1000
     if not isinstance(events, list) or not events or len(events) > MAX_BATCH:
         raise ChallengeError("이벤트 묶음이 올바르지 않습니다.", 400)
     pages = ch["snapshot"]["pages"]
@@ -658,8 +682,10 @@ def record_events(root: Path, ch: dict, a: dict, events: list) -> dict:
                              (_iso(now), a["id"]))
                 conn.commit()
                 return {"page": page, "last_seq": 0, "relation": None, "limit": None, "ended": True, "result": None}
-            if seq != last_seq + 1 or not cev or kind not in ("click", "back", "give_up", "timeout") or t_ms < last_t or t_ms < 0:
+            if seq != last_seq + 1 or not cev or kind not in ("click", "back", "give_up", "timeout", "overtime") or t_ms < last_t or t_ms < 0:
                 break  # 순서가 끊기거나 시간이 거꾸로 가면 여기까지만 받는다
+            if kind == "overtime" and (overtime or t_ms < limit_ms - 1000 or elapsed_ms < limit_ms - TIME_TOLERANCE_MS):
+                break  # 연장전은 제한 시간이 실제로 끝난 뒤 한 번만 시작할 수 있다
             if count >= MAX_EVENTS:
                 conn.execute("UPDATE challenge_attempts SET status = 'voided', void_reason = 'too_many_events', ended_at = ? WHERE id = ?",
                              (_iso(now), a["id"]))
@@ -676,14 +702,17 @@ def record_events(root: Path, ch: dict, a: dict, events: list) -> dict:
                          (a["id"], seq, cev, t_ms, _iso(now), str(cur["step_no"]), None if x is None else round(x), None if y is None else round(y),
                           (el or {}).get("id"), (el or {}).get("role"), (el or {}).get("href"), relation, kind))
             last_seq, last_t, count = seq, t_ms, count + 1
-            if kind == "click" and relation == "on_ai_path":
+            if kind == "overtime":
+                overtime = True  # 공식 결과는 시간 초과로 정해졌고, 여기부터 연장전으로 따로 잰다
+            elif kind == "click" and relation == "on_ai_path":
                 page += 1
                 if page == len(pages) - 1:
-                    status, result = "finished", "reached"
+                    status, result = "finished", "reached_overtime" if overtime else "reached"
             elif kind == "back" and page > 0:
                 page -= 1
             elif kind in ("give_up", "timeout"):
-                status, result = "finished", "gave_up" if kind == "give_up" else "timed_out"
+                # 연장전에서 그만두면 공식 결과(시간 초과) 그대로
+                status, result = "finished", "gave_up" if kind == "give_up" and not overtime else "timed_out"
             if status != "active":
                 ended = True
                 break
@@ -707,10 +736,18 @@ def human_metrics(attempt: dict, events: list) -> dict:
     time_ok = (end_t is not None and end_t <= attempt_limit_s(attempt) * 1000 + 1000 and (server_ms is None or end_t <= server_ms + TIME_TOLERANCE_MS)
                and (not clicks or clicks[0]["t_ms"] >= MIN_HUMAN_MS))
     rel = lambda r: sum(1 for e in clicks if e["path_relation"] == r)  # noqa: E731
-    return {"human_interaction_time": end_t if time_ok else None, "human_first_click_time": clicks[0]["t_ms"] if clicks and time_ok else None,
+    over = next((e for e in events if e["kind"] == "overtime"), None)
+    extra = None
+    if over and end_t is not None and (server_ms is None or end_t <= server_ms + TIME_TOLERANCE_MS):
+        # 연장전(D-088): 공식 시간(human_interaction_time)에는 넣지 않고 따로 남긴다. 서버 경과 시간으로 같은 검증을 한다
+        extra = {"total_ms": end_t, "extra_ms": max(0, end_t - round(attempt_limit_s(attempt) * 1000))}
+    if over:
+        time_ok = False
+    return {"overtime": extra, "human_interaction_time": end_t if time_ok else None,
+            "human_first_click_time": clicks[0]["t_ms"] if clicks and time_ok else None,
             "human_click_count": len(clicks), "on_ai_path_clicks": rel("on_ai_path"), "unobserved_clicks": rel("unobserved"),
             "non_interactive_clicks": rel("non_interactive"), "back_count": sum(1 for e in events if e["kind"] == "back"),
-            "page_moves": rel("on_ai_path"), "time_check": "ok" if time_ok else "failed"}
+            "page_moves": rel("on_ai_path"), "time_check": "overtime" if over else ("ok" if time_ok else "failed")}
 
 
 def events_of(root: Path, aid: str) -> list:
@@ -762,7 +799,8 @@ def my_latest(root: Path, participant: str) -> dict:
             m = json.loads(r["metrics"]) if r["metrics"] else {}
         except ValueError:
             m = {}
-        out[r["challenge_id"]] = {"result": r["result"], "reached": r["result"] == "reached", "time_ms": m.get("human_interaction_time")}
+        out[r["challenge_id"]] = {"result": r["result"], "reached": r["result"] == "reached", "time_ms": m.get("human_interaction_time"),
+                                  "overtime_ms": (m.get("overtime") or {}).get("total_ms")}
     return out
 
 

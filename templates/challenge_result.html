@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='challenge_play.css') }}">{% endblock %}
 {% block title %}챌린지 결과 — DETOUR AI{% endblock %}
 {% block body_attr %} class="is-challenge"{% endblock %}
 {% block content %}
@@ -16,9 +17,10 @@
   'load_failed': '저장 화면을 불러오지 못해 시작하지 못했습니다. 다시 해 보세요.'}.get(a.void_reason, '기록이 너무 많아 멈췄습니다.') }}</p></div>
 {% else %}
 <div class="ch-summary" data-testid="result-summary">
-  <p class="ch-result {{ 'ok' if a.result == 'reached' else '' }}" data-testid="human-result">{{ result_text.get(a.result, '진행 중') }}</p>
+  <p class="ch-result {{ 'ok' if a.result == 'reached' else '' }}" data-testid="human-result">{{ result_text.get(a.result, '진행 중') }}
+    <span class="ch-try{{ ' practice' if not first_try }}" data-testid="try-kind">{{ '첫 도전' if first_try else '연습 기록' }}</span></p>
   <dl class="ch-summary-facts">
-    <div><dt>걸린 시간</dt><dd data-testid="human-time">{% if m.human_interaction_time is not none and m.time_check != 'failed' %}{{ sec(m.human_interaction_time) }}{% elif a.metrics %}<span class="me-help">시간 검증 실패</span>{% else %}<span class="me-help">기록 없음</span>{% endif %}</dd></div>
+    <div><dt>걸린 시간</dt><dd data-testid="human-time">{% if m.human_interaction_time is not none and m.time_check != 'failed' %}{{ sec(m.human_interaction_time) }}{% elif m.overtime %}<span data-testid="overtime-time">{{ sec(m.overtime.total_ms) }}</span><small>제한 시간 + 연장전 {{ sec(m.overtime.extra_ms) }} · 제한 시간 안 기록과 따로 셉니다</small>{% elif m.time_check == 'overtime' %}<span class="me-help">연장전에서 그만둠</span>{% elif a.metrics %}<span class="me-help">시간 검증 실패</span>{% else %}<span class="me-help">기록 없음</span>{% endif %}</dd></div>
     {% if clicks %}<div><dt>누른 횟수</dt><dd>{{ clicks|length }}번</dd></div>{% endif %}
   </dl>
   {% if a.result != 'reached' and m.unobserved_clicks %}<p class="me-help">저장된 화면이 없는 길을 {{ m.unobserved_clicks }}번 골랐습니다. AI 경로를 못 찾은 것과 다릅니다.</p>{% endif %}

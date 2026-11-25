@@ -2339,7 +2339,8 @@ def challenge_play(cid, aid):
     if a["status"] != "active":
         return redirect(url_for("challenge_result", cid=cid, aid=aid))
     return render_template("challenge_play.html", ch=ch, a=a, pages=len(ch["snapshot"]["pages"]), seconds=round(challenge.attempt_limit_s(a)),
-                           title=challenge.display_title(ch))
+                           title=challenge.display_title(ch), overtime_s=challenge.OVERTIME_S,
+                           resumed_overtime=challenge.in_overtime(PROJECT_ROOT, a["id"]))
 
 
 def _send_challenge_shot(ch: dict, page: int, cache: str = "private, no-store"):
@@ -2415,7 +2416,8 @@ def challenge_result(cid, aid):
     return render_template("challenge_result.html", ch=ch, a=a, events=events, first=challenge.first_click(ch, events),
                            title=challenge.display_title(ch), result_text=challenge.RESULT_TEXT, personas=challenge.PERSONAS,
                            level=challenge.level_info(ch["snapshot"]), steps=challenge_stats.step_compare(ch, events),
-                           my_far=challenge_stats.replay(events)["far"], crowd=challenge_stats.crowd(PROJECT_ROOT, ch))
+                           my_far=challenge_stats.replay(events)["far"], crowd=challenge_stats.crowd(PROJECT_ROOT, ch),
+                           first_try=challenge.is_first_attempt(PROJECT_ROOT, a))
 
 
 @app.route("/me")
