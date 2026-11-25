@@ -57,7 +57,7 @@ class HumanChallengeTest(unittest.TestCase):
         guest = web_app.app.test_client()
         self.assertIn(self.submit(guest).status_code, (302, 401))  # 로그인해야 만든다(로그인 필수 모드는 관문이 302, 선택 모드는 401)
         maker = self.user("maker@example.com")
-        self.assertIn("내가 찍은 화면으로", maker.get("/challenges/new/screens").get_data(as_text=True))
+        self.assertIn('id="hf-files"', maker.get("/challenges/new/screens").get_data(as_text=True))
         r = self.submit(maker)
         self.assertEqual(r.status_code, 200, r.data)
         with challenge._db(self.root) as conn:

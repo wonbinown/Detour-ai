@@ -1,76 +1,110 @@
 {% extends "base.html" %}
-{% block title %}내가 찍은 화면으로 챌린지 만들기 — DETOUR AI{% endblock %}
+{% block title %}{{ '챌린지 고치기' if ch else '챌린지 만들기' }} — DETOUR AI{% endblock %}
 {% block content %}
-{# 사람이 먼저 만드는 챌린지(CHALLENGE-03, D-083). 화면 처리(줄이기·가리기·이미지 정보 지우기)와 표시는 브라우저에서 하고,
-   서버는 형식·크기·과제 규칙을 다시 검사한 뒤 '승인 대기'로 저장한다. #}
+{# 사람이 먼저 만드는 챌린지(CHALLENGE-03, D-083) 편집기. 화면 처리(줄이기·가리기·이미지 정보 지우기)와 표시는 브라우저에서 하고,
+   서버는 형식·크기·과제 규칙을 다시 검사한 뒤 '승인 대기'로 저장한다. 입력칸 안 예시 문구는 쓰지 않는다(입력된 값처럼 보여서) #}
 <link rel="stylesheet" href="{{ url_for('static', filename='challenge_hf.css') }}">
-<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>{{ '챌린지 고치기' if ch else '내가 찍은 화면으로 만들기' }}</span></nav>
-<h1 class="page-title">{{ '챌린지 고치기' if ch else '내가 찍은 화면으로 챌린지 만들기' }}</h1>
-<p class="lede">직접 길을 찾으며 찍은 화면을 순서대로 올리고, 화면마다 다음에 누른 곳을 표시하세요. 운영팀이 확인한 뒤 목록에 공개됩니다.</p>
+<div class="hfx">
+<nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>{{ '챌린지 고치기' if ch else '챌린지 만들기' }}</span></nav>
+
+<header class="hfx-head">
+  <p class="hfx-eyebrow">내가 찾은 길로 만드는 챌린지</p>
+  <h1 class="page-title">{{ '챌린지 고치기' if ch else '챌린지 만들기' }}</h1>
+  <p class="hfx-lede">실제 사이트에서 목적지까지 가며 화면을 찍어 두세요. 그 화면들을 올리고 누른 곳만 표시하면, 다른 사람이 같은 길을 찾아보는 챌린지가 됩니다.</p>
+  <ol class="hfx-how" aria-label="만드는 방법">
+    <li><span class="hfx-how-no">1</span><b>목표 정하기</b><span>무엇을 찾으면 끝나는지 한 문장으로</span></li>
+    <li><span class="hfx-how-no">2</span><b>화면 올리기</b><span>찍은 순서대로 2~{{ max_pages }}장</span></li>
+    <li><span class="hfx-how-no">3</span><b>누른 곳 표시</b><span>화면마다 다음으로 누른 버튼 하나</span></li>
+    <li><span class="hfx-how-no">4</span><b>미리 해 보고 제출</b><span>운영팀 확인 뒤 공개</span></li>
+  </ol>
+</header>
+
 {% if ch and ch.snapshot.review and ch.snapshot.review.status == 'rejected' %}
-<div class="notice" role="status" data-testid="hf-rejected"><p><b>반려 이유:</b> {{ ch.snapshot.review.reason }}</p><p>고쳐서 다시 제출하면 다시 검토합니다.</p></div>
+<div class="hfx-alert warn" role="status" data-testid="hf-rejected"><b>반려된 챌린지입니다.</b> 이유: {{ ch.snapshot.review.reason }}<br>고쳐서 다시 제출하면 다시 검토합니다.</div>
 {% endif %}
 {% if not current_user %}
-<div class="notice" data-testid="hf-login"><p>만들려면 로그인해야 합니다(만든 사람이 고치고 닫을 수 있어야 해서). 플레이는 누구나 할 수 있습니다.</p>
-  <p><a class="btn solid sm" href="{{ url_for('auth_login', next=request.path) }}">로그인</a> <a class="text-link" href="{{ url_for('auth_signup') }}">가입</a></p></div>
+<div class="hfx-alert" data-testid="hf-login">
+  <p><b>만들려면 로그인이 필요합니다.</b> 만든 사람이 고치고 닫을 수 있어야 하기 때문입니다. 플레이는 로그인 없이 누구나 할 수 있습니다.</p>
+  <p class="hfx-alert-acts"><a class="btn solid sm" href="{{ url_for('auth_login', next=request.path) }}">로그인</a> <a class="btn line sm" href="{{ url_for('auth_signup') }}">가입하기</a></p>
+</div>
 {% endif %}
 
 <form id="hf" class="hf" novalidate data-max-pages="{{ max_pages }}" data-min-pages="{{ min_pages }}" data-max-image="{{ max_image }}"
       data-note-max="{{ note_max }}" data-submit="{{ url_for('challenge_hf_submit') }}" data-cid="{{ ch.id if ch else '' }}">
-  <ol class="hf-steps" aria-label="만드는 순서">
-    <li data-step="info">1. 과제</li><li data-step="upload">2. 화면 올리기</li><li data-step="mark">3. 누른 곳 표시</li><li data-step="check">4. 미리 해 보고 제출</li>
-  </ol>
 
-  <section class="hf-sec" aria-labelledby="hf-info-h">
-    <h2 class="me-h" id="hf-info-h">1. 과제</h2>
-    <div class="field"><label for="hf-url">사이트 주소</label>
-      <input id="hf-url" name="url" type="url" required placeholder="https://www.example.go.kr/" value="{{ ch.snapshot.start_url if ch else '' }}"></div>
-    <div class="field"><label for="hf-goal">과제 한 문장 <small>(10~120자, 무엇을 찾으면 끝나는지)</small></label>
-      <input id="hf-goal" name="goal" maxlength="120" required placeholder="예: EMS로 일본에 옷을 보낼 때 무게별 요금이 나온 표 화면을 찾는다" value="{{ ch.snapshot.goal if ch else '' }}">
-      <p class="field-note">메뉴 이름을 그대로 쓰기보다 평소 말로 적어 주세요. ‘원하는·관심 있는’처럼 막연한 말, 검색어를 입력해야 하는 과제는 받지 않습니다.</p></div>
-    <div class="field"><label for="hf-title">제목 <small>(선택, {{ title_max }}자)</small></label>
-      <input id="hf-title" name="title" maxlength="{{ title_max }}" value="{{ ch.snapshot.title if ch and ch.snapshot.title else '' }}"></div>
-    <div class="field"><label for="hf-blurb">한 줄 설명 <small>(선택, {{ blurb_max }}자)</small></label>
-      <input id="hf-blurb" name="blurb" maxlength="{{ blurb_max }}" value="{{ ch.snapshot.blurb if ch and ch.snapshot.blurb else '' }}"></div>
+  <section class="hfx-card" aria-labelledby="hf-info-h">
+    <div class="hfx-card-head"><span class="hfx-step">1</span><div><h2 id="hf-info-h">목표 정하기</h2>
+      <p>참여자가 화면을 보기 전에 읽는 문장입니다. 도착하면 끝났다는 것을 알 수 있게 적어 주세요.</p></div></div>
+    <div class="hfx-grid">
+      <div class="hfx-f wide"><label for="hf-url">시작한 사이트 주소</label>
+        <input id="hf-url" name="url" type="url" inputmode="url" autocomplete="url" required value="{{ ch.snapshot.start_url if ch else '' }}">
+        <p class="hfx-help">첫 화면을 찍은 페이지의 주소입니다. 주소창에서 복사해 붙여 넣으세요.</p></div>
+      <div class="hfx-f wide"><label for="hf-goal">찾을 것 <span class="hfx-count" data-count-for="hf-goal">0/120</span></label>
+        <input id="hf-goal" name="goal" maxlength="120" required value="{{ ch.snapshot.goal if ch else '' }}">
+        <ul class="hfx-tips">
+          <li>‘무엇이 나온 화면을 찾는다’처럼 도착 화면이 분명하게</li>
+          <li>메뉴 이름 대신 평소 쓰는 말로</li>
+          <li>검색어를 입력해야 하는 목표는 안 됩니다(화면 위에서는 누르기만 할 수 있어요)</li>
+        </ul></div>
+      <div class="hfx-f"><label for="hf-title">카드 제목 <span class="hfx-opt">선택</span> <span class="hfx-count" data-count-for="hf-title">0/{{ title_max }}</span></label>
+        <input id="hf-title" name="title" maxlength="{{ title_max }}" value="{{ ch.snapshot.title if ch and ch.snapshot.title else '' }}">
+        <p class="hfx-help">비워 두면 목표 문장이 제목이 됩니다.</p></div>
+      <div class="hfx-f"><label for="hf-blurb">한 줄 소개 <span class="hfx-opt">선택</span> <span class="hfx-count" data-count-for="hf-blurb">0/{{ blurb_max }}</span></label>
+        <input id="hf-blurb" name="blurb" maxlength="{{ blurb_max }}" value="{{ ch.snapshot.blurb if ch and ch.snapshot.blurb else '' }}">
+        <p class="hfx-help">목록 카드에 보이는 짧은 설명입니다.</p></div>
+    </div>
   </section>
 
-  <section class="hf-sec" aria-labelledby="hf-up-h">
-    <h2 class="me-h" id="hf-up-h">2. 화면 올리기 <small>({{ min_pages }}~{{ max_pages }}장, 찍은 순서대로)</small></h2>
+  <section class="hfx-card" aria-labelledby="hf-up-h">
+    <div class="hfx-card-head"><span class="hfx-step">2</span><div><h2 id="hf-up-h">화면 올리기</h2>
+      <p>찍은 순서대로 {{ min_pages }}~{{ max_pages }}장. 마지막 장은 답이 보이는 <b>도착 화면</b>입니다.</p></div></div>
     <label class="hf-drop" id="hf-drop" for="hf-files">
       <input id="hf-files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
-      <span><b>화면 이미지를 여기로 끌어다 놓거나 눌러서 고르세요.</b><br>PNG·JPEG·WebP. 큰 이미지는 가로 1600px로 줄이고, 위치 정보 같은 이미지 정보는 지워서 올립니다.</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <b>여기로 끌어다 놓거나 눌러서 고르기</b>
+      <span>PNG·JPEG·WebP · 컴퓨터 화면 전체 캡처(가로 1280px 정도)가 가장 잘 보입니다</span>
     </label>
     <ol class="hf-thumbs" id="hf-thumbs" aria-label="올린 화면(끌어서 순서 바꾸기)"></ol>
-    <p class="field-note">썸네일을 끌어서 순서를 바꿀 수 있습니다. 마지막 화면이 ‘도착 화면’이 됩니다.</p>
+    <p class="hfx-help" id="hf-thumbs-help" hidden>썸네일을 끌어서 순서를 바꿀 수 있습니다. 큰 이미지는 가로 1600px로 줄이고, 위치 정보 같은 이미지 정보는 지운 뒤 올립니다.</p>
   </section>
 
-  <section class="hf-sec" aria-labelledby="hf-mark-h">
-    <h2 class="me-h" id="hf-mark-h">3. 누른 곳 표시</h2>
+  <section class="hfx-card" aria-labelledby="hf-mark-h">
+    <div class="hfx-card-head"><span class="hfx-step">3</span><div><h2 id="hf-mark-h">누른 곳 표시</h2>
+      <p>화면을 누르면 그 자리에 번호가 붙은 네모가 생깁니다. 끌어서 옮기고, 오른쪽 아래 모서리를 끌어 버튼 크기에 맞추세요.</p></div></div>
     <div class="hf-toolbar" role="toolbar" aria-label="표시 도구">
-      <button type="button" class="btn line sm" id="hf-prev">← 이전 화면</button>
-      <span class="hf-pos" id="hf-pos" aria-live="polite">화면을 올려 주세요</span>
-      <button type="button" class="btn line sm" id="hf-next">다음 화면 →</button>
-      <span class="hf-sep" aria-hidden="true"></span>
-      <button type="button" class="btn line sm" id="hf-mode" aria-pressed="false" title="개인정보가 보이는 부분을 끌어서 회색으로 가립니다">가리기</button>
-      <button type="button" class="btn line sm" id="hf-undo" title="Ctrl+Z">되돌리기</button>
-      <button type="button" class="btn line sm" id="hf-clear">이 화면 표시 지우기</button>
+      <div class="hfx-nav">
+        <button type="button" class="hfx-tool" id="hf-prev" aria-label="이전 화면">‹</button>
+        <span class="hf-pos" id="hf-pos" aria-live="polite">화면을 먼저 올려 주세요</span>
+        <button type="button" class="hfx-tool" id="hf-next" aria-label="다음 화면">›</button>
+      </div>
+      <div class="hfx-tools">
+        <button type="button" class="hfx-tool txt" id="hf-mode" aria-pressed="false" title="개인정보가 보이는 부분을 끌어서 회색으로 가립니다">가리기</button>
+        <button type="button" class="hfx-tool txt" id="hf-undo" title="Ctrl+Z">되돌리기</button>
+        <button type="button" class="hfx-tool txt" id="hf-clear">이 화면 표시 지우기</button>
+      </div>
     </div>
-    <p class="hf-hint" id="hf-hint">화면을 누르면 그 자리에 ✔와 순번이 붙은 네모가 생깁니다. 네모를 끌어 옮기고, 오른쪽 아래 모서리를 끌어 버튼 크기에 맞추세요.</p>
-    <div class="hf-stage" id="hf-stage"><canvas id="hf-canvas" aria-label="표시할 화면"></canvas><div class="hf-box" id="hf-box" hidden><span class="hf-badge"></span><span class="hf-handle" aria-hidden="true"></span></div></div>
-    <div class="field"><label for="hf-note" id="hf-note-label">이 화면 메모 <small>(선택, 결과 화면에 ‘만든 사람의 길’로 보입니다)</small></label>
-      <input id="hf-note" maxlength="{{ note_max }}" placeholder="예: 왼쪽 메뉴 ‘국가별 요금안내’"></div>
+    <p class="hf-hint" id="hf-hint" aria-live="polite"></p>
+    <div class="hf-stage empty" id="hf-stage"><canvas id="hf-canvas" aria-label="표시할 화면"></canvas><div class="hf-box" id="hf-box" hidden><span class="hf-badge"></span><span class="hf-handle" aria-hidden="true"></span></div>
+      <p class="hfx-stage-empty">2단계에서 화면을 올리면 여기에 크게 보입니다.</p></div>
+    <div class="hfx-f"><label for="hf-note" id="hf-note-label">이 화면 메모 <span class="hfx-opt">선택</span></label>
+      <input id="hf-note" maxlength="{{ note_max }}">
+      <p class="hfx-help">결과 화면의 ‘만든 사람의 길’에 그대로 보입니다. 누른 버튼 이름을 적어 두면 좋습니다.</p></div>
     <p class="hf-missing" id="hf-missing" role="status"></p>
   </section>
 
-  <section class="hf-sec" aria-labelledby="hf-check-h">
-    <h2 class="me-h" id="hf-check-h">4. 미리 해 보고 제출</h2>
-    <p><button type="button" class="btn line" id="hf-preview">미리 플레이해 보기</button> <span class="me-help">기록에 남지 않습니다. 네모가 너무 작거나 순서가 꼬인 곳을 여기서 찾으세요.</span></p>
-    <label class="hf-check"><input type="checkbox" id="hf-pii"> 이름·전화번호·주소·로그인한 화면처럼 개인정보가 보이는 화면이 없습니다(보이면 ‘가리기’로 가렸습니다).</label>
-    <p class="field-note">공개되면 누구나 이 화면들을 봅니다. 신고가 들어오면 운영팀이 숨길 수 있습니다. 하루 {{ daily }}개까지 만들 수 있습니다.</p>
-    <p><button type="submit" class="btn amber" id="hf-submit">{{ '고쳐서 다시 제출' if ch else '제출하기' }}</button></p>
-    <p class="hf-error" id="hf-error" role="alert"></p>
+  <section class="hfx-card" aria-labelledby="hf-check-h">
+    <div class="hfx-card-head"><span class="hfx-step">4</span><div><h2 id="hf-check-h">미리 해 보고 제출</h2>
+      <p>참여자와 같은 방식으로 직접 풀어 보세요. 기록은 남지 않습니다.</p></div></div>
+    <div class="hfx-submit">
+      <button type="button" class="btn line" id="hf-preview">미리 플레이</button>
+      <label class="hf-check"><input type="checkbox" id="hf-pii"> <span>이름·전화번호·주소·로그인한 화면처럼 개인정보가 보이는 화면이 없습니다. 보이는 곳은 ‘가리기’로 가렸습니다.</span></label>
+      <p class="hfx-help">제출하면 운영팀이 확인한 뒤 공개합니다. 공개되면 누구나 이 화면들을 볼 수 있고, 신고가 들어오면 숨길 수 있습니다. 하루 {{ daily }}개까지 만들 수 있습니다.</p>
+      <button type="submit" class="btn amber hfx-go" id="hf-submit">{{ '고쳐서 다시 제출' if ch else '제출하기' }}</button>
+      <p class="hf-error" id="hf-error" role="alert"></p>
+    </div>
   </section>
 </form>
+</div>
 
 <div class="hf-modal" id="hf-play" hidden role="dialog" aria-modal="true" aria-labelledby="hf-play-h">
   <div class="hf-modal-in">

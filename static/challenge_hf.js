@@ -96,6 +96,7 @@
     $("hf-prev").disabled = !p || cur === 0; $("hf-next").disabled = !p || last;
     var miss = pages.map(function (q, i) { return q.box ? null : i + 1; }).filter(Boolean);
     $("hf-missing").textContent = pages.length && miss.length ? miss.join(", ") + "번째 화면에 아직 표시가 없습니다." : "";
+    $("hf-thumbs-help").hidden = !pages.length;
     thumbs(); draw();
   }
   function go(i) { if (i >= 0 && i < pages.length) { cur = i; refresh(); } }
@@ -153,7 +154,7 @@
   $("hf-undo").onclick = undo;
   $("hf-clear").onclick = function () { var p = pages[cur]; if (!p) return; save(p); p.box = null; p.masks = []; p.thumb = render(p, 0.5, true); refresh(); };
   $("hf-mode").onclick = function () {
-    mode = mode === "mask" ? "mark" : "mask"; this.setAttribute("aria-pressed", mode === "mask"); this.classList.toggle("solid", mode === "mask"); refresh();
+    mode = mode === "mask" ? "mark" : "mask"; this.setAttribute("aria-pressed", mode === "mask"); this.classList.toggle("on", mode === "mask"); refresh();
   };
   $("hf-files").onchange = function () { addFiles(this.files); this.value = ""; };
   var drop = $("hf-drop");
@@ -237,6 +238,13 @@
       err(res.j.error || "제출하지 못했습니다.");
     }).catch(function () { err("네트워크 오류로 제출하지 못했습니다. 다시 시도해 주세요."); })
       .then(function () { btn.disabled = false; btn.textContent = form.dataset.cid ? "고쳐서 다시 제출" : "제출하기"; });
+  });
+
+  // ── 글자 수 ──
+  Array.prototype.forEach.call(document.querySelectorAll("[data-count-for]"), function (el) {
+    var input = $(el.dataset.countFor), max = input.maxLength;
+    var upd = function () { el.textContent = input.value.length + "/" + max; el.classList.toggle("near", input.value.length > max * 0.9); };
+    input.addEventListener("input", upd); upd();
   });
 
   // ── 고치기: 저장된 화면과 표시를 불러온다 ──
