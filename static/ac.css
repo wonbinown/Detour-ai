@@ -1052,17 +1052,18 @@ a.cm-tag:hover { background: var(--mute-bg); }
 
 /* ═══════ 사람 vs AI 챌린지 2단계(CHALLENGE-02 §7·§8) ═══════
    바탕·카드·글자는 과제 검토 화면(D-074)과 같은 값을 이 화면들(body.is-challenge, 밝은 테마)에서만 쓴다.
-   데이터 색은 두 계열만: 사람 #EDA100(대비 2.1:1 → 항상 글자 라벨과 함께) · AI #2A78D6. 어두운 테마는 같은 색상의 어두운 단계.
-   dataviz 검증기(2026-11-24): CVD ΔE 31.5(밝음)·27.4(어두움), 정상 시각 ΔE 37.5·30.7 — 통과. */
-body.is-challenge { --human: #EDA100; --ai: #2A78D6; --human-soft: #FFF3D6; --human-ink: #694600; --ai-soft: #E6F0FB; --ai-ink: #1D5AA6; }
+   데이터 색(사이트 전체, D-084): 사람 = 파랑 #3A78EE · AI = 금색 #D99B00. 어두운 테마 #4C86F5 · #C98500.
+   dataviz 검증기(2026-11-25): 밝음 CVD ΔE 34.6·정상 39.6, 어두움 CVD ΔE 29.7·정상 32.0 — 통과. AI 금색은 밝은 바탕 대비 2.4:1이라
+   항상 '사람'·'AI' 글자와 값을 같이 쓴다. 브랜드 호박 #F2A900은 강조선·주 행동에만(데이터 계열로는 너무 밝아 쓰지 않는다). */
+:root { --human: #3A78EE; --ai: #D99B00; --human-soft: #E9F0FD; --human-ink: #1F55BF; --ai-soft: #FFF3D6; --ai-ink: #694600; }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) body.is-challenge { --paper: #F7F7F3; --sheet: #FFFFFF; --ink: #191B16; --ink-2: #5B6054; --rule: #DADDD3; }
 }
 :root[data-theme="light"] body.is-challenge { --paper: #F7F7F3; --sheet: #FFFFFF; --ink: #191B16; --ink-2: #5B6054; --rule: #DADDD3; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) body.is-challenge { --human: #C98500; --ai: #3987E5; --human-soft: #30281A; --human-ink: #F4BC3A; --ai-soft: #172538; --ai-ink: #8DB9F0; }
+  :root:not([data-theme="light"]) { --human: #4C86F5; --ai: #C98500; --human-soft: #16233A; --human-ink: #8DB4F7; --ai-soft: #30281A; --ai-ink: #F4BC3A; }
 }
-:root[data-theme="dark"] body.is-challenge { --human: #C98500; --ai: #3987E5; --human-soft: #30281A; --human-ink: #F4BC3A; --ai-soft: #172538; --ai-ink: #8DB9F0; }
+:root[data-theme="dark"] { --human: #4C86F5; --ai: #C98500; --human-soft: #16233A; --human-ink: #8DB4F7; --ai-soft: #30281A; --ai-ink: #F4BC3A; }
 body.is-challenge, body.is-challenge .app-main { background: var(--paper); }
 /* 이 화면들의 호박색은 '사람' 데이터 색으로만 쓴다 → 주 버튼은 본문색(과제 검토 화면의 실행 버튼과 같음) */
 body.is-challenge .me-btn.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
@@ -1198,7 +1199,7 @@ body.is-challenge .me-btn.primary:disabled { background: var(--mute-bg); border-
 @media (prefers-reduced-motion: reduce) { .chx-live::before { animation: none; } }
 .chx-preview { list-style: none; display: grid; gap: 6px; margin: 8px 0 16px; padding: 0; counter-reset: pv; }
 .chx-preview li { display: flex; gap: 10px; align-items: baseline; padding: 10px 12px; border-radius: 10px; background: var(--paper); font-size: 14px; counter-increment: pv; }
-.chx-preview li::before { content: counter(pv); flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ai); color: #fff; font: 700 12px/1 var(--body); }
+.chx-preview li::before { content: counter(pv); flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ai); color: #1B1500; font: 700 12px/1 var(--body); }
 .chx-preview li.dest::before { content: "★"; background: var(--ok); }
 .chx-preview small { color: var(--ink-2); overflow-wrap: anywhere; }
 .chx-panel { padding: 22px; border: 1px solid var(--rule); border-radius: 18px; background: var(--sheet); max-width: 860px; }
@@ -1234,3 +1235,23 @@ body.is-challenge .me-btn.primary:disabled { background: var(--mute-bg); border-
   .chx-steps td:not(:first-child) { grid-column: 2; }
   .chx-steps td[data-label]::before { content: attr(data-label) " · "; font-size: 11px; color: var(--ink-2); }
 }
+
+/* ═══════ 공개 화면 머리(D-084): 가입은 글자 링크, 작은 화면은 '메뉴' ═══════ */
+.topnav .top-signup { font-weight: 650; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule); }
+.topnav .top-signup:hover { text-decoration-color: var(--ink); }
+/* 헤더 모바일 메뉴 */
+.topmenu { display: none; }
+.topmenu summary { list-style: none; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--rule); border-radius: 999px; font-weight: 650; }
+.topmenu summary::-webkit-details-marker { display: none; }
+.topmenu nav { position: absolute; right: 16px; top: 100%; margin-top: 6px; display: grid; gap: 2px; min-width: 220px; padding: 8px;
+  border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); box-shadow: 0 8px 24px rgba(0,0,0,.12); z-index: 40; }
+.topmenu nav a, .topmenu nav button { display: block; padding: 12px; border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 600; text-align: left; }
+.topmenu nav a:hover { background: var(--sheet); }
+
+@media (max-width: 760px) {
+  .topbar { position: relative; flex-wrap: nowrap; }
+  .topbar .topnav { display: none; }
+  .topmenu { display: block; }
+}
+.topmenu nav form { margin: 0; }
+.topmenu nav button { width: 100%; background: none; border: 0; font: inherit; cursor: pointer; }

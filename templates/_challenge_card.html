@@ -1,0 +1,23 @@
+{# 챌린지 카드(목록 화면과 메인이 함께 쓴다, CHALLENGE-02 §7·D-084). 숫자는 모두 실제 기록에서 센다 #}
+{% macro level_badge(lv) %}<span class="chx-level l{{ lv.no }}" title="화면 {{ lv.moves }}번 넘김"><i></i><i></i><i></i><span>{{ lv.name }}</span></span>{% endmacro %}
+{% macro card(c, demo) %}
+<li><article class="chx-card" data-testid="challenge-card" data-level="{{ c.level.key }}">
+  <a class="chx-thumb" href="{{ url_for('challenge_intro', cid=c.id) }}" tabindex="-1" aria-hidden="true">
+    <img src="{{ url_for('challenge_start_image', cid=c.id) }}" alt="" loading="lazy" width="1280" height="800" onerror="this.parentNode.hidden=true"></a>
+  <div class="chx-body">
+    <p class="chx-meta">{% if demo %}<span class="cm-badge">운영팀 데모</span>{% else %}<span class="chx-user-badge">사용자 제작</span>{% endif %}<span>{{ c.site_key }}</span></p>
+    <h3 class="chx-title">{{ c.title }}</h3>
+    {% if c.blurb %}<p class="chx-blurb">{{ c.blurb }}</p>{% elif c.title != c.goal %}<p class="chx-blurb">{{ c.goal }}</p>{% endif %}
+    <ul class="chx-facts">
+      <li>{{ level_badge(c.level) }}</li>
+      <li>화면 <b>{{ c.level.moves }}번</b> 넘김</li>
+      <li>제한 <b>{{ c.level.seconds }}초</b></li>
+    </ul>
+    <p class="chx-vs">
+      <span class="chx-who ai"><span>AI {% if c.ai_ms %}<b>{{ '%.0f'|format(c.ai_ms / 1000) }}초</b>에 도달{% else %}도달{% endif %}</span></span>
+      <span class="chx-who"><span>사람 <b>{{ c.people }}명</b> 참여</span></span>
+    </p>
+    <a class="me-btn primary" href="{{ url_for('challenge_intro', cid=c.id) }}">플레이<span class="sr"> — {{ c.title }}</span></a>
+  </div>
+</article></li>
+{% endmacro %}

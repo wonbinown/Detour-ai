@@ -1,0 +1,76 @@
+{# 메인 히어로의 사람 vs AI 대결 장면(D-084). SVG + CSS keyframes만 쓴다(외부 라이브러리·API 없음).
+   7초 한 바퀴: 대치 → 광선검 켜짐 → 접근 → 휘두름 → 충돌(불꽃) → 물러남 → 자세 → 검 꺼짐(처음 상태로 이어짐).
+   승패를 보여 주지 않는다(두 검이 가운데에서 맞부딪히고 둘 다 물러난다). 꾸밈 그림이라 보조 기술에서는 숨긴다.
+   좌표: 바닥 y=300, 사람 어깨 (x+2, 204), 팔 길이 34 + 손잡이 12 + 검 80 → 끝이 어깨에서 126.
+   충돌 때 사람 x=212·AI x=430, 팔 -15° → 두 검 끝이 x 306~336, y≈171에서 겹친다(불꽃 중심 320,170) #}
+<div class="hv-arena" data-arena>
+  <svg class="hv-duel" viewBox="76 56 488 268" aria-hidden="true" focusable="false">
+    <g class="hv-floor">
+      <line x1="84" y1="300" x2="556" y2="300"/>
+      <line x1="140" y1="311" x2="500" y2="311" class="far"/>
+      <line x1="210" y1="320" x2="430" y2="320" class="far"/>
+    </g>
+
+    <g class="hv-pos hv-pos-h">
+      <ellipse class="hv-shadow" cx="0" cy="2" rx="34" ry="5"/>
+      <g class="hv-body hv-body-h">
+        <g class="hv-fig hv-human">
+          <polyline points="0,-55 10,-28 22,0"/>
+          <polyline points="0,-55 -10,-28 -24,0"/>
+          <line x1="0" y1="-55" x2="2" y2="-100"/>
+          <circle cx="4" cy="-118" r="14"/>
+          <polyline points="2,-96 -14,-76 -22,-60"/>
+        </g>
+        <g transform="translate(2,-96)">
+          <g class="hv-arm hv-arm-h">
+            <line class="hv-limb hv-human" x1="0" y1="0" x2="34" y2="0"/>
+            <rect class="hv-hilt" x="32" y="-4" width="14" height="8" rx="2"/>
+            <g transform="translate(46,0)"><g class="hv-blade">
+              <line class="hv-glow hv-glow-h" x1="0" y1="0" x2="80" y2="0"/>
+              <line class="hv-core hv-core-h" x1="0" y1="0" x2="80" y2="0"/>
+            </g></g>
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <g class="hv-pos hv-pos-a">
+      <ellipse class="hv-shadow" cx="0" cy="2" rx="34" ry="5"/>
+      <g transform="scale(-1,1)">
+        <g class="hv-body hv-body-a">
+          <g class="hv-fig hv-ai">
+            <polyline points="0,-55 11,-29 22,0"/>
+            <polyline points="0,-55 -11,-29 -24,0"/>
+            <line x1="0" y1="-55" x2="1" y2="-100"/>
+            <rect x="-11" y="-132" width="30" height="26" rx="6"/>
+            <line x1="4" y1="-132" x2="4" y2="-142"/>
+            <circle class="hv-antenna" cx="4" cy="-145" r="3"/>
+            <polyline points="1,-96 -15,-77 -22,-60"/>
+          </g>
+          <g class="hv-led"><rect x="6" y="-123" width="5" height="5" rx="1"/><rect x="13" y="-123" width="4" height="5" rx="1"/></g>
+          <g transform="translate(2,-96)">
+            <g class="hv-arm hv-arm-a">
+              <line class="hv-limb hv-ai" x1="0" y1="0" x2="34" y2="0"/>
+              <rect class="hv-hilt" x="32" y="-4" width="14" height="8" rx="2"/>
+              <g transform="translate(46,0)"><g class="hv-blade">
+                <line class="hv-glow hv-glow-a" x1="0" y1="0" x2="80" y2="0"/>
+                <line class="hv-core hv-core-a" x1="0" y1="0" x2="80" y2="0"/>
+              </g></g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <g transform="translate(320,170)"><g class="hv-spark">
+      <circle class="hv-flash" cx="0" cy="0" r="14"/>
+      <line x1="0" y1="-8" x2="0" y2="-22"/><line x1="0" y1="8" x2="0" y2="20"/>
+      <line x1="-8" y1="-4" x2="-21" y2="-11"/><line x1="8" y1="-4" x2="21" y2="-12"/>
+      <line x1="-8" y1="5" x2="-19" y2="12"/><line x1="8" y1="5" x2="20" y2="11"/>
+    </g></g>
+  </svg>
+  <div class="hv-arena-foot">
+  <p class="hv-legend" aria-hidden="true"><span class="hv-tag-h">HUMAN</span><span class="hv-vs">vs</span><span class="hv-tag-a">AI AGENT</span></p>
+  <button class="hv-pause" type="button" data-arena-toggle aria-pressed="false"><span data-label>애니메이션 멈춤</span></button>
+  </div>
+</div>

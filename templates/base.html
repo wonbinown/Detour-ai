@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='diagnosis.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='motion.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ac.css') }}">
+  {% block head %}{% endblock %}
   {# 첫 그리기 직전(pagereveal)을 가장 먼저 듣는다(D-026): (1) 본문 끝 motion.js보다 먼저 오면 이벤트를 보관해 이어받게 한다
      (2) POST 뒤 이동처럼 전환이 취소될 때 브라우저가 만든 약속의 거부를 받아 둔다(받지 않으면 오류로 찍혔다) #}
   <script>addEventListener("pagereveal", function (e) { window.__detourReveal = e; var v = e.viewTransition; if (v) { ["ready", "finished", "updateCallbackDone"].forEach(function (k) { if (v[k]) v[k].catch(function () {}); }); var f = window.navigation && navigation.activation && navigation.activation.from; if (f && f.url && new URL(f.url).pathname === location.pathname) v.skipTransition(); } });</script>
@@ -112,35 +113,42 @@
     {% endif %}
   {% endmacro %}
   {% if public_page %}
+  {# 공개 화면 머리(D-084): 챌린지 → 사이트 탐색 → UX 커뮤니티 → AI 진단 → 로그인 순. 주 버튼은 로그인 하나, 가입은 글자 링크.
+     작은 화면에서는 같은 링크를 '메뉴' 안에 넣는다(로그인은 밖에 남긴다) #}
+  {% macro top_links(here) %}
+    <a href="{{ url_for('challenges_page') }}"{% if here and here.startswith('challenge') %} aria-current="page"{% endif %}>챌린지</a>
+    <a href="{{ url_for('explore_page') }}"{% if here in ('explore_page', 'explore_site') %} aria-current="page"{% endif %}>사이트 탐색</a>
+    <a href="{{ url_for('community_page') }}"{% if here in ('community_page', 'community_post') %} aria-current="page"{% endif %}>UX 커뮤니티</a>
+    {% if can_write %}<a href="{{ url_for('diagnoses_page') }}#new">AI 진단</a>
+    {% else %}<a href="{{ url_for('index') }}#diagnose">AI 진단</a>{% endif %}
+    {% if auth_on and current_user or not auth_on %}
+    <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>
+    <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
+    {% endif %}
+  {% endmacro %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark" aria-hidden="true"></span>DETOUR AI</a>
     <nav class="topnav" aria-label="주요 메뉴">
-      {% if auth_on and not current_user and not login_optional %}
-      <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
-      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
-      <a href="{{ url_for('about_page') }}">소개</a>
+      {{ top_links(here) }}
+      {% if auth_on and not current_user %}
       <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
-      <a class="btn line sm top-guest" href="{{ url_for('auth_signup') }}">가입</a>
-      {% else %}
-      <a href="{{ url_for('community_page') }}">UX 커뮤니티</a>
-      <a href="{{ url_for('explore_page') }}">사이트 탐색</a>
-      <a href="{{ url_for('about_page') }}">소개</a>
-      {% if current_user or not auth_on %}
-      <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>
-      <a href="{{ url_for('runs') }}"{% if here in ('runs', 'run_detail') %} aria-current="page"{% endif %}>과제 기록</a>
-      {% endif %}
-      {% if can_write %}<a class="btn line sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endif %}
-      {% if login_optional and not current_user %}
-      <a class="btn line sm top-guest" href="{{ url_for('auth_login') }}" data-testid="top-login">로그인</a>
-      <a class="btn solid sm top-guest" href="{{ url_for('auth_signup') }}" data-testid="top-signup">회원가입</a>
+      <a class="top-signup" href="{{ url_for('auth_signup') }}" data-testid="top-signup">회원가입</a>
       {% endif %}
       {% if auth_on and current_user %}
       <a href="{{ url_for('profile_page') }}" data-testid="top-profile">{{ current_user.display_name }}</a>
       <span class="top-ws" data-testid="top-workspace">{% for w in my_workspaces if w.id == current_workspace %}{{ w.name }}{% endfor %}</span>
       <form method="post" action="{{ url_for('auth_logout') }}"><button class="btn line sm" type="submit">로그아웃</button></form>
       {% endif %}
-      {% endif %}
     </nav>
+    <details class="topmenu">
+      <summary>메뉴</summary>
+      <nav aria-label="주요 메뉴(작은 화면)">
+        {{ top_links(here) }}
+        {% if auth_on and not current_user %}<a href="{{ url_for('auth_login') }}">로그인</a><a href="{{ url_for('auth_signup') }}">회원가입</a>{% endif %}
+        {% if auth_on and current_user %}<a href="{{ url_for('profile_page') }}">{{ current_user.display_name }}</a>
+        <form method="post" action="{{ url_for('auth_logout') }}"><button type="submit">로그아웃</button></form>{% endif %}
+      </nav>
+    </details>
   </header>
   {% else %}
   <div class="app">

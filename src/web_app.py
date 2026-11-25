@@ -39,6 +39,7 @@ import tarfile
 from datetime import datetime, timezone
 import logging
 import os
+import time
 import secrets
 import threading
 import re
@@ -572,8 +573,49 @@ def _home(form_error=None, prefill_url=None, status=200):
     except Exception:  # noqa: BLE001
         app.logger.exception("첫 화면 사례를 읽지 못함")
         cases = []
+    try:  # 사람 vs AI 구간(D-084): 실제 챌린지·실제 기록만. 못 읽으면 빈 상태로 보인다(첫 화면이 깨지지 않게)
+        play = _home_play()
+    except Exception:  # noqa: BLE001
+        app.logger.exception("첫 화면 챌린지 구간을 읽지 못함")
+        play = {"cards": [], "stats": None, "cta": url_for("challenges_page"), "compare": None, "posts": []}
     return render_template("home.html", cards=cards, quality=quality, form_error=form_error,
-                           prefill_url=prefill_url, hero=hero, cases=cases, examples=HOME_EXAMPLES), status
+                           prefill_url=prefill_url, hero=hero, cases=cases, examples=HOME_EXAMPLES, play=play), status
+
+
+_HOME_PLAY: dict = {}
+HOME_PLAY_TTL = 60  # 초. 접속이 늘어도 메인 한 번에 DB를 다시 읽지 않는다(같은 인스턴스 안에서 1분에 한 번)
+
+
+def _home_play() -> dict:
+    """메인의 사람 vs AI 구간 데이터: 열린 챌린지 카드 3개, 실제 수치, 바로 시작할 60초 챌린지, 사람·AI 비교 1건, 최근 공개 글.
+    LLM·브라우저·외부 호출 없음. 숫자는 저장된 기록에서만 센다(가짜 참여 수·순위·승률 없음)."""
+    key = platform_db.database_url() or str(PROJECT_ROOT)
+    hit = _HOME_PLAY.get(key)
+    now = time.monotonic()
+    if hit and now - hit[0] < HOME_PLAY_TTL:
+        return hit[1]
+    paths = [c for c in challenge.list_cards(PROJECT_ROOT, limit=60) if c["mode"] != first_click.MODE]
+    shown = paths[:3]
+    ids = [c["id"] for c in shown]
+    people, ai_ms = challenge_stats.people_counts(PROJECT_ROOT, ids), challenge_stats.agent_times(PROJECT_ROOT, ids)
+    for c in shown:
+        c["people"], c["ai_ms"] = people.get(c["id"], 0), ai_ms.get(c["id"])
+    short = next((c for c in paths if c["level"]["key"] == "short"), None)
+    cta = url_for("challenge_intro", cid=short["id"]) if short else url_for("challenges_page")
+    compare = None
+    pick = next((c for c in paths if c.get("origin_kind") != "manual"), None)
+    if pick:
+        ch = challenge.get(PROJECT_ROOT, pick["id"])
+        if ch and ch.get("agent"):
+            snap = ch["snapshot"] or {}
+            steps = [(p.get("go") or {}).get("text") or "글자 없는 요소" for p in (snap.get("pages") or [])[:-1]]
+            compare = {"ch": ch, "title": challenge.display_title(ch), "level": challenge.level_info(snap), "ai": ch["agent"]["metrics"] or {},
+                       "steps": steps, "crowd": challenge_stats.crowd(PROJECT_ROOT, ch), "model": snap.get("model"),
+                       "ran": (snap.get("agent_started_at") or "")[:10]}
+    data = {"cards": shown, "stats": challenge_stats.overview(PROJECT_ROOT), "cta": cta, "cta_short": bool(short),
+            "compare": compare, "posts": community_hub.public_posts(PROJECT_ROOT, limit=3)}
+    _HOME_PLAY[key] = (now, data)
+    return data
 
 
 @app.route("/")
@@ -3793,7 +3835,8 @@ def lab_vote(token):
 # 검색 등록(예전 Vercel 데모에서 옮김): 도메인을 이 서비스로 넘겨도 구글·네이버 서치콘솔 등록이 끊기지 않게 한다.
 # 주소는 DETOUR_SITE_URL(예: https://detour.example)이 있으면 그것을, 없으면 요청 주소를 쓴다.
 SITE_NAME = "Detour AI"
-SITE_DESCRIPTION = "URL을 입력하면 AI가 실제 페이지를 관찰하고, 사용자 Task를 직접 수행하며 UX 마찰을 분석합니다."
+SITE_DESCRIPTION = ("같은 웹사이트, 같은 목표. AI가 실제로 찾아간 화면 위에서 사람과 AI의 탐색을 나란히 비교해 보세요. "
+                    "내 웹사이트는 AI가 직접 탐색해 사용성 문제 후보를 찾아 드립니다.")  # D-084: 사람 vs AI가 첫 화면
 NAVER_SITE_VERIFICATION = "16e03d37426813fca0c094eeda5ead55743a244e"
 # 운영 정보(푸터·개인정보 처리방침·이용약관). 사업자 없는 비영리 프로젝트
 SITE_OPERATOR = "DETOUR AI 팀"
