@@ -38,18 +38,31 @@
 {% else %}
 
 {% if stories %}
-<section class="xv-stories" aria-labelledby="xv-st-h" data-testid="explore-stories">
-  <div class="xv-sec-head"><h2 id="xv-st-h">오늘의 탐색 이야기</h2><p>AI가 실제 사이트에서 과제를 해 본 기록입니다. 날마다 다른 이야기가 앞에 옵니다.</p></div>
-  <ul class="xv-story-grid">{% for st in stories %}{% set t = st.task %}
-    <li class="{{ 'lead' if loop.first else '' }}"><a class="xv-story" href="{{ url_for('explore_site', host=st.site.key) }}#walk-{{ st.idx + 1 }}">
-      <span class="xv-story-shot"><img src="{{ url_for('explore_ops_image', name=t.final_img) }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}" width="1280" height="800"></span>
-      <span class="xv-story-body">
-        <span class="xv-tag t-{{ 'stuck' if st.tag == 'AI도 헤맨 순간' else ('quick' if st.tag == '한 번에 찾은 길' else 'walk') }}">{{ st.tag }}</span>
-        <span class="xv-story-site">{{ icon(st.site.style if st.site.style else ('etc','')) }}{{ st.site.name }}</span>
-        <span class="xv-story-title">{{ t.goal.rstrip('.') }}</span>
-        <span class="xv-story-meta">클릭 {{ t.clicks }}번 · {{ t.seconds }}초 · {{ VERDICT.get(t.kind, t.kind_text) }}</span>
-        <span class="xv-story-go">AI가 간 길 보기 <span aria-hidden="true">→</span></span>
-      </span></a></li>{% endfor %}</ul>
+<section class="xr" aria-labelledby="xr-h" data-testid="explore-stories">
+  <header class="xr-top">
+    <h2 id="xr-h">오늘의 탐색 노선</h2>
+    <p>AI가 실제로 누른 순서를 노선도로 그렸습니다. 정거장 하나가 클릭 한 번이고, 끝에 도착한 화면이 붙어 있습니다. 노선은 매일 바뀝니다.</p>
+    <ul class="xr-legend" aria-label="노선도 보는 법">
+      <li><i class="s-click"></i>누른 메뉴</li><li><i class="s-again"></i>같은 메뉴 다시</li><li><i class="s-same"></i>화면 그대로</li>
+      <li><i class="s-guard"></i>안전을 위해 안 누름</li><li><i class="s-end-reached"></i>도착</li>
+    </ul>
+  </header>
+  <ol class="xr-list">{% for st in stories %}{% set t = st.task %}
+    <li class="xr-row">
+      <a class="xr-link" href="{{ url_for('explore_site', host=st.site.key) }}#walk-{{ st.idx + 1 }}">
+        <span class="xr-meta">
+          <span class="xr-no">노선 {{ '%02d'|format(loop.index) }}</span>
+          <span class="xr-site c-{{ st.site.category }}"><i aria-hidden="true"></i>{{ st.site.name }}</span>
+          <span class="xr-kind k-{{ 'stuck' if st.tag == 'AI도 헤맨 순간' else ('quick' if st.tag == '한 번에 찾은 길' else 'walk') }}">{{ st.tag }}</span>
+        </span>
+        <span class="xr-goal">{{ t.goal.rstrip('.') }}</span>
+        <span class="xr-stat">클릭 {{ t.clicks }}번 · {{ t.seconds }}초</span>
+        <ol class="xr-line" aria-label="AI가 누른 순서">{% for s in st.route %}
+          <li class="s-{{ s.k }}"><i aria-hidden="true"></i><span>{{ s.label }}</span></li>{% endfor %}
+        </ol>
+        <span class="xr-ticket"><small>도착 화면</small><img src="{{ url_for('explore_ops_image', name=t.final_img) }}" alt="{{ st.site.name }}에서 AI가 멈춘 화면" loading="lazy" width="1280" height="800"></span>
+      </a>
+    </li>{% endfor %}</ol>
 </section>
 {% endif %}
 

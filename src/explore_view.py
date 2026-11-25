@@ -84,7 +84,7 @@ def stories(sites: list, limit: int = 3, today: date | None = None) -> list:
     for s in sites:
         for i, t in enumerate(((s.get("ops") or {}).get("tasks")) or []):
             if t.get("final_img"):
-                pool.append({"site": s, "task": t, "idx": i, "tag": task_tag(t)})
+                pool.append({"site": s, "task": t, "idx": i, "tag": task_tag(t), "route": route(t)})
     if not pool:
         return []
     shift = (today or date.today()).toordinal()
@@ -97,6 +97,30 @@ def stories(sites: list, limit: int = 3, today: date | None = None) -> list:
     while len(out) < limit and rest:
         out.append(rest.pop(shift % len(rest)))
     return out[:limit]
+
+
+_CLICK = re.compile(r"^‘(.+?)’\s*클릭(?:\s*\((.+)\))?")
+END_LABEL = {"reached": "도착", "undetermined": "판단 보류", "not_reached": "도착 못 함", "blocked": "로그인에서 멈춤"}
+
+
+def route(t: dict, max_clicks: int = 5) -> list:
+    """실제 클릭 기록 → 노선도 정거장. 첫 화면 → 누른 메뉴들 → 끝(도착·판단 보류·도착 못 함).
+    '(변화 미관측)'은 화면이 그대로인 정거장, '(안전 정책이 차단)'은 DETOUR가 안전을 위해 누르지 않은 정거장(사이트 문제가 아님),
+    바로 앞과 같은 메뉴를 다시 누르면 '다시'. 판단 문장(여기서 목표를…)은 끝 정거장이 대신한다. 길면 가운데를 '+n곳'으로 접는다."""
+    stops, prev = [], None
+    for step in t.get("path") or []:
+        m = _CLICK.match(step.strip())
+        if not m:
+            continue
+        label, note = m.group(1).rstrip("…").strip(), m.group(2) or ""
+        kind = "same" if "변화" in note else ("guard" if "안전" in note else ("again" if label == prev else "click"))
+        stops.append({"k": kind, "label": label})
+        prev = label
+    if len(stops) > max_clicks:
+        hidden = len(stops) - (max_clicks - 1)
+        stops = stops[:2] + [{"k": "more", "label": f"+{hidden}곳"}] + stops[-(max_clicks - 3):]
+    end = {"k": "end-" + (t.get("kind") or "undetermined"), "label": END_LABEL.get(t.get("kind"), "끝")}
+    return [{"k": "start", "label": "첫 화면"}, *stops, end]
 
 
 def first_post_image(body: str) -> str | None:

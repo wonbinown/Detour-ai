@@ -39,6 +39,16 @@ class ExploreViewTest(unittest.TestCase):
         self.assertEqual(len({s["tag"] for s in a}), len(a))  # 종류가 겹치지 않게
         self.assertEqual(ev.stories([]), [])
 
+    def test_route_draws_real_clicks_only(self):
+        r = ev.route({"kind": "reached", "path": ["‘매장안내’ 클릭", "‘매장안내’ 클릭 (변화 미관측)", "‘매장안내’ 클릭", "여기서 목표를 이룰 수 있다고 판단"]})
+        self.assertEqual([s["k"] for s in r], ["start", "click", "same", "again", "end-reached"])  # 판단 문장은 정거장이 아니다
+        g = ev.route({"kind": "reached", "path": ["‘Auth’ 클릭", "‘React’ 클릭 (안전 정책이 차단)"]})
+        self.assertEqual(g[2]["k"], "guard")  # DETOUR가 안전을 위해 누르지 않은 것 — 사이트 문제로 그리지 않는다
+        long = ev.route({"kind": "not_reached", "path": [f"‘메뉴{i}’ 클릭" for i in range(8)]})
+        self.assertIn("more", [s["k"] for s in long])
+        self.assertEqual(long[-1]["label"], "도착 못 함")
+        self.assertLessEqual(len(long), 7)
+
     def test_purposes_come_from_real_text(self):
         self.assertIn("return", ev.purposes_of("교보문고 반품 택배비 2,500원은 FAQ 속에"))
         self.assertIn("support", ev.purposes_of("고객센터 위치 찾기"))
