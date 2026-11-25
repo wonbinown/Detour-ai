@@ -14,7 +14,7 @@
     <p class="lede">AI가 실제로 찾아간 웹사이트의 저장 화면 위에서 같은 목적지를 찾아보세요. 짧은 길은 60초, 여러 단계는 90초, 긴 탐색은 120초가 주어집니다.
       끝나면 어느 화면에서 AI와 다르게 움직였는지 단계별로 보여 드립니다.</p>
     <div class="chx-acts">
-      <a class="me-btn primary" href="{{ url_for('challenges_new_entry') }}" data-testid="make-challenge">+ 챌린지 만들기</a>
+      <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}" data-testid="make-challenge">+ 챌린지 만들기</a>
       <a class="me-btn" href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
     </div>
   </div>
@@ -57,8 +57,8 @@
 <section class="me-sec" aria-labelledby="ch-user-h">
   <div class="me-sec-head"><h2 class="me-h" id="ch-user-h">사용자가 만든 챌린지</h2></div>
   {% if others %}<ul class="chx-cards" data-testid="user-cards">{% for c in others %}{{ card(c, false) }}{% endfor %}</ul>
-  {% else %}<div class="chx-empty" data-testid="no-user-challenge"><p>{% if level or q %}조건에 맞는 사용자 챌린지가 없습니다.{% else %}아직 사용자가 만든 챌린지가 없습니다. 사이트 주소와 과제 한 문장이면 첫 챌린지를 만들 수 있습니다.{% endif %}</p>
-    <a class="me-btn primary" href="{{ url_for('challenges_new_entry') }}">첫 챌린지 만들기</a></div>{% endif %}
+  {% else %}<div class="chx-empty" data-testid="no-user-challenge"><p>{% if level or q %}조건에 맞는 사용자 챌린지가 없습니다.{% else %}아직 사용자가 만든 챌린지가 없습니다. 길을 찾으며 찍은 화면 몇 장이면 첫 챌린지를 만들 수 있습니다.{% endif %}</p>
+    <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}">첫 챌린지 만들기</a></div>{% endif %}
 </section>
 
 {% if first_clicks %}
@@ -81,17 +81,11 @@
 
 <section class="chx-make" aria-labelledby="ch-make-h" data-testid="make-band">
   <div>
-    <h2 id="ch-make-h">내 사이트로 챌린지 만들기</h2>
-    <p>사이트 주소와 과제 한 문장을 넣으면 AI가 먼저 길을 찾고, 도착한 화면들로 챌린지를 만듭니다. AI가 도착하지 못하면 이유를 알려 드리고 만들지 않습니다.</p>
+    <h2 id="ch-make-h">챌린지 만들기</h2>
+    <p>직접 길을 찾으며 찍은 화면을 순서대로 올리고, 화면마다 누른 곳을 표시하면 챌린지가 됩니다. 운영팀이 확인한 뒤 공개됩니다.
+      <a class="text-link" href="{{ url_for('challenges_new_entry') }}">화면 없이 주소와 과제만으로 AI에게 길을 찾게 할 수도 있습니다.</a></p>
   </div>
-  <a class="me-btn" href="{{ url_for('challenges_new_entry') }}">AI가 길 찾게 하기</a>
-</section>
-<section class="chx-make" aria-labelledby="ch-make-hf-h" data-testid="make-band-hf">
-  <div>
-    <h2 id="ch-make-hf-h">내가 찍은 화면으로 만들기</h2>
-    <p>직접 길을 찾으며 찍은 화면을 순서대로 올리고, 화면마다 누른 곳을 표시하세요. AI가 찾지 못하는 긴 길도 챌린지가 됩니다. 운영팀이 확인한 뒤 공개됩니다.</p>
-  </div>
-  <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}">화면 올려서 만들기</a>
+  <a class="me-btn primary" href="{{ url_for('challenge_hf_new') }}">챌린지 만들기</a>
 </section>
 <aside class="ch-note" aria-label="플레이 방식 안내">
   <b>실제 사이트가 아니라 저장된 화면입니다.</b> AI가 방문했을 때 저장한 화면 위에서 걷습니다. 지금 사이트와 다를 수 있고, AI가 지나간 화면만 볼 수 있으며, 스크롤과 마우스 올리기 메뉴는 제한됩니다.
