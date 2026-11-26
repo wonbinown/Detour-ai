@@ -4,7 +4,8 @@
 답이 보이는 곳을 네모로 표시한다. 플레이는 기존 챌린지와 같은 엔진(challenge.record_events)을 쓴다: 화면마다 'go' 네모를 누르면
 다음 화면, 마지막 화면에 닿으면 도착. AI 시도는 없어도 된다(선택: 'AI도 해 보기'가 같은 과제로 진단을 만든다).
 
-공개 전에 운영팀이 승인한다(사용자 게시물 책임, 애드센스). 이미지는 객체 저장소(Neon 파일 저장소/S3, 로컬은 DB 표)에 두고,
+제출하면 바로 공개한다(D-093: 운영팀 승인 대기를 없앰). 개인정보 확인 체크·하루 제출 수·신고→운영팀 숨기기로 관리하고,
+챌린지 화면은 광고·검색 색인 대상이 아니다(AD_ENDPOINTS 밖). 이미지는 객체 저장소(Neon 파일 저장소/S3, 로컬은 DB 표)에 두고,
 만든 사람이 지우면 함께 지운다. 이미지 정보(EXIF 등)는 브라우저가 다시 그려 저장하면서 한 번, 서버가 strip_metadata로 한 번 더 지운다.
 """
 from __future__ import annotations
@@ -20,13 +21,14 @@ from .challenge import ChallengeError
 MODE = "human_first"
 MIN_PAGES, MAX_PAGES = 2, 8
 MAX_IMAGE = 1_500_000            # 한 장(브라우저가 줄여서 보낸 뒤)
+MAX_COVER = 400_000              # 카드 썸네일(선택)
+MAX_META = 20_000                # 표시 JSON 길이
 MIN_BOX = 12                     # 네모 한 변 최소(원본 픽셀)
 DAILY_SUBMITS = 5                # 한 사람·하루 새로 만들기
-MAX_PENDING = 3                  # 승인 대기 동시
 NOTE_MAX = 60
 REJECT_MAX = 300
 REPORT_REASONS = {"personal_info": "개인정보가 보입니다", "wrong": "길이나 정답이 틀렸습니다", "spam": "광고·도배", "other": "기타"}
-STATUS_TEXT = {"pending": "승인 대기", "open": "공개 중", "rejected": "반려", "closed": "닫힘", "deleted": "삭제됨"}
+STATUS_TEXT = {"pending": "공개 전", "open": "공개 중", "rejected": "반려", "closed": "닫힘", "deleted": "삭제됨"}
 _EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 _CT = {v: k for k, v in _EXT.items()}
 
@@ -90,9 +92,30 @@ def prepare_images(files: list) -> list:
     return out
 
 
+def check_meta(meta) -> dict:
+    """브라우저가 보낸 표시 JSON의 형식만 본다(값은 아래 검사에서). 형식이 다르면 500이 아니라 안내로 끝낸다."""
+    bad = ChallengeError("보낸 값이 올바르지 않습니다. 새로고침한 뒤 다시 시도해 주세요.")
+    if not isinstance(meta, dict) or not isinstance(meta.get("pages"), list) or not all(isinstance(m, dict) for m in meta["pages"]):
+        raise bad
+    for k in ("url", "goal", "title", "blurb"):
+        if meta.get(k) is not None and not isinstance(meta[k], str):
+            raise bad
+    for m in meta["pages"]:
+        if m.get("note") is not None and not isinstance(m["note"], str):
+            raise bad
+    return meta
+
+
+def _text(v, limit: int) -> str:
+    """한 줄 글자: 제어 문자를 빼고 공백을 하나로. 화면에는 Jinja가 이스케이프해서 넣는다."""
+    v = "".join(ch if ch.isprintable() else " " for ch in str(v or ""))
+    return " ".join(v.split())[:limit]
+
+
 def build_snapshot(meta: dict, images: list, names: list) -> dict:
     """올린 화면·표시한 네모 → 플레이 엔진이 읽는 스냅숏(challenge.snapshot_from_run과 같은 열쇠)."""
-    url, goal = check_url(meta.get("url")), check_goal(meta.get("goal"))
+    meta = check_meta(meta)
+    url, goal = check_url(meta.get("url")), check_goal(_text(meta.get("goal"), 200))
     marks = meta.get("pages") or []
     if len(marks) != len(images):
         raise ChallengeError("화면 수와 표시 수가 맞지 않습니다. 다시 시도해 주세요.")
@@ -101,7 +124,7 @@ def build_snapshot(meta: dict, images: list, names: list) -> dict:
         last = i == len(images) - 1
         label = "도착 화면" if last else f"{i + 1}번째 화면"
         box = _box((mk or {}).get("box"), w, h, label)
-        note = " ".join(str((mk or {}).get("note") or "").split())[:NOTE_MAX]
+        note = _text((mk or {}).get("note"), NOTE_MAX)
         page = {"step_no": i + 1, "shot": name, "url": "", "elements": [], "note": note, "dims": [w, h]}
         if last:
             page.update(go=None, answer_box=box)
@@ -109,8 +132,8 @@ def build_snapshot(meta: dict, images: list, names: list) -> dict:
             page["go"] = {"id": f"H-{i + 1}", "href": "", "text": note or f"{i + 1}번째로 누른 곳", "box": box}
         pages.append(page)
     moves = len(pages) - 1
-    title = " ".join(str(meta.get("title") or "").split())[:challenge.TITLE_MAX]
-    blurb = " ".join(str(meta.get("blurb") or "").split())[:challenge.BLURB_MAX]
+    title = _text(meta.get("title"), challenge.TITLE_MAX)
+    blurb = _text(meta.get("blurb"), challenge.BLURB_MAX)
     snap = {"origin": MODE, "goal": goal, "start_url": challenge.clean_url(url),
             "site_key": community_hub.site_key(urlparse(url).netloc),
             "success_criteria": [pages[-1]["note"] or "만든 사람이 표시한 도착 화면에 닿는다"],
@@ -129,10 +152,6 @@ def build_snapshot(meta: dict, images: list, names: list) -> dict:
 
 # ── 저장 ──
 def _limits(conn, creator: str, cid: str | None) -> None:
-    pending = conn.execute("SELECT COUNT(*) FROM challenges WHERE created_by = ? AND mode = ? AND status = 'pending' AND id <> ?",
-                           (creator, MODE, cid or "")).fetchone()[0]
-    if pending >= MAX_PENDING:
-        raise ChallengeError(f"승인을 기다리는 챌린지가 {MAX_PENDING}개 있습니다. 승인된 뒤에 더 만들어 주세요.", 429)
     if cid is None:
         since = challenge._iso(challenge._now() - timedelta(days=1))
         made = conn.execute("SELECT COUNT(*) FROM challenges WHERE created_by = ? AND mode = ? AND created_at >= ?",
@@ -141,10 +160,24 @@ def _limits(conn, creator: str, cid: str | None) -> None:
             raise ChallengeError(f"하루에 {DAILY_SUBMITS}개까지 만들 수 있습니다. 내일 다시 해 주세요.", 429)
 
 
-def submit(root: Path, creator: str, meta: dict, files: list, cid: str | None = None) -> str:
-    """새로 만들거나(cid 없음) 승인 전·반려된 내 챌린지를 고친다. 결과는 늘 '승인 대기'."""
+def prepare_cover(data: bytes | None):
+    """카드 썸네일(선택): 형식 검사와 이미지 정보 제거. 없으면 None(목록은 첫 화면을 쓴다)."""
+    if not data:
+        return None
+    if len(data) > MAX_COVER:
+        raise ChallengeError(f"썸네일이 너무 큽니다({MAX_COVER // 1000}KB 이하).", 413)
+    try:
+        mime, _w, _h = image_ux.sniff(data)
+        return image_ux.strip_metadata(data, mime), mime
+    except image_ux.ImageError as e:
+        raise ChallengeError(f"썸네일: {e}") from None
+
+
+def submit(root: Path, creator: str, meta: dict, files: list, cid: str | None = None, cover: bytes | None = None) -> str:
+    """새로 만들거나(cid 없음) 공개 전·반려된 내 챌린지를 고친다. 결과는 바로 '공개 중'(D-093)."""
     if not creator:
         raise ChallengeError("로그인해야 만들 수 있습니다.", 401)
+    meta = check_meta(meta)
     if meta.get("pii_confirmed") is not True:
         raise ChallengeError("개인정보가 보이는 화면이 없는지 확인하고 체크해 주세요.")
     old = None
@@ -153,6 +186,7 @@ def submit(root: Path, creator: str, meta: dict, files: list, cid: str | None = 
         if not old or old["mode"] != MODE or old["created_by"] != creator or old["status"] not in ("pending", "rejected"):
             raise ChallengeError("고칠 수 없는 챌린지입니다.", 404)
     images = prepare_images(files)
+    cov = prepare_cover(cover)
     new_id = cid or challenge._id("ch_")
     names = [f"{i + 1:02d}.{_EXT[m]}" for i, (_, m, _, _) in enumerate(images)]
     snap = build_snapshot(meta, images, names)
@@ -165,16 +199,25 @@ def submit(root: Path, creator: str, meta: dict, files: list, cid: str | None = 
         for name in old["snapshot"].get("images") or []:
             if name not in names:
                 _delete_object(store, new_id, name)
+    old_cover = old["snapshot"].get("cover") if old else None
+    if cov:
+        snap["cover"] = f"cover.{_EXT[cov[1]]}"
+        store.put(neon_store.object_key(_rel(new_id, snap["cover"])), cov[0], cov[1])
+    elif old_cover and meta.get("keep_cover") is True:
+        snap["cover"] = old_cover
+    if old_cover and old_cover != snap.get("cover"):
+        _delete_object(store, new_id, old_cover)
     snap["images"] = names
-    snap["review"] = {"status": "pending", "submitted_at": challenge._iso(challenge._now())}
+    snap["review"] = {"status": "auto", "submitted_at": challenge._iso(challenge._now())}
     now = challenge._iso(challenge._now())
     with challenge._db(root) as conn:
         if old:
-            conn.execute("UPDATE challenges SET goal = ?, site_key = ?, status = 'pending' WHERE id = ?", (snap["goal"], snap["site_key"], new_id))
+            conn.execute("UPDATE challenges SET goal = ?, site_key = ?, status = 'open', created_at = ? WHERE id = ?",
+                         (snap["goal"], snap["site_key"], now, new_id))
             conn.execute("UPDATE mission_snapshots SET data = ?, created_at = ? WHERE challenge_id = ?",
                          (json.dumps(snap, ensure_ascii=False), now, new_id))
         else:
-            conn.execute("INSERT INTO challenges VALUES (?, ?, 'user', '', '', '', ?, ?, 'pending', ?, ?, NULL, NULL)",
+            conn.execute("INSERT INTO challenges VALUES (?, ?, 'user', '', '', '', ?, ?, 'open', ?, ?, NULL, NULL)",
                          (new_id, MODE, snap["site_key"], snap["goal"], creator, now))
             conn.execute("INSERT INTO mission_snapshots VALUES (?, ?, ?, ?)",
                          (new_id, challenge.SNAPSHOT_VERSION, json.dumps(snap, ensure_ascii=False), now))
@@ -189,6 +232,26 @@ def _delete_object(store, cid: str, name: str) -> None:
         pass  # 다음 삭제나 운영팀 정리에서 다시 지운다(목록에서는 이미 빠진다)
 
 
+def load_cover(root: Path, ch: dict) -> tuple[bytes, str] | None:
+    name = ch["snapshot"].get("cover")
+    if not name:
+        return None
+    data = _store(root).get(neon_store.object_key(_rel(ch["id"], name)))
+    return (data, _CT.get(name.rsplit(".", 1)[-1], "image/jpeg")) if data else None
+
+
+def publish_pending(root: Path, creator: str) -> int:
+    """D-093 전에 '승인 대기'로 남은 내 챌린지를 공개한다(만든 사람이 내 기록을 열 때). 공개한 수."""
+    if not creator:
+        return 0
+    now = challenge._iso(challenge._now())
+    with challenge._db(root) as conn:
+        n = conn.execute("UPDATE challenges SET status = 'open', created_at = ? WHERE created_by = ? AND mode = ? AND status = 'pending'",
+                         (now, creator, MODE)).rowcount
+        conn.commit()
+    return n or 0
+
+
 def load_image(root: Path, ch: dict, page: int) -> tuple[bytes, str] | None:
     pages = ch["snapshot"]["pages"]
     if not 0 <= page < len(pages):
@@ -201,7 +264,8 @@ def load_image(root: Path, ch: dict, page: int) -> tuple[bytes, str] | None:
 def purge_images(root: Path, ch: dict) -> None:
     """화면 이미지를 저장소에서 지운다(처리방침 4항: 닫거나 지우거나 숨기면 바로)."""
     store = _store(root)
-    for name in ch["snapshot"].get("images") or []:
+    snap = ch["snapshot"]
+    for name in (snap.get("images") or []) + ([snap["cover"]] if snap.get("cover") else []):
         _delete_object(store, ch["id"], name)
 
 

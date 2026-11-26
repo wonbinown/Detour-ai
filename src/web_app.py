@@ -147,7 +147,7 @@ _NO_SYNC = {"challenge_events", "challenge_start", "challenge_result", "challeng
             "image_analyze", "image_result", "image_delete", "fc_intro", "fc_start", "fc_play", "fc_image", "fc_click", "fc_result",
             "lab_try", "lab_try_slot", "lab_vote",  # 공유 체험은 Neon만 읽는다(D-063)
             "static", "healthz", "robots_txt", "ads_txt", "sitemap_xml", "rss_xml", "privacy_page", "terms_page", "contact_page", "about_page",
-            "challenge_hf_raw", "replay_image",  # 사람 챌린지 이미지는 객체 저장소에서 바로 읽는다(D-083)
+            "challenge_hf_raw", "challenge_hf_cover", "replay_image",  # 사람 챌린지 이미지는 객체 저장소에서 바로 읽는다(D-083)
             "job_upload", "job_commit"}  # Sandbox 결과 받기는 저장소에 직접 반영한다(INFRA-01)
 
 
@@ -271,7 +271,7 @@ def _auth_gate():
         if request.method == "POST" and endpoint == "create_diagnosis":
             # 홈에서 주소를 넣고 시작했으면 로그인 뒤 그 주소가 채워진 홈으로 돌아온다(D-041)
             return redirect(url_for("auth_login", next=url_for("index", url=(request.form.get("url") or "")[:500].strip() or None)))
-        return redirect(url_for("auth_login", next=request.full_path.rstrip("?") if request.method == "GET" else None))
+        return redirect(url_for("auth_login", next=request.full_path.rstrip("?") if request.method == "GET" else _same_site_referrer()))
     if request.method == "POST" and endpoint in access.WRITE_ENDPOINTS and not access.can_write():
         abort(403)
     return None
@@ -1804,6 +1804,14 @@ def _participant() -> str | None:
     return "local" if not access.enabled() else None
 
 
+def _same_site_referrer() -> str | None:
+    """POST가 로그인으로 튕기면 그 글을 쓰던 화면으로 돌아오게 한다(같은 사이트 경로만, 입력 내용은 브라우저가 보관: form_draft.js)."""
+    ref = urlparse(request.referrer or "")
+    if ref.netloc != request.host or not ref.path.startswith("/") or ref.path.startswith("//"):
+        return None
+    return ref.path + ("?" + ref.query if ref.query else "")
+
+
 def _challenge_or_404(cid: str, mode: str = "agent_first") -> dict:
     ch = challenge.get(PROJECT_ROOT, cid)
     if not ch:
@@ -2109,7 +2117,7 @@ def _hf_owned_or_404(cid: str) -> dict:
 
 def _hf_editor(ch=None):
     return render_template("challenge_hf_new.html", ch=ch, min_pages=human_challenge.MIN_PAGES, max_pages=human_challenge.MAX_PAGES,
-                           max_image=human_challenge.MAX_IMAGE, note_max=human_challenge.NOTE_MAX, title_max=challenge.TITLE_MAX,
+                           max_image=human_challenge.MAX_IMAGE, max_cover=human_challenge.MAX_COVER, note_max=human_challenge.NOTE_MAX, title_max=challenge.TITLE_MAX,
                            blurb_max=challenge.BLURB_MAX, levels=challenge.LEVELS, daily=human_challenge.DAILY_SUBMITS,
                            raw_urls=[url_for("challenge_hf_raw", cid=ch["id"], page=i) for i in range(len(ch["snapshot"]["pages"]))] if ch else [])
 
@@ -2129,23 +2137,31 @@ def challenge_hf_edit(cid):
     return _hf_editor(ch)
 
 
+HF_REQUEST_LIMIT = 4_300_000  # 화면 여러 장 + 썸네일을 한 번에(Vercel 함수 요청 상한 4.5MB 아래). 앱 기본 상한은 1MB(D-093)
+
+
 @app.route("/challenges/new/screens", methods=["POST"])
 def challenge_hf_submit():
     """편집기(JS)가 보낸 화면 이미지(순서대로)와 표시(JSON). 새로 만들기, 또는 cid가 있으면 승인 전·반려된 내 챌린지 고치기."""
     if not g.get("user"):
         return jsonify(error="로그인해야 만들 수 있습니다.", login=url_for("auth_login", next=url_for("challenge_hf_new"))), 401
+    raw_meta, cid_in = request.form.get("meta") or "{}", request.form.get("cid") or ""
+    if len(raw_meta) > human_challenge.MAX_META or (cid_in and not re.fullmatch(r"ch_[A-Za-z0-9_-]{1,40}", cid_in)):
+        return jsonify(error="보낸 값이 올바르지 않습니다."), 400
     try:
-        meta = json.loads(request.form.get("meta") or "{}")
+        meta = json.loads(raw_meta)
     except ValueError:
         return jsonify(error="보낸 값이 올바르지 않습니다."), 400
     files = [f.read(human_challenge.MAX_IMAGE + 1) for f in request.files.getlist("images")]
+    cover = request.files.get("cover")
     try:
-        cid = human_challenge.submit(PROJECT_ROOT, _participant(), meta, files, (request.form.get("cid") or "")[:40] or None)
+        cid = human_challenge.submit(PROJECT_ROOT, _participant(), meta, files, cid_in or None,
+                                     cover.read(human_challenge.MAX_COVER + 1) if cover else None)
     except challenge.ChallengeError as e:
         return jsonify(error=str(e)), getattr(e, "status", 400) or 400
     platform_db.record_event(PROJECT_ROOT, "challenge_hf_submit", "ok", g.user["id"], cid)
-    flash("제출했습니다. 운영팀이 확인한 뒤 목록에 공개됩니다. 진행 상황은 ‘내 플레이 기록’의 ‘내가 만든 챌린지’에서 볼 수 있습니다.")
-    return jsonify(ok=True, next=url_for("challenges_mine"))
+    flash("공개했습니다. 사람 vs AI 챌린지 목록에 바로 보입니다. 개인정보가 보이거나 길이 틀리면 신고를 받아 숨길 수 있습니다.")
+    return jsonify(ok=True, next=url_for("challenge_intro", cid=cid))
 
 
 @app.route("/c/<cid>/raw/<int:page>")
@@ -2155,6 +2171,18 @@ def challenge_hf_raw(cid, page):
     if not human_challenge.can_view_raw(ch, _participant(), catalog.is_admin(g.get("user"))):
         abort(404)
     got = human_challenge.load_image(PROJECT_ROOT, ch, page) or abort(404)
+    resp = app.response_class(got[0], mimetype=got[1])
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@app.route("/c/<cid>/raw/cover")
+def challenge_hf_cover(cid):
+    """고치기 화면에서 지금 썸네일을 보여 준다(만든 사람·운영팀만)."""
+    ch = challenge.get(PROJECT_ROOT, cid) or abort(404)
+    if not human_challenge.can_view_raw(ch, _participant(), catalog.is_admin(g.get("user"))):
+        abort(404)
+    got = human_challenge.load_cover(PROJECT_ROOT, ch) or abort(404)
     resp = app.response_class(got[0], mimetype=got[1])
     resp.headers["Cache-Control"] = "private, no-store"
     return resp
@@ -2270,6 +2298,8 @@ def admin_challenge_review(cid):
 def challenges_mine():
     challenge.purge_if_due(PROJECT_ROOT)
     who = _participant()
+    if who and g.get("user"):
+        human_challenge.publish_pending(PROJECT_ROOT, who)  # D-093 전 '승인 대기'로 남은 내 챌린지
     created = challenge.created_by(PROJECT_ROOT, who) if who else []
     for c in created:  # 사람이 만든 챌린지(D-083): 반려 이유를 만든 사람에게 보인다
         if c["mode"] == human_challenge.MODE and c["status"] == "rejected":
@@ -2490,6 +2520,10 @@ def challenge_start_image(cid):
     ch = _challenge_or_404(cid)
     if ch["status"] != "open" or not ch["snapshot"]["pages"]:
         abort(404)
+    if ch["mode"] == human_challenge.MODE and (got := human_challenge.load_cover(PROJECT_ROOT, ch)):  # 만든 사람이 넣은 카드 썸네일(D-093)
+        resp = app.response_class(got[0], mimetype=got[1])
+        resp.headers["Cache-Control"] = "public, max-age=600"
+        return resp
     return _send_challenge_shot(ch, 0, cache="public, max-age=600")
 
 
@@ -3890,11 +3924,15 @@ def _image_upload_limit(endpoint, values):
         request.max_content_length = IMAGE_REQUEST_LIMIT
     elif endpoint == "job_upload":
         request.max_content_length = JOB_UPLOAD_LIMIT
+    elif endpoint == "challenge_hf_submit":
+        request.max_content_length = HF_REQUEST_LIMIT
 
 
 @app.errorhandler(413)
 def too_large(_e):
     """요청이 상한보다 크다. 이미지 분석이면 그 화면에 안내(최대 크기), 아니면 일반 안내."""
+    if request.endpoint == "challenge_hf_submit":  # 편집기(JS)는 JSON을 읽는다
+        return jsonify(error="올린 화면이 모두 합쳐 너무 큽니다. 화면 수를 줄이거나 더 작게 캡처해 주세요."), 413
     if request.endpoint == "image_analyze" and feature_on("image_analysis"):
         return render_template("image_analyze.html", error=f"이미지는 {image_ux.MAX_BYTES // (1024 * 1024)}MB 이하만 올릴 수 있습니다.",
                                mine=image_ux.mine(PROJECT_ROOT, _image_owner()), max_mb=image_ux.MAX_BYTES // (1024 * 1024),

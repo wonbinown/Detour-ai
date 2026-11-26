@@ -49,8 +49,12 @@
       li.innerHTML = '<button type="button" class="hf-th-pick" aria-label="' + (i + 1) + '번째 화면 표시하기"><img alt="" src="' + p.thumb + '"></button>' +
         '<span class="hf-th-no">' + (i + 1) + "/" + pages.length + (last ? " 도착" : "") + (p.w < 900 ? " · 모바일" : "") + "</span>" +
         '<span class="hf-th-st">' + (p.box ? "✔ 표시함" : "표시 전") + "</span>" +
-        '<button type="button" class="hf-th-del" aria-label="' + (i + 1) + '번째 화면 지우기">✕</button>';
+        '<button type="button" class="hf-th-del" aria-label="' + (i + 1) + '번째 화면 지우기">✕</button>' +
+        '<span class="hf-th-move"><button type="button" class="hf-th-l" aria-label="' + (i + 1) + '번째 화면을 앞으로"' + (i ? "" : " disabled") + '>‹</button>' +
+        '<button type="button" class="hf-th-r" aria-label="' + (i + 1) + '번째 화면을 뒤로"' + (last ? " disabled" : "") + '>›</button></span>';
       li.querySelector(".hf-th-pick").onclick = function () { go(i); };
+      li.querySelector(".hf-th-l").onclick = function () { moveTo(i, i - 1); };
+      li.querySelector(".hf-th-r").onclick = function () { moveTo(i, i + 1); };
       li.querySelector(".hf-th-del").onclick = function () { pages.splice(i, 1); if (cur >= pages.length) cur = Math.max(0, pages.length - 1); refresh(); };
       li.ondragstart = function (e) { e.dataTransfer.setData("text/plain", String(i)); li.classList.add("drag"); };
       li.ondragend = function () { li.classList.remove("drag"); };
@@ -59,10 +63,16 @@
         e.preventDefault();
         var from = +e.dataTransfer.getData("text/plain"), to = i;
         if (isNaN(from) || from === to) return;
-        var moved = pages.splice(from, 1)[0]; pages.splice(to, 0, moved); cur = to; refresh();
+        moveTo(from, to);
       };
       ol.appendChild(li);
     });
+  }
+  function moveTo(from, to) {  // 순서 바꾸기(버튼·끌기 공통). 표시(네모)는 화면을 따라간다
+    if (to < 0 || to >= pages.length || from === to) return;
+    var moved = pages.splice(from, 1)[0]; pages.splice(to, 0, moved); cur = to; refresh();
+    var b = document.querySelector('#hf-thumbs li[data-i="' + to + '"] ' + (to < from ? ".hf-th-l" : ".hf-th-r"));
+    if (b && !b.disabled) b.focus();
   }
 
   // ── 무대: 화면 + 가린 곳 + 네모 ──
@@ -169,15 +179,112 @@
     p.masks.forEach(function (m) { x.fillRect(m[0], m[1], m[2], m[3]); });
     return url ? c.toDataURL("image/jpeg", q) : c;
   }
-  function blobOf(p) {
+  // 한 번에 보내는 양은 서버·호스팅 상한(4.3MB) 아래로: 화면 수로 나눈 몫에 맞춰 화질을, 그래도 크면 크기를 줄인다(좌표는 원본 픽셀 비율로 맞춤)
+  var TOTAL = 3900000;
+  function blobOf(p, cap) {
     var c = render(p);
     var tryQ = function (q) {
       return new Promise(function (ok) { c.toBlob(ok, "image/jpeg", q); }).then(function (b) {
-        return b.size <= MAX_BYTES || q < 0.5 ? b : tryQ(q - 0.15);
+        if (b.size <= cap) return b;
+        if (q > 0.5) return tryQ(q - 0.12);
+        if (c.width <= 640) return b;
+        var s = document.createElement("canvas"); s.width = Math.round(c.width * 0.8); s.height = Math.round(c.height * 0.8);
+        s.getContext("2d").drawImage(c, 0, 0, s.width, s.height); c = s;
+        return tryQ(0.7);
       });
     };
-    return tryQ(0.85);
+    return tryQ(0.85).then(function (b) { return { blob: b, k: c.width / p.w }; });
   }
+
+  // ── 카드 썸네일(선택): 가로 640px JPEG로 줄여 이미지 정보를 버린다 ──
+  var cover = null, keepCover = false;
+  function setCover(c) {
+    var box = $("hf-cover-img");
+    if (!c) { cover = null; keepCover = false; box.innerHTML = "<span>첫 화면</span>"; $("hf-cover-del").hidden = true; return; }
+    // 카드 비율(16:10) 640×400으로 위쪽 기준 맞춰 자른다(짧은 그림은 가운데에 두고 바탕을 칠한다)
+    var t = document.createElement("canvas"), x = t.getContext("2d"), k = Math.max(640 / c.width, 400 / c.height);
+    t.width = 640; t.height = 400; x.fillStyle = "#F4F1EA"; x.fillRect(0, 0, 640, 400);
+    if (c.height * (640 / c.width) < 400) k = 640 / c.width;
+    var dw = c.width * k, dh = c.height * k;
+    x.drawImage(c, (640 - dw) / 2, dh < 400 ? (400 - dh) / 2 : 0, dw, dh);
+    cover = t; keepCover = false;
+    box.innerHTML = ""; var im = new Image(); im.alt = "카드 썸네일 미리보기"; im.src = t.toDataURL("image/jpeg", 0.8); box.appendChild(im);
+    $("hf-cover-del").hidden = false;
+  }
+  function coverBlob() {
+    if (!cover) return Promise.resolve(null);
+    var max = +form.dataset.maxCover || 400000;
+    var tryQ = function (q) {
+      return new Promise(function (ok) { cover.toBlob(ok, "image/jpeg", q); }).then(function (b) { return b.size <= max || q < 0.4 ? b : tryQ(q - 0.15); });
+    };
+    return tryQ(0.82);
+  }
+  $("hf-cover-file").onchange = function () {
+    var f = this.files[0]; this.value = "";
+    if (!f || !/^image\/(png|jpeg|webp)$/.test(f.type)) { if (f) err("썸네일은 PNG·JPEG·WebP만 됩니다."); return; }
+    var u = URL.createObjectURL(f);
+    loadImage(u).then(function (img) { URL.revokeObjectURL(u); setCover(fromImage(img)); }, function () { err("썸네일을 읽지 못했습니다."); });
+  };
+  $("hf-cover-cur").onclick = function () {
+    var p = pages[cur]; if (!p) return err("화면을 먼저 올려 주세요.");
+    if (cur === pages.length - 1 && pages.length > 1 && !confirm("도착 화면에는 답이 보입니다. 그래도 썸네일로 쓸까요?")) return;
+    setCover(render(p));
+  };
+  $("hf-cover-del").onclick = function () { setCover(null); };
+
+  // ── 로그인으로 넘어가도 쓰던 내용이 남도록: 화면(가리기 전 원본)·표시·글을 이 브라우저(IndexedDB)에 잠시 둔다 ──
+  var DRAFT_KEY = "hf-draft";
+  function idb() {
+    return new Promise(function (ok, no) {
+      if (!window.indexedDB) return no();
+      var r = indexedDB.open("detour-drafts", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("d"); };
+      r.onsuccess = function () { ok(r.result); }; r.onerror = no;
+    });
+  }
+  function idbDo(mode, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (ok, no) {
+        var tx = db.transaction("d", mode), st = tx.objectStore("d"), req = fn(st);
+        tx.oncomplete = function () { ok(req && req.result); }; tx.onerror = no;
+      });
+    });
+  }
+  function toBlob(c) { return new Promise(function (ok) { c.toBlob(ok, "image/png"); }); }
+  function saveDraft() {
+    if (form.dataset.cid) return Promise.resolve();
+    return Promise.all(pages.map(function (p) { return toBlob(p.canvas); }).concat([cover ? toBlob(cover) : null])).then(function (bl) {
+      var d = { at: Date.now(), url: $("hf-url").value, goal: $("hf-goal").value, title: $("hf-title").value, blurb: $("hf-blurb").value,
+        cover: bl.pop(), pages: pages.map(function (p, i) { return { img: bl[i], box: p.box, masks: p.masks, note: p.note }; }) };
+      return idbDo("readwrite", function (st) { return st.put(d, DRAFT_KEY); });
+    }).catch(function () {});
+  }
+  function dropDraft() { return idbDo("readwrite", function (st) { return st.delete(DRAFT_KEY); }).catch(function () {}); }
+  function restoreDraft() {
+    return idbDo("readonly", function (st) { return st.get(DRAFT_KEY); }).then(function (d) {
+      if (!d || Date.now() - d.at > 864e5) return false;
+      ["url", "goal", "title", "blurb"].forEach(function (k) { if (!$("hf-" + k).value) $("hf-" + k).value = d[k] || ""; });
+      return d.pages.reduce(function (pr, pg) {
+        return pr.then(function () {
+          var u = URL.createObjectURL(pg.img);
+          return loadImage(u).then(function (img) { URL.revokeObjectURL(u); addPage(fromImage(img), pg.box, pg.note); var p = pages[pages.length - 1]; p.masks = pg.masks || []; p.thumb = render(p, 0.5, true); });
+        });
+      }, Promise.resolve()).then(function () {
+        if (!d.cover) return;
+        var u = URL.createObjectURL(d.cover);
+        return loadImage(u).then(function (img) { URL.revokeObjectURL(u); setCover(fromImage(img)); });
+      }).then(function () {
+        document.querySelectorAll("[data-count-for]").forEach(function (el) { $(el.dataset.countFor).dispatchEvent(new Event("input")); });
+        return true;
+      });
+    }).catch(function () { return false; });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-testid="hf-login"] a'), function (a) {
+    a.addEventListener("click", function (e) {  // 위쪽 로그인·가입 버튼: 쓰던 것이 있으면 저장하고 넘어간다
+      if (!pages.length && !$("hf-goal").value) return;
+      e.preventDefault(); saveDraft().then(function () { location.href = a.href; });
+    });
+  });
 
   // ── 미리 플레이(기록 없음) ──
   var play = { i: 0, t0: 0, miss: 0, timer: null };
@@ -224,17 +331,31 @@
     var miss = pages.map(function (p, i) { return p.box ? null : i + 1; }).filter(Boolean);
     if (miss.length) { go(miss[0] - 1); return err(miss.join(", ") + "번째 화면에 누른 곳(도착 화면은 답이 보이는 곳)을 표시해 주세요."); }
     if (!$("hf-pii").checked) return err("개인정보가 보이는 화면이 없는지 확인하고 체크해 주세요.");
-    var btn = $("hf-submit"); btn.disabled = true; btn.textContent = "올리는 중…";
-    Promise.all(pages.map(blobOf)).then(function (blobs) {
+    var btn = $("hf-submit");
+    if (form.dataset.loggedIn !== "1") {  // 로그인 전: 쓰던 것을 저장하고 로그인으로(돌아오면 그대로 불러온다)
+      err("로그인해야 제출할 수 있습니다. 쓰던 내용은 이 브라우저에 저장해 두고 로그인 화면으로 갑니다.");
+      saveDraft().then(function () { location.href = $("hf-login-next").value; });
+      btn.disabled = false; return;
+    }
+    btn.disabled = true; btn.textContent = "올리는 중…";
+    coverBlob().then(function (cb) {
+      var cap = Math.min(MAX_BYTES, Math.floor((TOTAL - (cb ? cb.size : 0)) / pages.length));
+      return Promise.all(pages.map(function (p) { return blobOf(p, cap); })).then(function (out) { return { out: out, cb: cb }; });
+    }).then(function (o) {
       var fd = new FormData();
-      fd.append("meta", JSON.stringify({ url: url, goal: goal, title: $("hf-title").value, blurb: $("hf-blurb").value, pii_confirmed: true,
-        pages: pages.map(function (p) { return { box: p.box, note: p.note }; }) }));
+      fd.append("meta", JSON.stringify({ url: url, goal: goal, title: $("hf-title").value, blurb: $("hf-blurb").value, pii_confirmed: true, keep_cover: keepCover,
+        pages: pages.map(function (p, i) { var k = o.out[i].k; return { box: p.box.map(function (v) { return Math.round(v * k); }), note: p.note }; }) }));
       if (form.dataset.cid) fd.append("cid", form.dataset.cid);
-      blobs.forEach(function (b, i) { fd.append("images", b, (i + 1) + ".jpg"); });
+      o.out.forEach(function (x, i) { fd.append("images", x.blob, (i + 1) + ".jpg"); });
+      if (o.cb) fd.append("cover", o.cb, "cover.jpg");
       return fetch(form.dataset.submit, { method: "POST", body: fd, credentials: "same-origin" });
-    }).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); }).then(function (res) {
-      if (res.j.ok) { location.href = res.j.next; return; }
-      if (res.s === 401 && res.j.login) { err("로그인해야 제출할 수 있습니다. 로그인 화면으로 갑니다(올린 화면은 다시 올려야 합니다)."); setTimeout(function () { location.href = res.j.login; }, 1500); return; }
+    }).then(function (r) {  // 호스팅이 막은 응답(413 등)은 JSON이 아니다: 상태로 안내한다
+      return r.json().then(function (j) { return { s: r.status, j: j }; }, function () {
+        return { s: r.status, j: { error: r.status === 413 ? "올린 화면이 모두 합쳐 너무 큽니다. 화면 수를 줄여 주세요." : "서버 오류(" + r.status + ")로 제출하지 못했습니다. 잠시 뒤 다시 시도해 주세요." } };
+      });
+    }).then(function (res) {
+      if (res.j.ok) { dropDraft().then(function () { location.href = res.j.next; }); return; }
+      if (res.s === 401 && res.j.login) { err("로그인이 풀렸습니다. 쓰던 내용은 저장해 두고 로그인 화면으로 갑니다."); saveDraft().then(function () { location.href = res.j.login; }); return; }
       err(res.j.error || "제출하지 못했습니다.");
     }).catch(function () { err("네트워크 오류로 제출하지 못했습니다. 다시 시도해 주세요."); })
       .then(function () { btn.disabled = false; btn.textContent = form.dataset.cid ? "고쳐서 다시 제출" : "제출하기"; });
@@ -260,6 +381,14 @@
           });
         });
       });
-    }, Promise.resolve()).then(refresh, function () { err("저장된 화면을 불러오지 못했습니다. 새로 올려 주세요."); });
-  } else refresh();
+    }, Promise.resolve()).then(function () {
+      if (!ex.cover) return;
+      return loadImage(ex.cover).then(function (img) { setCover(fromImage(img)); keepCover = true; }, function () {});
+    }).then(refresh, function () { err("저장된 화면을 불러오지 못했습니다. 새로 올려 주세요."); });
+  } else restoreDraft().then(function (ok) {
+    refresh();
+    if (!ok) return;
+    $("hf-hint").textContent = "로그인 전에 쓰던 내용을 불러왔습니다. 확인하고 제출하세요.";
+    if (form.dataset.loggedIn === "1") dropDraft();
+  });
 })();

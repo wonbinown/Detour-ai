@@ -201,6 +201,7 @@
   {% if not public_page %}</div></div>{% endif %}
   <script src="{{ url_for('static', filename='app.js') }}"></script>
   <script src="{{ url_for('static', filename='motion.js') }}"></script>
+  <script src="{{ url_for('static', filename='form_draft.js') }}" data-user="{{ '1' if current_user or not auth_on else '' }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

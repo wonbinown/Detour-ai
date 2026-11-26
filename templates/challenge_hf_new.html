@@ -2,7 +2,7 @@
 {% block title %}{{ '챌린지 고치기' if ch else '챌린지 만들기' }} — DETOUR AI{% endblock %}
 {% block content %}
 {# 사람이 먼저 만드는 챌린지(CHALLENGE-03, D-083) 편집기. 화면 처리(줄이기·가리기·이미지 정보 지우기)와 표시는 브라우저에서 하고,
-   서버는 형식·크기·과제 규칙을 다시 검사한 뒤 '승인 대기'로 저장한다. 입력칸 안 예시 문구는 쓰지 않는다(입력된 값처럼 보여서) #}
+   서버는 형식·크기·과제 규칙을 다시 검사한 뒤 바로 공개한다(D-093). 입력칸 안 예시 문구는 쓰지 않는다(입력된 값처럼 보여서) #}
 <link rel="stylesheet" href="{{ url_for('static', filename='challenge_hf.css') }}">
 <div class="hfx">
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('challenges_page') }}">사람 vs AI 챌린지</a><span aria-hidden="true">›</span><span>{{ '챌린지 고치기' if ch else '챌린지 만들기' }}</span></nav>
@@ -16,7 +16,7 @@
     <li><span class="hfx-how-no">1</span><b>목표 정하기</b><span>무엇을 찾으면 끝나는지 한 문장으로</span></li>
     <li><span class="hfx-how-no">2</span><b>화면 올리기</b><span>찍은 순서대로 2~{{ max_pages }}장</span></li>
     <li><span class="hfx-how-no">3</span><b>누른 곳 표시</b><span>화면마다 다음으로 누른 버튼 하나</span></li>
-    <li><span class="hfx-how-no">4</span><b>미리 해 보고 제출</b><span>운영팀 확인 뒤 공개</span></li>
+    <li><span class="hfx-how-no">4</span><b>미리 해 보고 제출</b><span>제출하면 바로 공개</span></li>
   </ol>
 </header>
 
@@ -31,8 +31,9 @@
 {% endif %}
 
 <form id="hf" class="hf" novalidate data-max-pages="{{ max_pages }}" data-min-pages="{{ min_pages }}" data-max-image="{{ max_image }}"
-      data-note-max="{{ note_max }}" data-submit="{{ url_for('challenge_hf_submit') }}" data-cid="{{ ch.id if ch else '' }}">
+      data-note-max="{{ note_max }}" data-max-cover="{{ max_cover }}" data-logged-in="{{ '1' if current_user or not auth_on else '' }}" data-submit="{{ url_for('challenge_hf_submit') }}" data-cid="{{ ch.id if ch else '' }}">
 
+  <input type="hidden" id="hf-login-next" value="{{ url_for('auth_login', next=request.path) }}">
   <section class="hfx-card" aria-labelledby="hf-info-h">
     <div class="hfx-card-head"><span class="hfx-step">1</span><div><h2 id="hf-info-h">목표 정하기</h2>
       <p>참여자가 화면을 보기 전에 읽는 문장입니다. 도착하면 끝났다는 것을 알 수 있게 적어 주세요.</p></div></div>
@@ -66,7 +67,21 @@
       <span>PNG·JPEG·WebP · 컴퓨터 화면 전체 캡처(가로 1280px 정도)가 가장 잘 보입니다</span>
     </label>
     <ol class="hf-thumbs" id="hf-thumbs" aria-label="올린 화면(끌어서 순서 바꾸기)"></ol>
-    <p class="hfx-help" id="hf-thumbs-help" hidden>썸네일을 끌어서 순서를 바꿀 수 있습니다. 큰 이미지는 가로 1600px로 줄이고, 위치 정보 같은 이미지 정보는 지운 뒤 올립니다.</p>
+    <p class="hfx-help" id="hf-thumbs-help" hidden>‹ › 버튼을 누르거나 끌어서 순서를 바꿀 수 있습니다. 큰 이미지는 가로 1600px로 줄이고, 위치 정보 같은 이미지 정보는 지운 뒤 올립니다.</p>
+
+    <div class="hf-cover" data-testid="hf-cover">
+      <div class="hf-cover-img" id="hf-cover-img"><span>첫 화면</span></div>
+      <div class="hf-cover-txt">
+        <b>목록 카드 썸네일 <span class="hfx-opt">선택</span></b>
+        <p class="hfx-help">챌린지 목록 카드에 보일 그림입니다. 넣지 않으면 첫 화면이 보입니다. 답이 보이는 도착 화면은 넣지 마세요.</p>
+        <p class="hf-cover-acts">
+          <label class="btn line sm" for="hf-cover-file">그림 고르기</label>
+          <input id="hf-cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <button type="button" class="btn line sm" id="hf-cover-cur">지금 화면으로</button>
+          <button type="button" class="btn line sm" id="hf-cover-del" hidden>썸네일 빼기</button>
+        </p>
+      </div>
+    </div>
   </section>
 
   <section class="hfx-card" aria-labelledby="hf-mark-h">
@@ -99,7 +114,7 @@
     <div class="hfx-submit">
       <button type="button" class="btn line" id="hf-preview">미리 플레이</button>
       <label class="hf-check"><input type="checkbox" id="hf-pii"> <span>이름·전화번호·주소·로그인한 화면처럼 개인정보가 보이는 화면이 없습니다. 보이는 곳은 ‘가리기’로 가렸습니다.</span></label>
-      <p class="hfx-help">제출하면 운영팀이 확인한 뒤 공개합니다. 공개되면 누구나 이 화면들을 볼 수 있고, 신고가 들어오면 숨길 수 있습니다. 하루 {{ daily }}개까지 만들 수 있습니다.</p>
+      <p class="hfx-help">제출하면 바로 목록에 공개됩니다. 누구나 이 화면들을 볼 수 있고, 신고가 들어오면 숨길 수 있습니다. 하루 {{ daily }}개까지 만들 수 있습니다.</p>
       <button type="submit" class="btn amber hfx-go" id="hf-submit">{{ '고쳐서 다시 제출' if ch else '제출하기' }}</button>
       <p class="hf-error" id="hf-error" role="alert"></p>
     </div>
@@ -117,6 +132,6 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script>window.HF_EXISTING = {{ ({'pages': ch.snapshot.pages, 'raw': raw_urls} if ch else None)|tojson }};</script>
+<script>window.HF_EXISTING = {{ ({'pages': ch.snapshot.pages, 'raw': raw_urls, 'cover': url_for('challenge_hf_cover', cid=ch.id) if ch.snapshot.cover else None} if ch else None)|tojson }};</script>
 <script src="{{ url_for('static', filename='challenge_hf.js') }}"></script>
 {% endblock %}
