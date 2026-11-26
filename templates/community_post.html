@@ -2,6 +2,15 @@
 {% block title %}{{ post.title }} — UX 커뮤니티 · DETOUR AI{% endblock %}
 {% block description %}{{ (post.summary or post.body)|replace('\n', ' ')|truncate(160, True, '…') }}{% endblock %}
 {% block og_type %}article{% endblock %}
+{% block og_image %}{{ site_url }}{{ post_image or url_for('static', filename='og.png') }}{% endblock %}
+{% block jsonld %}<script type="application/ld+json">{{ {"@context": "https://schema.org", "@graph": [
+  {"@type": "Article", "headline": post.title[:110], "description": (post.summary or post.body or "")|replace("\n", " ")|truncate(160, True, "…"),
+   "image": [site_url ~ (post_image or url_for('static', filename='og.png'))], "datePublished": post.published_at or post.created_at,
+   "dateModified": post.updated_at or post.published_at or post.created_at, "inLanguage": "ko-KR", "mainEntityOfPage": canonical_url,
+   "author": {"@type": "Organization", "name": site_name, "url": site_url ~ "/"}, "publisher": {"@id": site_url ~ "/#org", "@type": "Organization", "name": site_name}},
+  {"@type": "BreadcrumbList", "itemListElement": [
+   {"@type": "ListItem", "position": 1, "name": "UX 커뮤니티", "item": site_url ~ url_for('community_page')},
+   {"@type": "ListItem", "position": 2, "name": post.title[:110], "item": canonical_url}]}]}|tojson }}</script>{% endblock %}
 {% block content %}
 {# 글 상세(D-051·D-053). 내부 메모는 운영팀에게만, 공개 글에도 보이지 않는다.
    운영팀 표시(글·댓글)는 역할(플랫폼 관리자)로만 정한다 — 이름으로 고를 수 없다. #}

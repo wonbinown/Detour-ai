@@ -1272,3 +1272,9 @@ SDK timeout은 바이트 사이 대기 한도라 전체 시간을 막지 못했�
   일부는 '채워지면 이렇게 보여요(예시)' 흐린 견본(가상 이름 shop.example 등, aria-hidden — 실제 기록처럼 보이거나 읽히지 않게).
 - **안 한 것**: 사이트 탐색(D-087, 다른 세션), 챌린지 화면(챌린지 담당), 메인(home)은 손대지 않았다. 과제 기록 행 썸네일은 화면 캡처가 커서(20장/쪽) 넣지 않았다.
 - **확인**: tests/test_pages_d091.py, 로컬 서버 화면(데스크톱·모바일) 확인.
+## D-094 (2026-11-26) 검색·공유 보강: 공유 그림, 메인 제목, 구조화 데이터, 운영팀 데모 챌린지 색인
+- 공유 그림(og:image)이 없어 카카오톡·SNS 미리보기에 그림이 없었다. 기본 그림 `static/og.png`(1200×630, A·I 꼬마)를 두고,
+  글은 본문 첫 그림, 사이트 탐색 상세는 대표 저장 화면, 챌린지 소개는 시작 화면을 쓴다. twitter:card는 summary_large_image.
+- 메인 탭 제목을 'DETOUR AI'에서 'DETOUR AI — 사람 vs AI 웹사이트 길찾기 챌린지 · UX 진단'으로(검색어가 들어가게). 다른 앱 화면은 그대로 'DETOUR AI'.
+- JSON-LD: 메인 WebSite·Organization, 글 Article·BreadcrumbList, 사이트 상세 BreadcrumbList(`tojson`으로 넣어 스크립트 탈출 없음).
+- 운영팀 데모 챌린지 소개 5개만 검색 색인과 사이트맵에 넣는다(g.index_ok). 광고는 여전히 없음(AD_ENDPOINTS 밖), 사용자 제작 챌린지는 계속 noindex.

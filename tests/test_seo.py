@@ -192,7 +192,7 @@ class AdsensePagePolicyTest(SeoTest):
         post = community_hub.get_post(self.root, self.seeded[0])
         self.assertTrue(self.page(f"/community/p/{post['slug']}")[3].startswith(post["title"][:10].replace("'", "&#39;")))
         self.assertEqual(self.page("/about")[3], "소개 — DETOUR AI")
-        self.assertEqual(self.page("/")[3], "DETOUR AI")
+        self.assertTrue(self.page("/")[3].startswith("DETOUR AI — 사람 vs AI"))  # 메인은 검색어가 들어간 제목(D-094)
         self.assertEqual(self.page("/auth/login")[3], "DETOUR AI")
 
     def test_about_page_is_public_and_in_sitemap(self):

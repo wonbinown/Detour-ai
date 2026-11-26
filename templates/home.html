@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% from "_route.html" import route %}
 {% set public_page = True %}
-{% block title %}DETOUR AI — 사람 vs AI 웹 탐색 챌린지{% endblock %}
+{% block title %}DETOUR AI — 사람 vs AI 웹사이트 길찾기 챌린지 · UX 진단{% endblock %}
+{% block jsonld %}<script type="application/ld+json">{{ {"@context": "https://schema.org", "@graph": [
+  {"@type": "WebSite", "@id": site_url ~ "/#website", "url": site_url ~ "/", "name": site_name, "inLanguage": "ko-KR", "description": site_description},
+  {"@type": "Organization", "@id": site_url ~ "/#org", "name": site_name, "url": site_url ~ "/", "logo": site_url ~ url_for('static', filename='favicon.png')}]}|tojson }}</script>{% endblock %}
 {% block body_attr %} class="is-home"{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='home.css') }}">{% endblock %}
 {% block bleed %}

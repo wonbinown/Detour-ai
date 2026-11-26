@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% block title %}사람 vs AI 챌린지 — DETOUR AI{% endblock %}
+{% block title %}{{ title }} — 사람 vs AI 챌린지 · DETOUR AI{% endblock %}
+{% block description %}{{ ch.site_key }}에서 ‘{{ ch.snapshot.goal|truncate(80, True, '…') }}’ — AI가 실제로 지나간 저장 화면 위에서 같은 목적지를 {{ seconds }}초 안에 찾아보세요.{% if blurb %} {{ blurb }}{% endif %}{% endblock %}
+{% block og_image %}{{ site_url }}{{ url_for('challenge_start_image', cid=ch.id) }}{% endblock %}
 {% block body_attr %} class="is-challenge"{% endblock %}
 {% block content %}
 {% set snap = ch.snapshot %}

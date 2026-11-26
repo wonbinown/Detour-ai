@@ -18,7 +18,9 @@
   <meta property="og:title" content="{% filter trim %}{% block title %}DETOUR AI{% endblock %}{% endfilter %}">
   <meta property="og:description" content="{{ self.description()|trim }}">
   <meta property="og:url" content="{{ canonical_url }}">
-  <meta name="twitter:card" content="summary">
+  {# 공유 미리보기 그림(D-094): 글·사이트·챌린지는 실제 저장 화면, 나머지는 대표 그림 #}
+  <meta property="og:image" content="{% filter trim %}{% block og_image %}{{ site_url }}{{ url_for('static', filename='og.png') }}{% endblock %}{% endfilter %}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="naver-site-verification" content="{{ naver_site_verification }}">
   {# Google AdSense(광고). 허용 도메인은 server_config.CSP, 쿠키 고지는 개인정보 처리방침 1·6항.
      글·소개처럼 읽을 내용이 있는 화면에만 싣는다(D-072, web_app.AD_ENDPOINTS). 로그인·빈 화면·오류 화면에는 싣지 않는다 #}
@@ -30,6 +32,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='motion.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ac.css') }}">
   {% block head %}{% endblock %}
+  {% block jsonld %}{% endblock %}
   {# 첫 그리기 직전(pagereveal)을 가장 먼저 듣는다(D-026): (1) 본문 끝 motion.js보다 먼저 오면 이벤트를 보관해 이어받게 한다
      (2) POST 뒤 이동처럼 전환이 취소될 때 브라우저가 만든 약속의 거부를 받아 둔다(받지 않으면 오류로 찍혔다) #}
   <script>addEventListener("pagereveal", function (e) { window.__detourReveal = e; var v = e.viewTransition; if (v) { ["ready", "finished", "updateCallbackDone"].forEach(function (k) { if (v[k]) v[k].catch(function () {}); }); var f = window.navigation && navigation.activation && navigation.activation.from; if (f && f.url && new URL(f.url).pathname === location.pathname) v.skipTransition(); } });</script>

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ site.name if site else '사이트' }} — 사이트 탐색 · DETOUR AI{% endblock %}
 {% block description %}{% if site %}{{ site.name }}({{ site.domain }})에서 AI가 실제로 간 길과 도착 화면, 같은 화면으로 도전하는 챌린지, 관찰 글과 공개 진단.{% if site.description %} {{ site.description|replace('\n', ' ') }}{% endif %}{% else %}{{ site_description }}{% endif %}{% endblock %}
+{% block og_image %}{% if view and view.img and view.img.src.startswith('/') %}{{ site_url }}{{ view.img.src }}{% else %}{{ site_url }}{{ url_for('static', filename='og.png') }}{% endif %}{% endblock %}
+{% block jsonld %}{% if site %}<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+   {"@type": "ListItem", "position": 1, "name": "사이트 탐색", "item": site_url ~ url_for('explore_page')},
+   {"@type": "ListItem", "position": 2, "name": site.name, "item": canonical_url}]}|tojson }}</script>{% endif %}{% endblock %}
 {% block content %}
 {# 사이트별 기록(D-049 → 재설계 D-087): 사이트 모습 → AI가 해 본 일(길·도착 화면) → 직접 도전 → 글 → 공개 진단 → 새 진단.
    과제 하나의 결과를 사이트 전체 품질로 넓히지 않는다 — 점수·순위를 만들지 않는다. 실행 조건 같은 기술 정보는 '기록 자세히'에. #}

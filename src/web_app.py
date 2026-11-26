@@ -1698,7 +1698,7 @@ def community_post(slug):
     # 운영팀 표시는 역할로만(플랫폼 관리자). 이름으로 고를 수 없다
     authors = {c["author_id"] for t in threads for c in [t, *t["replies"]]}
     team_ids = {a for a in authors if catalog.is_admin(platform_db.get_user(PROJECT_ROOT, a))}
-    return render_template("community_post.html", post=post, sections=sections, is_team=is_team,
+    return render_template("community_post.html", post=post, post_image=explore_view.first_post_image(post.get("body") or ""), sections=sections, is_team=is_team,
                            can_edit=community_hub.can_edit_post(post, g.get("user"), is_team),
                            can_delete=community_hub.can_delete_post(post, g.get("user"), is_team),
                            related=community_hub.related_posts(PROJECT_ROOT, post), related_diags=diags, related_site=site,
@@ -2436,6 +2436,7 @@ def challenge_new(diagnosis_id):
 def challenge_intro(cid):
     challenge.purge_if_due(PROJECT_ROOT)
     ch = _challenge_or_404(cid)
+    g.index_ok = ch["status"] == "open" and challenge.is_seeded(ch)  # 운영팀 데모만 검색에(사용자 제작은 제외, D-094)
     return render_template("challenge_intro.html", ch=ch, personas=challenge.PERSONAS, can_play=bool(_participant()),
                            seconds=challenge.time_limit(ch["snapshot"]), retention=challenge.RETENTION_DAYS, title=challenge.display_title(ch),
                            blurb=challenge.display_blurb(ch), level=challenge.level_info(ch["snapshot"]), crowd=challenge_stats.crowd(PROJECT_ROOT, ch),
@@ -4288,7 +4289,7 @@ def _site_url() -> str:
 @app.context_processor
 def _seo_context():
     # canonical_url: 검색 대표 주소(SEO-01). 검색어·쪽 번호(?q=, ?page=)는 같은 페이지로 본다
-    return {"site_name": SITE_NAME, "site_description": SITE_DESCRIPTION,
+    return {"site_name": SITE_NAME, "site_description": SITE_DESCRIPTION, "site_url": _site_url(),
             "naver_site_verification": NAVER_SITE_VERIFICATION,
             "site_operator": SITE_OPERATOR, "site_contact": SITE_CONTACT,
             "canonical_url": _site_url() + request.path}
@@ -4306,9 +4307,10 @@ INDEX_ENDPOINTS = AD_ENDPOINTS | {"contact_page", "privacy_page", "terms_page", 
 def _page_policy():
     endpoint = request.endpoint or ""
     thin = bool(g.get("thin_page"))
+    indexed = endpoint in INDEX_ENDPOINTS or bool(g.get("index_ok"))  # index_ok: 운영팀 데모 챌린지 소개(D-094, 광고는 없음)
     return {"show_ads": endpoint in AD_ENDPOINTS and not thin and not g.get("no_ads"),
-            "noindex": endpoint not in INDEX_ENDPOINTS or thin,
-            "titled_page": endpoint in INDEX_ENDPOINTS and endpoint != "index"}
+            "noindex": not indexed or thin,
+            "titled_page": indexed}
 
 
 @app.route("/about")
@@ -4384,6 +4386,10 @@ def sitemap_xml():
                 entries.append((url_for("explore_site", host=k), rec.get("run_date") or None, "0.6"))
     except Exception:  # noqa: BLE001
         app.logger.exception("사이트맵: 커뮤니티 저장소를 읽지 못해 고정 페이지만 냄")
+    try:  # 운영팀 데모 챌린지 소개(D-094): 코드와 함께 배포된 기록이라 늘 읽을 내용이 있다
+        entries += [(url_for("challenge_intro", cid="ch_demo_" + d["slug"]), None, "0.6") for d in challenge.demo_seeds()]
+    except Exception:  # noqa: BLE001
+        app.logger.exception("사이트맵: 데모 챌린지를 읽지 못함")
     urls = "".join(f"<url><loc>{escape(base + path)}</loc>" + (f"<lastmod>{escape(mod)}</lastmod>" if mod else "")
                    + f"<priority>{pr}</priority></url>" for path, mod, pr in entries)
     body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
