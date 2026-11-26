@@ -40,34 +40,6 @@
 
 {% set rp_title = '다리 달린 AI가 진짜 사이트를 써 봤어요' %}{% include "_replay.html" %}
 
-{% if stories %}
-<section class="xr" aria-labelledby="xr-h" data-testid="explore-stories">
-  <header class="xr-top">
-    <h2 id="xr-h">오늘의 탐색 노선</h2>
-    <p>AI가 실제로 누른 순서를 노선도로 그렸습니다. 정거장 하나가 클릭 한 번이고, 끝에 도착한 화면이 붙어 있습니다. 노선은 매일 바뀝니다.</p>
-    <ul class="xr-legend" aria-label="노선도 보는 법">
-      <li><i class="s-click"></i>누른 메뉴</li><li><i class="s-again"></i>같은 메뉴 다시</li><li><i class="s-same"></i>화면 그대로</li>
-      <li><i class="s-guard"></i>안전을 위해 안 누름</li><li><i class="s-end-reached"></i>도착</li>
-    </ul>
-  </header>
-  <ol class="xr-list">{% for st in stories %}{% set t = st.task %}
-    <li class="xr-row">
-      <a class="xr-link" href="{{ url_for('explore_site', host=st.site.key) }}#walk-{{ st.idx + 1 }}">
-        <span class="xr-meta">
-          <span class="xr-no">노선 {{ '%02d'|format(loop.index) }}</span>
-          <span class="xr-site c-{{ st.site.category }}"><i aria-hidden="true"></i>{{ st.site.name }}</span>
-          <span class="xr-kind k-{{ 'stuck' if st.tag == 'AI도 헤맨 순간' else ('quick' if st.tag == '한 번에 찾은 길' else 'walk') }}">{{ st.tag }}</span>
-        </span>
-        <span class="xr-goal">{{ t.goal.rstrip('.') }}</span>
-        <span class="xr-stat">클릭 {{ t.clicks }}번 · {{ t.seconds }}초</span>
-        <ol class="xr-line" aria-label="AI가 누른 순서">{% for s in st.route %}
-          <li class="s-{{ s.k }}"><i aria-hidden="true"></i><span>{{ s.label }}</span></li>{% endfor %}
-        </ol>
-        <span class="xr-ticket"><small>도착 화면</small><img src="{{ url_for('explore_ops_image', name=t.final_img) }}" alt="{{ st.site.name }}에서 AI가 멈춘 화면" loading="lazy" width="1280" height="800"></span>
-      </a>
-    </li>{% endfor %}</ol>
-</section>
-{% endif %}
 
 <section class="xv-find" aria-labelledby="xv-find-h">
   {% if purposes %}
@@ -109,14 +81,14 @@
   {% else %}
   <div class="xv-empty" data-testid="explore-empty">
     <p><b>{% if args.q %}‘{{ args.q }}’에 맞는 사이트가 없습니다.{% else %}조건에 맞는 사이트가 없습니다.{% endif %}</b> 다른 조건으로 찾거나, 이 사이트를 직접 진단해 보세요.</p>
-    <a class="me-btn" href="{{ url_for('explore_page') }}">조건 지우기</a> <a class="me-btn primary" href="{{ url_for('diagnoses_page') }}#new">새 진단 시작</a></div>
+    <a class="me-btn" href="{{ url_for('explore_page') }}">조건 지우기</a> <a class="me-btn primary" href="{{ url_for('diagnosis_new') }}">새 진단 시작</a></div>
   {% endif %}
 </section>
 
 {% if picks %}
 <section class="xv-play" aria-labelledby="xv-play-h" data-testid="explore-challenges">
-  <div class="xv-sec-head row"><h2 id="xv-play-h">직접 찾아보세요</h2><a class="text-link" href="{{ url_for('challenges_page') }}">모든 챌린지</a></div>
-  <p class="xv-sub">AI가 간 바로 그 화면 위에서 같은 목적지를 찾아보는 게임입니다. 로그인 없이 할 수 있습니다.</p>
+  <div class="xv-sec-head row"><h2 id="xv-play-h">같은 화면으로 만든 챌린지</h2><a class="text-link" href="{{ url_for('challenges_page') }}">모든 챌린지</a></div>
+  <p class="xv-sub">AI가 간 저장 화면 그대로입니다.</p>
   <ul class="xv-play-grid">{% for c in picks %}<li><a class="xv-play-card" href="{{ url_for('challenge_intro', cid=c.id) }}">
     <img src="{{ url_for('challenge_start_image', cid=c.id) }}" alt="" loading="lazy" width="1280" height="800" onerror="this.hidden=true">
     <span><small>{{ c.site.name }} · {{ c.level.name }}</small><b>{{ c.title }}</b><em>도전하기 →</em></span></a></li>{% endfor %}</ul>
@@ -142,7 +114,7 @@
 
 <section class="xv-cta" aria-label="더 해 보기">
   <div><b>찾는 사이트가 없나요?</b><span>주소 하나로 AI에게 과제를 시켜 보거나, 내가 찾은 길을 챌린지로 만들 수 있습니다.</span></div>
-  <p><a class="me-btn primary" href="{{ url_for('diagnoses_page') }}#new">주소로 진단하기</a> <a class="me-btn" href="{{ url_for('challenge_hf_new') }}">내 화면으로 챌린지 만들기</a></p>
+  <p><a class="me-btn primary" href="{{ url_for('diagnosis_new') }}">주소로 진단하기</a> <a class="me-btn" href="{{ url_for('challenge_hf_new') }}">내 화면으로 챌린지 만들기</a></p>
 </section>
 {% endif %}
 </div>

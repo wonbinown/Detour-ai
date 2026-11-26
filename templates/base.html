@@ -47,7 +47,7 @@
     <nav class="side-group appnav side-play" aria-label="사람 vs AI" data-testid="nav-play">
       <a class="side-play-link" href="{{ url_for('challenges_page') }}"{% if here and here.startswith('challenge') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>사람 vs AI 챌린지</a>
     </nav>
-    {% if can_write %}<a class="btn amber sm side-new" href="{{ url_for('diagnoses_page') }}#new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 진단</a>{% endif %}
+    {% if can_write %}<a class="btn amber sm side-new" href="{{ url_for('diagnosis_new') }}"{% if here == 'diagnosis_new' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 진단</a>{% endif %}
     {% if not auth_on or current_user or login_optional %}
     <nav class="side-group appnav" aria-label="내 작업">
       <h2>내 작업</h2>
@@ -126,7 +126,7 @@
     <a href="{{ url_for('challenges_page') }}"{% if here and here.startswith('challenge') %} aria-current="page"{% endif %}>챌린지</a>
     <a href="{{ url_for('explore_page') }}"{% if here in ('explore_page', 'explore_site') %} aria-current="page"{% endif %}>사이트 탐색</a>
     <a href="{{ url_for('community_page') }}"{% if here in ('community_page', 'community_post') %} aria-current="page"{% endif %}>UX 커뮤니티</a>
-    {% if can_write %}<a href="{{ url_for('diagnoses_page') }}#new">AI 진단</a>
+    {% if can_write %}<a href="{{ url_for('diagnosis_new') }}">AI 진단</a>
     {% else %}<a href="{{ url_for('index') }}#diagnose">AI 진단</a>{% endif %}
     {% if auth_on and current_user or not auth_on %}
     <a href="{{ url_for('projects') }}"{% if here in ('projects', 'project_detail') %} aria-current="page"{% endif %}>{{ '내 프로젝트' if login_optional else '프로젝트' }}</a>

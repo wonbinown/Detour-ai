@@ -28,6 +28,6 @@
   {% endfor %}
 </ul>
 {% else %}
-{% call empty_state('project', '아직 프로젝트가 없습니다.', '진단을 하면 사이트별로 자동으로 생깁니다. 한 사이트의 진단·과제 실행·도달 비율이 한곳에 모여, 다시 진단했을 때 무엇이 달라졌는지 볼 수 있습니다.', testid='project-empty', sample=[('ok', 'shop.example · 진단 3번', '2개 중 2개 도달'), ('no', 'course.example · 진단 1번', '3개 중 1개 도달')]) %}<a class="btn solid sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endcall %}
+{% call empty_state('project', '아직 프로젝트가 없습니다.', '진단을 하면 사이트별로 자동으로 생깁니다. 한 사이트의 진단·과제 실행·도달 비율이 한곳에 모여, 다시 진단했을 때 무엇이 달라졌는지 볼 수 있습니다.', testid='project-empty', sample=[('ok', 'shop.example · 진단 3번', '2개 중 2개 도달'), ('no', 'course.example · 진단 1번', '3개 중 1개 도달')]) %}<a class="btn solid sm" href="{{ url_for('diagnosis_new') }}">새 진단</a>{% endcall %}
 {% endif %}
 {% endblock %}

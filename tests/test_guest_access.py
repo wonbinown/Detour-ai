@@ -75,7 +75,7 @@ class GuestAccessTest(unittest.TestCase):
         self.assertEqual(unquote(s.headers["Location"]), nxt)
         r = g.get(nxt)                                              # 로그인한 사람의 홈 → 작업 공간 '진단'(D-042)
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(unquote(r.headers["Location"]), "/diagnoses?url=https://mine.example/")
+        self.assertEqual(unquote(r.headers["Location"]), "/diagnoses/new?url=https://mine.example/")
         home = g.get(r.headers["Location"]).data.decode("utf-8")
         self.assertIn('value="https://mine.example/"', home)
         self.assertIn('name="src" value="app"', home)              # 작업 공간 안의 입력
@@ -98,10 +98,10 @@ class GuestAccessTest(unittest.TestCase):
 
     def test_in_app_diagnoses_page_keeps_workspace(self):
         me = self.user("me@example.com")
-        page = me.get("/diagnoses").data.decode("utf-8")
+        page = me.get("/diagnoses/new").data.decode("utf-8")
         self.assertIn('class="sidebar"', page)                     # 작업 공간 틀 그대로
         self.assertIn('data-testid="new-diagnosis"', page)
-        self.assertIn('href="/diagnoses#new"', page)               # 사이드바 '새 진단'이 바깥 홈이 아닌 이 화면
+        self.assertIn('href="/diagnoses/new" aria-current="page"', page)               # 사이드바 '새 진단'은 따로 된 새 진단 화면(D-095)
         self.assertNotIn("방법과 한계", page)
         bad = me.post("/diagnoses", data={"url": "not a url", "src": "app"}, headers=H)
         self.assertEqual(bad.status_code, 400)

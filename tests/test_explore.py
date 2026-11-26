@@ -111,7 +111,7 @@ class ExploreTest(PgLoginBase):
         self.assertNotIn("운영팀 등록", site)
         self.assertIn("AI에게 이런 일을 시켜 볼 수 있어요", site)  # 실행하지 않은 과제는 후보로만
         self.assertIn('data-testid="site-no-public"', site)
-        self.assertIn("/diagnoses?url=https", site)  # 새 진단: 주소를 채운 진단 화면
+        self.assertIn("/diagnoses/new?url=https", site)  # 새 진단: 주소를 채운 진단 화면
         self.assertEqual(c.get("/explore/www.inflearn.com").status_code, 200)
         self.assertEqual(c.get("/explore/nothing.example").status_code, 404)
 

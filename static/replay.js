@@ -11,7 +11,7 @@
     var q = function (s) { return root.querySelector(s); };
     var stage = q("[data-rp-stage]"), shot = q("[data-rp-shot]"), bots = q("[data-rp-bots]"), say = q("[data-rp-say]"),
         cap = q("[data-rp-cap]"), dots = q("[data-rp-dots]"), press = q("[data-rp-press]"), flag = q("[data-rp-flag]"),
-        end = q("[data-rp-end]"), toggle = q("[data-rp-toggle]"), goal = q("[data-rp-goal]"), tryBtn = q("[data-rp-try]");
+        end = q("[data-rp-end]"), toggle = q("[data-rp-toggle]"), goal = q("[data-rp-goal]"), endText = q("[data-rp-end-text]");
     var data = all[0], run = 0, paused = false, ended = false, pos = { x: 0, y: 0 };
 
     function sleep(ms, id) {  // 일시정지 동안은 시간이 흐르지 않는다
@@ -26,7 +26,11 @@
         })();
       });
     }
-    function scale() { return shot.clientWidth / (data.w || 1280); }
+    // 무대는 16:10으로 고정, 그림은 위·왼쪽 기준으로 꽉 채운다(object-fit: cover). 좌표 배율도 같은 기준
+    function scale() {
+      var nw = shot.naturalWidth || data.w || 1280, nh = shot.naturalHeight || (nw * 10 / 16);
+      return Math.max(stage.clientWidth / nw, stage.clientHeight / nh);
+    }
     function place(x, y, ms) {
       var w = bots.offsetWidth, h = bots.offsetHeight;
       x = Math.max(w / 2, Math.min(stage.clientWidth - w / 2, x));
@@ -61,7 +65,6 @@
       bots.classList.remove("merged", "cheer", "jump", "walking");
       toggle.textContent = "❚❚"; toggle.setAttribute("aria-label", "일시정지");
       goal.textContent = "과제: " + data.goal;
-      if (tryBtn) tryBtn.href = "/c/" + data.cid;
       setDots();
     }
 
@@ -101,8 +104,10 @@
           bots.classList.add("merged");  // 둘이 붙고, 다리·눈이 들어가며 'AI' 글자가 된다
           return sleep(REDUCE ? 400 : 1100, id);
         }).then(function () {
+          var clicks = n - 1;
+          endText.textContent = data.name + "에서 " + clicks + "번 눌러 도착했어요.";
           end.hidden = false; ended = true; stage.classList.add("done");
-          cap.textContent = "AI가 이 사이트를 이렇게 썼어요. 이번엔 직접 찾아보세요.";
+          cap.textContent = "도착 · " + clicks + "번 클릭" + (data.quote ? " · ‘" + data.quote + "’" : "");
           toggle.textContent = "↻"; toggle.setAttribute("aria-label", "처음부터 다시");
         });
       }).catch(function () { /* 다른 기록으로 바뀌어 멈춤 */ });

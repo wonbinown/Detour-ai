@@ -43,7 +43,7 @@
 
 <div class="ch-actions">
   <a class="me-btn primary" href="{{ url_for('image_analyze') }}">다른 화면 분석하기</a>
-  <a class="me-btn" href="{{ url_for('diagnoses_page') }}#new">주소로 AI 정밀 진단</a>
+  <a class="me-btn" href="{{ url_for('diagnosis_new') }}">주소로 AI 정밀 진단</a>
   <form method="post" action="{{ url_for('image_delete', aid=a.id) }}" onsubmit="return confirm('이 분석 결과를 지울까요?')"><button class="me-btn" type="submit">결과 지우기</button></form>
 </div>
 {% endblock %}

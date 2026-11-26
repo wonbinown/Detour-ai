@@ -8,7 +8,7 @@
     <h1 class="page-title">화면 한 장으로 사용성 살펴보기</h1>
     <p class="lede">사이트가 자동 접속을 막아 주소로 진단할 수 없을 때도, 화면을 캡처해 올리면 AI가 눈에 보이는 사용성 문제를 찾아 드립니다.</p>
   </div>
-  <a class="me-btn" href="{{ url_for('diagnoses_page') }}#new">주소로 진단하기</a>
+  <a class="me-btn" href="{{ url_for('diagnosis_new') }}">주소로 진단하기</a>
 </header>
 
 {% if error %}<p class="field-error" role="alert" data-testid="image-error">{{ error }}</p>{% endif %}

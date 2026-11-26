@@ -34,6 +34,7 @@ open_v0.1.json(task_discovery_compare.py 전용 파일명)과는 다른 파일�
 
 from __future__ import annotations
 
+import functools
 import json
 import tarfile
 from datetime import datetime, timezone
@@ -666,11 +667,11 @@ def index():
     prefill = (request.args.get("url") or "")[:500].strip() or None  # 로그인 뒤 돌아왔을 때 넣었던 주소(D-041)
     if access.enabled() and g.get("user"):
         # 로그인한 사람의 처음 화면은 작업 공간 안의 '진단'(D-042): 바깥 소개 화면으로 나가지 않는다
-        return redirect(url_for("diagnoses_page", url=prefill))
+        return redirect(url_for("diagnosis_new", url=prefill))
     return _home(prefill_url=prefill)
 
 
-def _diagnoses_page(form_error=None, prefill_url=None, status=200):
+def _diagnoses_page(form_error=None, prefill_url=None, status=200, new_only=False):
     """작업 공간 안의 '진단'(D-042): 사이드바를 유지한 채 새 진단과 내 진단 목록."""
     store, _ = _diag_runtime()
     q = (request.args.get("q") or "").strip()[:100].lower()
@@ -684,7 +685,7 @@ def _diagnoses_page(form_error=None, prefill_url=None, status=200):
     quality = diagnosis.review_agreement(PROJECT_ROOT) if not access.scoped() else {"agree": 0, "disagree": 0, "unsure": 0, "split": 0, "rate": None}
     prefill = prefill_url or (request.args.get("url") or "")[:500].strip() or None
     return render_template("diagnoses.html", cards=cards, quality=quality, form_error=form_error, prefill_url=prefill,
-                           q=q, page=page, has_next=has_next), status
+                           q=q, page=page, has_next=has_next, new_only=new_only), status
 
 
 DIAG_PAGE = 30
@@ -692,7 +693,15 @@ DIAG_PAGE = 30
 
 @app.route("/diagnoses", methods=["GET"])
 def diagnoses_page():
+    """내 진단 목록. 새 진단은 따로(/diagnoses/new, D-095): 사이드바 '새 진단'과 '진단'이 같은 화면을 가리키지 않게."""
+    if request.args.get("url"):  # 예전 링크(주소 채운 새 진단)
+        return redirect(url_for("diagnosis_new", url=request.args.get("url")[:500]))
     return _diagnoses_page()
+
+
+@app.route("/diagnoses/new", methods=["GET"])
+def diagnosis_new():
+    return _diagnoses_page(new_only=True)
 
 
 # ── 과제 세트(F3)와 개선 전후 비교(D-031) ──
@@ -872,7 +881,7 @@ _CREATE_LOCK = threading.Lock()
 def create_diagnosis():
     """새 진단: 주소 확인 후 즉시 진단 화면으로 보낸다. 관찰·과제 찾기는 작업 스레드가 한다(AC-1)."""
     url = (request.form.get("url") or "").strip()
-    page = _diagnoses_page if request.form.get("src") == "app" else _home  # 작업 공간에서 보냈으면 오류도 그 화면에(D-042)
+    page = functools.partial(_diagnoses_page, new_only=True) if request.form.get("src") == "app" else _home  # 작업 공간에서 보냈으면 오류도 그 화면에(D-042)
     try:
         url = observer.validate_url(url)
     except observer.ObserverError:
@@ -1510,7 +1519,7 @@ def explore_page():
     g.no_ads = not featured and not any(v["public_count"] or v["n_walks"] for v in views)
     return render_template("explore.html", error=False, args=args, purpose=purpose, sites=shown, cat_counts=cat_counts,
                            purposes=[(k, lbl, pur_counts[k]) for k, lbl, _ in explore_view.PURPOSES if pur_counts[k]],
-                           stories=[] if filtered else explore_view.stories(views), picks=picks, featured=featured, totals=totals,
+                           picks=picks, featured=featured, totals=totals,
                            mine=mine, filtered=filtered, categories=community_hub.CATEGORIES, qs=_explore_url(args, purpose),
                            replays=[] if filtered else _replays())
 
@@ -1606,7 +1615,7 @@ def explore_site(host):
     # 공개 진단도, 이 사이트를 다룬 글도 없으면 등록 정보뿐인 빈 화면: 광고를 싣지 않고 검색에서도 뺀다(D-072)
     g.thin_page = not reports and not site_posts and not site.get("ops_count") and not challenges  # 운영팀 기록·챌린지도 읽을 내용(D-077·D-087)
     return render_template("explore_site.html", error=False, site=site, view=view, walks=walks, challenges=challenges, reports=reports,
-                           mine=mine, site_posts=site_posts, new_url=url_for("diagnoses_page", url=site["url"]) + "#new",
+                           mine=mine, site_posts=site_posts, new_url=url_for("diagnosis_new", url=site["url"]),
                            replays=_replays(site["key"]))
 
 

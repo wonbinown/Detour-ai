@@ -119,6 +119,6 @@
 
 {% else %}
 <div class="rl-empty" data-testid="run-empty"><p><b>아직 수행한 과제가 없습니다.</b> 진단을 하면 과제마다 실행 기록이 여기에 쌓입니다.</p>
-  {% if can_write %}<a class="me-btn primary" href="{{ url_for('diagnoses_page') }}#new">새 진단 시작</a>{% endif %}</div>
+  {% if can_write %}<a class="me-btn primary" href="{{ url_for('diagnosis_new') }}">새 진단 시작</a>{% endif %}</div>
 {% endif %}
 {% endblock %}

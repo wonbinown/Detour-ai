@@ -46,10 +46,10 @@
     <input type="hidden" name="url" value="{{ d.url }}">
     {# 접속 거부(403 등)·없는 페이지는 다시 해도 같으므로 다시 진단 버튼을 앞세우지 않는다 #}
     {% if d.error_retry is false %}
-    <a class="btn solid" href="{{ url_for('diagnoses_page') }}#new">다른 주소 입력</a>
+    <a class="btn solid" href="{{ url_for('diagnosis_new') }}">다른 주소 입력</a>
     {% else %}
     <button class="btn solid" type="submit">같은 주소로 다시 진단</button>
-    <a class="btn line" href="{{ url_for('diagnoses_page') }}#new">다른 주소 입력</a>
+    <a class="btn line" href="{{ url_for('diagnosis_new') }}">다른 주소 입력</a>
     {% endif %}
   </form>
   {% endif %}

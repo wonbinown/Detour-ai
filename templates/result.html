@@ -278,6 +278,6 @@
   </details>
 </section>
 
-{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('diagnoses_page') }}#new">새 진단</a> {% set back = request.args.get('back', '') %}<a class="btn line" href="{{ back if back.startswith('/runs') and '//' not in back else url_for('runs') }}" data-testid="back-to-runs">과제 기록{{ '으로 돌아가기' if back.startswith('/runs') else '' }}</a></p>{% endblock %}
+{% block result_actions %}<p class="actions"><a class="btn solid" href="{{ url_for('diagnosis_new') }}">새 진단</a> {% set back = request.args.get('back', '') %}<a class="btn line" href="{{ back if back.startswith('/runs') and '//' not in back else url_for('runs') }}" data-testid="back-to-runs">과제 기록{{ '으로 돌아가기' if back.startswith('/runs') else '' }}</a></p>{% endblock %}
 {% endblock %}
 {% block scripts %}{{ super() }}<script src="{{ url_for('static', filename='explorer.js') }}"></script>{% endblock %}
