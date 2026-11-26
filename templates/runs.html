@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}과제 기록 — DETOUR AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">{% endblock %}
 {% block content %}
 {# 과제 기록(D-050): 제목 → 설명 → 검토 안내(건수와 필터 버튼만, 기록을 다시 나열하지 않음) → 검색·빠른 보기 → 기록 목록.
    한 기록 = 사이트+핵심 상태 / 과제 / 저장된 근거로 만든 결과 한 문장 / 실행일·단계·검토. 판정·실행 상태·사람 검토는 서로 다른 축이다. #}
@@ -13,6 +14,17 @@
 <div class="rl-empty" role="alert" data-testid="run-error"><p><b>과제 기록을 불러오지 못했습니다.</b> 잠시 뒤 다시 시도해 주세요.</p>
   <a class="me-btn" href="{{ request.full_path }}">다시 불러오기</a></div>
 {% elif v.total %}
+
+{% if mix_total %}
+{# 결과 구성(D-091): 전체 기록의 판정 비율. 칸·범례를 누르면 그 판정만 본다. 색만이 아니라 글자·건수로도 읽힌다 #}
+<section class="pg-mix" aria-labelledby="mix-title" data-testid="run-mix">
+  <h2 class="pg-mix-title" id="mix-title">전체 {{ mix_total }}건의 판정</h2>
+  <div class="pg-mix-bar" aria-hidden="true">{% for m in mix %}<a class="pg-seg k-{{ m.kind }}" style="flex-grow: {{ m.n }}" href="{{ runs_url({'verdict': m.kind, 'review': '', 'page': ''}) }}" tabindex="-1" title="{{ m.text }} {{ m.n }}건"></a>{% endfor %}</div>
+  <ul class="pg-mix-legend">{% for m in mix %}
+    <li><a class="k-{{ m.kind }}{% if v.verdict == m.kind %} is-on{% endif %}" href="{{ runs_url({'verdict': m.kind, 'review': '', 'page': ''}) }}"><i aria-hidden="true"></i>{{ m.text }} <b>{{ m.n }}</b><span class="pg-pct">{{ (m.n * 100 / mix_total)|round|int }}%</span></a></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 {% if review_total %}
 <p class="rl-review" data-testid="run-attention">
@@ -73,7 +85,7 @@
 <ul class="rl-list" data-testid="run-list">
   {% for run in v.rows %}
   {% set href = run.href ~ ('?back=' ~ (v.back|urlencode) ~ run.anchor if run.path_run_id else '') %}
-  <li class="rl-item">
+  <li class="rl-item pg-stripe k-{{ run.verdict_kind or run.exec_kind }}">
     <a class="rl-row run-row" href="{{ href }}" data-testid="run-row">
       <span class="rl-line1"><span class="rl-site">{{ run.site_name }}</span>
         {% if run.exec_kind == 'completed' %}<span class="rl-badge k-{{ run.verdict_kind }}">{{ run.verdict_kind_text }}</span>

@@ -1,0 +1,112 @@
+/* 글만 있던 화면에 색과 구조를 주는 공통 부품(D-091). 새 색을 만들지 않고 기존 토큰(다크 모드 포함)만 쓴다.
+   판정색: 도달=--ok, 못 함=--no, 로그인·정책=--amber, 불확실·판정 불가=회색 빗금(색만으로 구분하지 않게 무늬를 함께) */
+
+/* 1) 결과 구성 막대: 전체를 판정별로 나눈 한 줄 막대 + 범례(건수·비율, 누르면 그 판정만) */
+.pg-mix { margin: 0 0 18px; padding: 16px 18px; border-radius: var(--r-card); background: var(--sheet); border: 1px solid var(--rule); }
+.pg-mix-title { margin: 0 0 10px; font-size: var(--fs-s); font-weight: 650; color: var(--ink-2); }
+.pg-mix-bar { display: flex; gap: 3px; height: 14px; border-radius: 7px; overflow: hidden; }
+.pg-seg { display: block; flex-basis: 0; min-width: 6px; }
+.pg-mix-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 12px 0 0; padding: 0; }
+.pg-mix-legend a { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 10px; border-radius: 999px; font-size: 13px;
+  color: var(--ink); text-decoration: none; background: var(--paper); border: 1px solid var(--rule); }
+.pg-mix-legend a:hover { border-color: var(--field-line); }
+.pg-mix-legend a.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pg-mix-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.pg-mix-legend b { font-variant-numeric: tabular-nums; }
+.pg-pct { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* 판정별 칠: 막대 칸·범례 점·목록 줄무늬가 같은 규칙을 쓴다 */
+.pg-seg.k-reached, .pg-mix-legend .k-reached i { background: var(--ok); }
+.pg-seg.k-not_reached, .pg-mix-legend .k-not_reached i { background: var(--no); }
+.pg-seg.k-blocked, .pg-mix-legend .k-blocked i { background: var(--amber); }
+.pg-seg.k-uncertain, .pg-mix-legend .k-uncertain i,
+.pg-seg.k-unjudgeable, .pg-mix-legend .k-unjudgeable i,
+.pg-seg.k-unknown, .pg-mix-legend .k-unknown i {
+  background: repeating-linear-gradient(135deg, var(--field-line) 0 3px, var(--mute-bg) 3px 6px); }
+
+/* 2) 상태 줄무늬 목록 행: 행 왼쪽 4px 막대로 판정이 한눈에 */
+.pg-stripe { position: relative; }
+.pg-stripe::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 2px; background: var(--rule); }
+.pg-stripe.k-reached::before { background: var(--ok); }
+.pg-stripe.k-not_reached::before { background: var(--no); }
+.pg-stripe.k-blocked::before { background: var(--amber); }
+.pg-stripe.k-running::before { background: var(--ink); }
+.pg-stripe.k-uncertain::before, .pg-stripe.k-unjudgeable::before, .pg-stripe.k-unknown::before {
+  background: repeating-linear-gradient(180deg, var(--field-line) 0 4px, transparent 4px 7px); }
+.rl-list .pg-stripe .rl-row { padding-left: 20px; }
+
+@media (max-width: 640px) {
+  .pg-mix { padding: 14px; }
+  .pg-pct { display: none; }
+}
+
+/* 3) 썸네일 카드: 글 본문의 첫 화면 캡처를 목록에(커뮤니티). 그림이 없는 글은 종류색 줄무늬만 */
+.pg-kind { position: relative; padding-left: 18px !important; }
+.pg-kind::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 4px; border-radius: 2px; background: var(--rule); }
+.pg-kind.k-guide::before { background: var(--ink); }
+.pg-kind.k-case::before { background: var(--amber); }
+.pg-kind.k-design::before { background: var(--ok); }
+.pg-kind.k-question::before { background: repeating-linear-gradient(180deg, var(--field-line) 0 4px, transparent 4px 7px); }
+.cm-item.has-cover { grid-template-columns: minmax(0, 1fr) 208px; column-gap: 20px; align-items: start; }
+.cm-item.has-cover > :not(.pg-cover) { grid-column: 1; }
+.pg-cover { grid-column: 2; grid-row: 1 / span 4; display: block; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden;
+  background: var(--sheet); border: 1px solid var(--rule); }
+.pg-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; transition: transform .25s ease; }
+.pg-cover:hover img { transform: scale(1.03); }
+.cm-featured.has-cover { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); column-gap: 24px; }
+.cm-featured.has-cover > :not(.pg-feat-cover) { grid-column: 1; }
+.pg-feat-cover { grid-column: 2; grid-row: 1 / span 5; align-self: center; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: left top;
+  border-radius: 12px; border: 1px solid var(--rule); background: var(--paper); }
+@media (max-width: 720px) {
+  .cm-item.has-cover { grid-template-columns: minmax(0, 1fr) 96px; column-gap: 12px; }
+  .pg-cover { grid-row: 1 / span 2; aspect-ratio: 1; border-radius: 10px; }
+  .cm-featured.has-cover { grid-template-columns: minmax(0, 1fr); }
+  .pg-feat-cover { grid-column: 1; grid-row: auto; order: -1; }
+}
+@media (prefers-reduced-motion: reduce) { .pg-cover img { transition: none; } }
+
+/* 4) 세 단계 흐름(소개): 번호 목록을 아이콘 칸 3개로. 칸 사이 화살표는 장식 */
+.legal ol.pg-flow { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 14px 0 18px; padding: 0; counter-reset: none; }
+.pg-step { position: relative; display: grid; align-content: start; gap: 6px; margin: 0 !important; padding: 16px; border-radius: var(--r-card);
+  background: var(--sheet); border: 1px solid var(--rule); font-size: 15px; line-height: 1.6; }
+.pg-step + .pg-step::before { content: "→"; position: absolute; left: -22px; top: 30px; font-weight: 700; color: var(--amber-ink); }
+.pg-step-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--amber-bg); }
+.pg-step-ico svg { width: 24px; height: 24px; fill: none; stroke: var(--amber-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pg-step:last-child .pg-step-ico { background: var(--ai-soft, var(--amber-bg)); }
+.pg-step-name { display: block; font-size: 16px; }
+
+/* 5) 그림 카드 묶음(소개의 최근 관찰 기록 등) */
+.legal ul.pg-cards { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0 20px; padding: 0; }
+.pg-cards > li { margin: 0 !important; }
+.pg-card { display: grid; height: 100%; border-radius: 14px; overflow: hidden; border: 1px solid var(--rule); background: var(--paper); color: var(--ink); text-decoration: none; }
+.pg-card:hover { border-color: var(--field-line); }
+.pg-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pg-card img, .pg-card-blank { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: left top; background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.pg-card-blank { background: repeating-linear-gradient(135deg, var(--sheet) 0 8px, var(--mute-bg) 8px 16px); }
+.pg-card-title { padding: 10px 12px 12px; font-size: 14px; font-weight: 650; line-height: 1.45; }
+@media (max-width: 720px) {
+  .legal ol.pg-flow { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .pg-step + .pg-step::before { content: "↓"; left: 24px; top: -21px; }
+  .legal ul.pg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 6) 설명형 빈 화면: 아이콘 + 무엇을 하는 곳인지 + 흐린 예시 + 다음 행동 */
+.pg-empty { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 300px); gap: 18px 22px; align-items: start; margin: 8px 0 24px; padding: 22px;
+  border-radius: var(--r-card); background: var(--sheet); border: 1px solid var(--rule); }
+.pg-empty-ico { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--amber-bg); }
+.pg-empty-ico svg { width: 28px; height: 28px; fill: none; stroke: var(--amber-ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pg-empty-title { margin: 2px 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.pg-empty-body { margin: 0; color: var(--ink-2); line-height: 1.6; }
+.pg-empty-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.pg-empty-acts:empty { display: none; }
+.pg-empty-sample { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--paper); border: 1px dashed var(--field-line); opacity: .75; }
+.pg-empty-sample-label { margin: 0 0 2px; font-size: 12px; font-weight: 650; color: var(--ink-2); }
+.pg-empty-row { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
+.pg-empty-row i { align-self: stretch; min-height: 18px; border-radius: 2px; background: var(--rule); }
+.pg-empty-row i.k-ok { background: var(--ok); } .pg-empty-row i.k-no { background: var(--no); } .pg-empty-row i.k-amber { background: var(--amber); }
+.pg-empty-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-empty-row em { font-style: normal; color: var(--ink-2); font-size: 12px; }
+@media (max-width: 860px) {
+  .pg-empty { grid-template-columns: auto minmax(0, 1fr); }
+  .pg-empty-sample { grid-column: 1 / -1; }
+}

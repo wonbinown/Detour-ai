@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}참여 중인 연구 — DETOUR AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">{% endblock %}
 {% block content %}
+{% from "_empty.html" import empty_state %}
 {# 공동 연구 그룹(PLAT-05, D-038). 가입만으로 기록이 공유되지 않는다. 참여는 조정자의 초대 링크로만 #}
 <h1 class="page-title">참여 중인 연구</h1>
 <p class="lede">같은 사이트를 같은 조건으로 살펴보는 공동 연구입니다. 연구에 참여해도 내 기록은 내가 고른 실행·목적만 따로 제공됩니다.</p>
@@ -8,7 +10,7 @@
 <ul class="run-list" data-testid="group-list">{% for x in groups %}<li><a class="run-row" href="{{ url_for('group_page', group_id=x.id) }}">
   <span class="run-verdict">{{ roles[x.my_role] }}</span><span class="run-goal">{{ x.name }}</span>
   <span class="run-meta"><span>{{ x.starts_on }}~{{ x.ends_on }}</span><span>{{ '진행 중' if x.active else ('종료' if x.status == 'closed' else '기간 밖') }}</span><span>구성원 {{ x.members|length }}명</span></span></a></li>{% endfor %}</ul>
-{% else %}<p class="empty-state" data-testid="group-empty">참여 중인 연구가 없습니다. 조정자에게 초대 링크를 받거나 새 연구를 만드세요.</p>{% endif %}
+{% else %}{% call empty_state('group', '참여 중인 연구가 없습니다.', '조정자에게 초대 링크를 받거나 아래에서 새 연구를 만드세요. 연구에 들어가도 내 기록은 내가 고른 실행만 따로 제공됩니다.', testid='group-empty') %}<a class="me-btn" href="#ng-title">공동 연구 만들기</a>{% endcall %}{% endif %}
 
 <section aria-labelledby="ng-title"><h2 class="section-title" id="ng-title">공동 연구 만들기</h2>
   {% if error %}<p class="field-error" role="alert" data-testid="group-error">{{ error }}</p>{% endif %}

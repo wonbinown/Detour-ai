@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}프로젝트 — DETOUR AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">{% endblock %}
 {% block content %}
+{% from "_empty.html" import empty_state %}
 <h1 class="page-title">프로젝트</h1>
 <p class="lede">사이트마다 하나씩, {{ '이 작업 공간에서' if auth_on else '이 컴퓨터에서' }} 한 진단과 과제 실행을 모아 보여 줍니다. 진단을 하면 사이트별로 자동으로 생깁니다.
   <a class="text-link" href="{{ url_for('task_sets_page') }}" data-testid="task-sets-link">저장한 과제 세트 보기</a></p>
@@ -26,9 +28,6 @@
   {% endfor %}
 </ul>
 {% else %}
-<div class="empty-state" data-testid="project-empty">
-  <p>아직 프로젝트가 없습니다. 진단을 하면 사이트별로 자동으로 생깁니다.</p>
-  <p><a class="btn solid sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a></p>
-</div>
+{% call empty_state('project', '아직 프로젝트가 없습니다.', '진단을 하면 사이트별로 자동으로 생깁니다. 한 사이트의 진단·과제 실행·도달 비율이 한곳에 모여, 다시 진단했을 때 무엇이 달라졌는지 볼 수 있습니다.', testid='project-empty', sample=[('ok', 'shop.example · 진단 3번', '2개 중 2개 도달'), ('no', 'course.example · 진단 1번', '3개 중 1개 도달')]) %}<a class="btn solid sm" href="{{ url_for('diagnoses_page') }}#new">새 진단</a>{% endcall %}
 {% endif %}
 {% endblock %}

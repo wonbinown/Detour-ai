@@ -696,7 +696,17 @@ def _post(row) -> dict:
     r["sources"] = json.loads(r.get("sources") or "[]")
     r["related"] = json.loads(r.get("related") or "{}")
     r["is_public"] = r["visibility"] == "public" and r["status"] == "published"
+    r["cover"] = post_cover(r.get("body") or "")
     return r
+
+
+def post_cover(body: str) -> dict | None:
+    """목록 썸네일(D-091): 본문의 첫 화면 캡처(이 서비스 /static/posts/ 그림만, 본문 규칙 POST_IMAGE와 같음). 없으면 None."""
+    for line in body.splitlines():
+        m = POST_IMAGE.match(line.strip())
+        if m:
+            return {"alt": m.group(1).strip(), "src": m.group(2)}
+    return None
 
 
 def can_view_post(post: dict, user: dict | None, is_team: bool) -> bool:

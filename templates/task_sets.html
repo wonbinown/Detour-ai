@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}과제 세트 — DETOUR AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">{% endblock %}
 {% block content %}
+{% from "_empty.html" import empty_state %}
 {# 내 공간의 과제 세트 전체(D-075). 세트는 진단 리포트의 '과제 세트로 저장'에서 만든다 #}
 <nav class="crumbs" aria-label="위치"><a href="{{ url_for('projects') }}">프로젝트</a><span aria-hidden="true">›</span><span aria-current="page">과제 세트</span></nav>
 <h1 class="page-title">과제 세트</h1>
@@ -13,6 +15,6 @@
     <span class="me-row-side"><span class="chip">v{{ v.version }}</span><span class="me-date">{{ (ts.created_at or '')[:10] }}</span></span></a>
 </li>{% endfor %}</ul>
 {% else %}
-<div class="rl-empty"><p><b>아직 과제 세트가 없습니다.</b></p><a class="me-btn primary" href="{{ url_for('diagnoses_page') if current_user else url_for('index') }}">진단 보기</a></div>
+{% call empty_state('set', '아직 과제 세트가 없습니다.', '세트가 있으면 같은 과제를 같은 조건으로 다시 돌려, 사이트를 고친 전과 후를 비교할 수 있습니다. 끝난 진단 리포트에서 ‘이 과제들을 과제 세트로 저장’을 누르면 여기에 모입니다.', testid='task-set-empty', sample=[('ok', '쇼핑몰(예시) · 배송·반품 과제 2개', 'v2'), ('amber', '강의 사이트(예시) · 수강 조건 과제 3개', 'v1')]) %}<a class="me-btn primary" href="{{ url_for('diagnoses_page') if current_user else url_for('index') }}">진단 보기</a>{% endcall %}
 {% endif %}
 {% endblock %}

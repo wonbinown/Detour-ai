@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}UX 커뮤니티 — DETOUR AI{% endblock %}
 {% block description %}웹사이트 사용성(UX) 연구·가이드, 실제 진단 사례 분석, 설계 노트, 질문과 토론. 사용성 테스트·접근성·탐색 문제를 출처와 함께 다룹니다.{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">{% endblock %}
 {% block content %}
 {# UX 커뮤니티(D-051): 연구·가이드 / 사례 분석 / 설계 노트 / 질문·토론. 공개·게시된 글만. 운영팀은 '팀 초안' 보기로 내부 글을 따로 본다.
    조회 수·좋아요는 없다. 댓글 수는 실제 수. 정렬은 최신순과 운영팀 추천순. #}
@@ -25,7 +26,8 @@
 
 {% set show_featured = data.featured and not args.q and not args.kind and not args.tag and data.page == 1 %}
 {% if show_featured %}
-<section class="cm-featured" aria-labelledby="cm-feat-title" data-testid="community-featured">
+<section class="cm-featured{% if data.featured.cover %} has-cover{% endif %}" aria-labelledby="cm-feat-title" data-testid="community-featured">
+  {% if data.featured.cover %}<img class="pg-feat-cover" src="{{ data.featured.cover.src }}" alt="{{ data.featured.cover.alt }}" decoding="async">{% endif %}
   <p class="cm-kind"><span class="cm-badge">운영팀 추천</span><span class="cm-kind-chip k-{{ data.featured.kind }}">{{ data.featured.kind_text }}</span></p>
   <h2 class="cm-feat-title" id="cm-feat-title"><a href="{{ url_for('community_post', slug=data.featured.slug) }}">{{ data.featured.title }}</a></h2>
   <p class="cm-feat-sum">{{ data.featured.summary }}</p>
@@ -57,7 +59,8 @@
     {% if data.posts %}
     <ul class="cm-list" data-testid="community-list">
       {% for p in data.posts if not (show_featured and p.id == data.featured.id) %}
-      <li class="cm-item">
+      <li class="cm-item pg-kind k-{{ p.kind }}{% if p.cover %} has-cover{% endif %}">
+        {% if p.cover %}<a class="pg-cover" href="{{ url_for('community_post', slug=p.slug) }}" tabindex="-1" aria-hidden="true"><img src="{{ p.cover.src }}" alt="" loading="lazy" decoding="async"></a>{% endif %}
         <p class="cm-kind"><span class="cm-kind-chip k-{{ p.kind }}">{{ p.kind_text }}</span>{% if not p.is_public %}<span class="cm-state">{{ p.visibility_text }} · {{ p.status_text }}</span>{% endif %}</p>
         <h2 class="cm-title"><a href="{{ url_for('community_post', slug=p.slug) }}">{{ p.title }}</a></h2>
         {% if p.summary %}<p class="cm-sum">{{ p.summary }}</p>{% endif %}

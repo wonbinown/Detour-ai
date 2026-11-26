@@ -3020,9 +3020,16 @@ def runs():
     review_matched = None
     if view["active"] and view["review"] != "needed":
         review_matched =result_view.filter_runs(rows, {**view["params"], "review": "needed"})["matched"]
+    # 결과 구성(D-091): 전체 기록을 판정별로 센 막대. 글자 목록만으로는 성공·실패 비율이 보이지 않았다
+    counts = {}
+    for r in rows:
+        if r.get("verdict_kind"):
+            counts[r["verdict_kind"]] = counts.get(r["verdict_kind"], 0) + 1
+    mix = [{"kind": k, "text": t, "n": counts[k]} for k, t in result_view.VERDICT_KIND_TEXT.items() if counts.get(k)]
     return render_template("runs.html", error=False, v=view, verdict_filters=result_view.VERDICT_KIND_TEXT,
                            exec_filters=result_view.EXEC_KIND_TEXT, review_filters=result_view.REVIEW_FILTERS,
-                           review_total=sum(1 for r in rows if r.get("needs_review")), review_matched=review_matched)
+                           review_total=sum(1 for r in rows if r.get("needs_review")), review_matched=review_matched,
+                           mix=mix, mix_total=sum(m["n"] for m in mix))
 
 
 @app.route("/runs/<path_run_id>")

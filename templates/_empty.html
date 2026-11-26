@@ -1,0 +1,25 @@
+{# 설명형 빈 화면(D-091): '아직 없습니다' 한 줄 대신, 무엇을 하는 곳인지 + 채워지면 어떤 모양인지(흐린 예시, 실제 기록 아님) + 다음 행동.
+   쓰는 법: {% from "_empty.html" import empty_state %}{% call empty_state('set', '제목', '설명', testid='...') %}<a ...>버튼</a>{% endcall %}
+   icon: set | project | group | gift | pulse. 예시 줄은 장식이라 읽기 도구에 숨긴다. #}
+{% macro empty_state(icon, title, body, testid=None, sample=None) %}
+<section class="pg-empty"{% if testid %} data-testid="{{ testid }}"{% endif %}>
+  <span class="pg-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24">
+    {%- if icon == 'set' %}<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>
+    {%- elif icon == 'project' %}<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+    {%- elif icon == 'group' %}<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14 19a4 4 0 0 1 7 0"/>
+    {%- elif icon == 'gift' %}<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+    {%- else %}<path d="M3 12h4l2-6 4 12 2-6h6"/>{% endif -%}
+  </svg></span>
+  <div class="pg-empty-text">
+    <h2 class="pg-empty-title">{{ title }}</h2>
+    <p class="pg-empty-body">{{ body }}</p>
+    <div class="pg-empty-acts">{{ caller() if caller else '' }}</div>
+  </div>
+  {% if sample %}
+  <div class="pg-empty-sample" aria-hidden="true">
+    <p class="pg-empty-sample-label">채워지면 이렇게 보여요(예시)</p>
+    {% for s in sample %}<div class="pg-empty-row"><i class="k-{{ s[0] }}"></i><span>{{ s[1] }}</span><em>{{ s[2] }}</em></div>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endmacro %}
