@@ -2454,7 +2454,29 @@ def challenge_intro(cid):
                            seconds=challenge.time_limit(ch["snapshot"]), retention=challenge.RETENTION_DAYS, title=challenge.display_title(ch),
                            blurb=challenge.display_blurb(ch), level=challenge.level_info(ch["snapshot"]), crowd=challenge_stats.crowd(PROJECT_ROOT, ch),
                            hf=ch["mode"] == human_challenge.MODE, ai_try=_ai_try_state(ch) if ch["mode"] == human_challenge.MODE else None,
-                           maker=_maker_name(ch), report_reasons=human_challenge.REPORT_REASONS)
+                           maker=_maker_name(ch), report_reasons=human_challenge.REPORT_REASONS,
+                           mine=_home_my_record(ch) if ch["status"] == "open" else None, levels=challenge.LEVELS,
+                           similar=_similar_challenges(ch) if ch["status"] == "open" else [])
+
+
+def _similar_challenges(ch: dict, n: int = 3) -> list:
+    """소개 화면 맨 아래 '비슷한 미션'(D-097): 같은 사이트 → 같은 분야 → 나머지 순으로 경로형 챌린지 n개.
+    아직 안 해 본 것을 먼저. 인기·참여 수로 고르지 않는다. 읽기 실패는 칸만 빼고 화면은 그대로."""
+    try:
+        cats = _challenge_categories()
+        cat = cats.get(ch["site_key"], "other")
+        cards = [c for c in challenge.list_cards(PROJECT_ROOT) if c["mode"] != first_click.MODE and c["id"] != ch["id"]]
+        played = challenge.my_latest(PROJECT_ROOT, _participant()) if _participant() else {}
+        cards.sort(key=lambda c: (c["site_key"] != ch["site_key"], cats.get(c["site_key"], "other") != cat, c["id"] in played))
+        out = cards[:n]
+        ai_ms = challenge_stats.agent_times(PROJECT_ROOT, [c["id"] for c in out]) if out else {}
+        for c in out:
+            c["ai_ms"], c["mine"] = ai_ms.get(c["id"]), played.get(c["id"])
+            c["cat_text"] = community_hub.INDUSTRIES.get(cats.get(c["site_key"], "other"), "기타")
+        return out
+    except Exception:  # noqa: BLE001
+        app.logger.exception("비슷한 미션을 고르지 못함")
+        return []
 
 
 def _maker_name(ch: dict) -> str | None:

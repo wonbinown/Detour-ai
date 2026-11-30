@@ -86,7 +86,11 @@ class HumanChallengeTest(unittest.TestCase):
         self.assertIn(cid, listing)
         self.assertIn("사람이 만든 길", listing)
         intro = guest.get(f"/c/{cid}").get_data(as_text=True)
-        self.assertIn("만든 사람이 직접", intro)
+        self.assertIn("만든 사람은 화면을", intro)
+        self.assertIn('data-testid="hf-report"', intro)  # 신고는 맨 아래(D-097)
+        for tid in ("vs-board", "level-help", "share", "crowd-unlock", "start-thumb", "similar"):
+            self.assertIn(f'data-testid="{tid}"', intro)
+        self.assertLess(intro.index("AI도 이 과제를"), intro.index('data-testid="hf-report"'))
         self.assertIn("AI도 이 과제를 해 볼까요?", intro)
         # 플레이: 헛클릭 → 표시한 네모 → 다음 → 도착
         player = self.user("player@example.com")

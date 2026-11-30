@@ -1,4 +1,4 @@
-{# 사람이 만든 챌린지 소개 화면의 덧붙임(D-083): AI도 해 보기, 신고. 필요한 값: ch, ai_try, report_reasons #}
+{# 사람이 만든 챌린지 소개 화면의 덧붙임(D-083): AI도 해 보기(신고는 challenge_intro 맨 아래, D-097). 필요한 값: ch, ai_try #}
 <section class="me-sec hf-ai" aria-labelledby="hf-ai-h" data-testid="hf-ai-try">
   <h2 class="me-h" id="hf-ai-h">AI도 이 과제를 해 볼까요?</h2>
   {% if ai_try and ai_try.done %}
@@ -11,12 +11,3 @@
   {% else %}<p><a class="text-link" href="{{ url_for('auth_login', next=request.path) }}">로그인하고 AI도 해 보기</a></p>{% endif %}
   {% endif %}
 </section>
-<details class="hf-report" data-testid="hf-report">
-  <summary>이 챌린지 신고하기</summary>
-  <form method="post" action="{{ url_for('challenge_hf_report', cid=ch.id) }}">
-    <fieldset class="cm-radios"><legend class="me-label">이유</legend>
-      {% for k, v in report_reasons.items() %}<label class="cm-radio"><input type="radio" name="reason" value="{{ k }}"{% if loop.first %} checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
-    </fieldset>
-    <button class="me-btn" type="submit">신고</button>
-  </form>
-</details>
