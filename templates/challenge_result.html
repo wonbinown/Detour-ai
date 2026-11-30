@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_diag_cta.html" import diag_cta with context %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='challenge_play.css') }}">{% endblock %}
 {% block title %}챌린지 결과 — DETOUR AI{% endblock %}
 {% block body_attr %} class="is-challenge"{% endblock %}
@@ -126,6 +127,7 @@
       {% if s.action == 'click' and s.effect not in ('navigation', 'dom_changed') %}<span class="me-help">화면 변화 없음</span>{% endif %}</li>{% endfor %}</ol>
     {% else %}<p class="me-help">저장된 AI 경로가 없습니다.</p>{% endif %}</section>{% endif %}
 </div>
+{{ diag_cta('result') }}
 <p class="inline-actions"><a class="me-btn" href="{{ url_for('challenges_page') }}" data-testid="back-to-list">다른 챌린지 보기</a>
   <a class="me-btn" href="{{ url_for('challenges_mine') }}">내 플레이 기록</a>
   {% if ch.status == 'open' and not ch.snapshot.operator_seed and not hf %}<a class="text-link" href="{{ url_for('diagnosis_page', diagnosis_id=ch.diagnosis_id) }}">이 과제의 AI 진단 리포트</a>{% endif %}</p>

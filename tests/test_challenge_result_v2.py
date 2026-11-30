@@ -53,7 +53,7 @@ class ResultV2Test(PgLoginBase):
         self.assertEqual(r.get_json()["result"], "reached", r.get_data(as_text=True))
         html = self.guest.get(f"/c/{CID}/a/{self.aid}").get_data(as_text=True)
         for marker in ('data-testid="result-summary"', 'data-testid="human-result"', 'data-testid="ai-time"', 'data-testid="insights"',
-                       'data-testid="screens"', 'data-testid="next-challenge"', "1번째 화면에서 처음 갈렸습니다", "이전 화면으로 1번"):
+                       'data-testid="screens"', 'data-testid="next-challenge"', "1번째 화면에서 처음 갈렸습니다", "이전 화면으로 1번", 'data-kind="result"'):
             self.assertIn(marker, html)
         self.assertIn("rs-pin ai", html)
         self.assertNotIn(f"/c/{CID}/img/3", html)  # 목적지 화면은 겹쳐 보기에 넣지 않는다

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_diag_cta.html" import diag_cta with context %}
 {% block title %}{{ site.name if site else '사이트' }} — 사이트 탐색 · DETOUR AI{% endblock %}
 {% block description %}{% if site %}{{ site.name }}({{ site.domain }})에서 AI가 실제로 간 길과 도착 화면, 같은 화면으로 도전하는 챌린지, 관찰 글과 공개 진단.{% if site.description %} {{ site.description|replace('\n', ' ') }}{% endif %}{% else %}{{ site_description }}{% endif %}{% endblock %}
 {% block og_image %}{% if view and view.img and view.img.src.startswith('/') %}{{ site_url }}{{ view.img.src }}{% else %}{{ site_url }}{{ url_for('static', filename='og.png') }}{% endif %}{% endblock %}
@@ -90,6 +91,8 @@
     <span><small>{{ c.level.name }} · 제한 {{ c.level.seconds }}초{% if c.mode == 'human_first' %} · 사람이 만든 길{% endif %}</small><b>{{ c.title }}</b><em>도전하기 →</em></span></a></li>{% endfor %}</ul>
 </section>
 {% endif %}
+
+{% if site %}{{ diag_cta('site', site.name) }}{% endif %}
 
 {% if site_posts %}
 <section class="xv-sec" aria-labelledby="xp-posts-h" data-testid="site-posts">

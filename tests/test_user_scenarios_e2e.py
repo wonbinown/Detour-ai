@@ -132,7 +132,7 @@ class UserScenarioE2E(unittest.TestCase):
         self.assertNotIn("오류 상태를 반환했습니다", panel)  # 엔진 원문은 안 보인다
         self.assertEqual(page.locator("text=같은 주소로 다시 진단").count(), 0)  # 403은 다시 해도 같다
         page.locator("section.error-panel a:has-text('다른 주소 입력')").click()
-        page.wait_for_url("**/diagnoses*")
+        page.wait_for_url("**/diagnoses/new*")  # D-095: 다른 주소 입력은 새 진단 화면
         self.assertTrue(page.locator("input[name=url]").first.is_visible())  # 다음 행동: 다른 주소 입력
         self.assert_clean(page)
 

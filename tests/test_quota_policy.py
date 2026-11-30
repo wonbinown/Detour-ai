@@ -30,11 +30,11 @@ DONE = [{"task_id": "T-001", "goal": "g", "status": "done", "enabled": True, "so
 class QuotaPolicyTest(PgLoginBase):
     @staticmethod
     def left_of(client):
-        m = re.search(r'data-testid="quota-note" data-left="(\d+)"', client.get("/diagnoses").get_data(as_text=True))
+        m = re.search(r'data-testid="quota-note" data-left="(\d+)"', client.get("/diagnoses/new").get_data(as_text=True))
         return int(m.group(1)) if m else None
 
     def note(self, client):
-        page = client.get("/diagnoses").get_data(as_text=True)
+        page = client.get("/diagnoses/new").get_data(as_text=True)
         m = re.search(r'data-testid="quota-note" data-left="(\d+)" data-limit="(\d+)"', page)
         return (int(m.group(1)), int(m.group(2))) if m else None, page
 
@@ -159,7 +159,7 @@ class ParallelQueueTest(QueueTestBase):
         self.assertNotIn("진단을 준비하지 못했습니다", page)
         # 대기·진행 중에는 1회를 맡아 둘 뿐(중복 차감 없음), 화면에 그 사실을 밝힌다. 결과를 못 받으면 돌려준다
         self.assertEqual(QuotaPolicyTest.left_of(clients[dids.index(waiting)]), 2)
-        self.assertIn("진행 중 1건 포함", clients[dids.index(waiting)].get("/diagnoses").get_data(as_text=True))
+        self.assertIn("진행 중 1건 포함", clients[dids.index(waiting)].get("/diagnoses/new").get_data(as_text=True))
         self.finish(running[0])
         worker.dispatch()
         self.assertEqual(self.launched[-1], (waiting, "prepare"))  # 자리가 나면 자동 시작

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_diag_cta.html" import diag_cta with context %}
 {% block title %}UX 커뮤니티 — DETOUR AI{% endblock %}
 {% block description %}웹사이트 사용성(UX) 연구·가이드, 실제 진단 사례 분석, 설계 노트, 질문과 토론. 사용성 테스트·접근성·탐색 문제를 출처와 함께 다룹니다.{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='pages.css') }}">{% endblock %}
@@ -35,6 +36,7 @@
   <a class="me-btn" href="{{ url_for('community_post', slug=data.featured.slug) }}"><span>읽어 보기</span><span class="sr">: {{ data.featured.title }}</span><span aria-hidden="true">→</span></a>
 </section>
 {% endif %}
+{% if data.page == 1 and not args.q and args.scope != 'team' %}{{ diag_cta('community') }}{% endif %}
 
 <div class="cm-layout">
   <div class="cm-main">

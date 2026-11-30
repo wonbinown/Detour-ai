@@ -106,7 +106,7 @@ class OptionalLoginTest(PgLoginBase):
         b = self.visitor()
         r = b.post("/auth/login", data={"email": "persist@example.com", "password": "password123"})
         self.assertEqual(r.status_code, 303)
-        self.assertEqual(b.get("/").headers.get("Location"), "/diagnoses")  # 로그인한 사람의 홈은 내 진단
+        self.assertEqual(b.get("/").headers.get("Location"), "/diagnoses/new")  # 로그인한 사람의 홈은 새 진단(D-095)
         self.assertIn("로그아웃", b.get("/diagnoses").get_data(as_text=True))
 
     def test_session_secret_is_shared_from_the_store(self):

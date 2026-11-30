@@ -1,0 +1,24 @@
+{# '내 사이트도 진단받기' 진입 상자(D-096). 검색으로 들어오는 화면(커뮤니티 글·사이트 탐색·커뮤니티 목록)과 챌린지 결과에 둔다.
+   여기서 바로 진단을 시작하지 않는다: 주소를 들고 새 진단 화면(/diagnoses/new?url=)으로 가서, 그 화면의 외부 전송·화면 가림 고지를 본 뒤 시작한다.
+   숫자는 실제 한도(diag_quota)에서만. 새 추적·쿠키 없음 #}
+{% macro diag_cta(kind, name=None) %}
+{% set copy = {
+  'post': ('직접 확인해 보기', '내가 만든 사이트에서도 이런 일이 생길까요?', '주소만 넣으면 AI가 실제 브라우저로 내 사이트를 돌아다니며, 사용자가 길을 잃는 화면을 찾아 보여 줍니다.'),
+  'site': ('내 사이트도', (name ~ ' 말고, 내 사이트에서는?') if name else '이 사이트 말고, 내 사이트에서는?', 'AI가 여기서 한 것처럼 내 사이트에서도 할 일을 찾아 직접 길을 걸어 봅니다. 어디서 막혔는지 화면으로 남깁니다.'),
+  'community': ('질문하기 전에', '만든 사이트, 남의 눈으로 보고 싶다면', 'AI에게 먼저 한 바퀴 돌아 보게 하세요. 막힌 화면을 들고 질문하면 답이 훨씬 구체적이 됩니다.'),
+  'result': ('이번엔 내 사이트로', '내 사이트에서 AI는 어떤 길로 갈까요?', '방금 본 것처럼 AI가 내 사이트에서 목적지를 찾는지, 어디서 헤매는지 확인해 보세요.'),
+}[kind] %}
+{% set q = diag_quota() %}
+<aside class="dcta" aria-labelledby="dcta-h-{{ kind }}" data-testid="diag-cta" data-kind="{{ kind }}">
+  <p class="dcta-eyebrow">{{ copy[0] }}</p>
+  <h2 class="dcta-h" id="dcta-h-{{ kind }}">{{ copy[1] }}</h2>
+  <p class="dcta-p">{{ copy[2] }}</p>
+  <form class="dcta-form" method="get" action="{{ url_for('diagnosis_new') }}">
+    <label class="sr" for="dcta-url-{{ kind }}">내 사이트 주소</label>
+    <input class="dcta-input" type="text" id="dcta-url-{{ kind }}" name="url" placeholder="내 사이트 주소 (예: my-portfolio.vercel.app)"
+      inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" maxlength="500">
+    <button class="dcta-btn" type="submit">AI에게 맡겨 보기</button>
+  </form>
+  <p class="dcta-note">무료{% if q and q.limit %} · 오늘 {{ q.left }}/{{ q.limit }}회 남음{% endif %} · 과제당 1~2분 · 포트폴리오·사이드 프로젝트도 됩니다. 다음 화면에서 보내는 정보를 확인하고 시작합니다.</p>
+</aside>
+{% endmacro %}

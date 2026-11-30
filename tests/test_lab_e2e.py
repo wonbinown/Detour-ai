@@ -32,7 +32,7 @@ class LabE2E(base.UserScenarioE2E):
 
     def test_url_to_ideas_demo_share_and_apply(self):
         owner = self._owner()
-        owner.goto(self.app_url + "/diagnoses")  # 로그인한 사람의 진단 화면에서(홈 시작 방법은 비로그인 첫 화면)
+        owner.goto(self.app_url + "/diagnoses/new")  # D-095: 입력칸·실험실 진입은 새 진단 화면. 로그인한 사람의 진단 화면에서(홈 시작 방법은 비로그인 첫 화면)
         owner.locator("[data-testid=lab-entry] a").click()
         owner.wait_for_url("**/lab")
         owner.fill("#lab-url", self.site_base + "/index.html")
