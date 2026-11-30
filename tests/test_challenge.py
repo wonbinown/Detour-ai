@@ -149,7 +149,12 @@ class ChallengeFlowTest(PgLoginBase):
             guest.post(f"/c/{cid}/start", data={"consent": "yes"})
         guest.post(f"/c/{cid}/start", data={"consent": "yes"})
         self.assertIn("하루에", guest.get(f"/c/{cid}").get_data(as_text=True))  # 하루 시도 제한
-        self.assertIn("아직 공개한 데모가 없습니다", guest.get("/challenges").get_data(as_text=True))  # 데모는 진짜 기록으로만
+        listing = guest.get("/challenges").get_data(as_text=True)
+        # 데모는 진짜 기록으로만: 운영팀 데모 시드가 없으면 데모 카드도 없다. AI가 먼저 간 사용자 챌린지는
+        # '지금 도전할 수 있는 챌린지'에 대표로 나오고, 하나뿐이어도 '없습니다'로 보이지 않는다(D-086)
+        self.assertNotIn("/c/ch_demo_", listing)
+        self.assertIn(f"/c/{cid}", listing)
+        self.assertNotIn('data-testid="no-demo"', listing)
 
 
 @unittest.skipUnless((SRC / "path_runs" / RUN).exists(), "실제 실행 기록이 필요합니다")

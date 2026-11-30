@@ -1879,13 +1879,17 @@ def challenges_page():
         c["mine"] = mine.get(c["id"])
     # 대표 챌린지(첫 쪽, 거르지 않았을 때만): 메인과 같은 기준(_home_pick) — 인기·참여 수로 고르지 않는다
     featured = _home_pick(paths)[0] if page == 1 and not (q or level or cat) else None
-    rest = [c for c in paths if not featured or c["id"] != featured["id"]]
+    is_demo = lambda c: c["origin_kind"] == "demo" or c["mode"] == "agent_first"  # noqa: E731
+    # 대표 챌린지는 카드 목록에서 빼되, 그러면 그 묶음(데모/사용자 제작)이 비는 경우엔 남긴다(챌린지가 하나뿐인데 '없습니다'로 보이지 않게)
+    if featured and any(c["id"] != featured["id"] and is_demo(c) == is_demo(featured) for c in paths):
+        rest = [c for c in paths if c["id"] != featured["id"]]
+    else:
+        rest = paths
     has_next = len(rest) > page * CHALLENGE_PAGE
     shown = rest[(page - 1) * CHALLENGE_PAGE: page * CHALLENGE_PAGE]
     fcs = [c for c in cards or [] if c["mode"] == first_click.MODE] if feature_on("first_click") and not (level or cat) else []
     return render_template("challenges.html", items=cards, stats=stats, featured=featured,
-                           demos=[c for c in shown if c["origin_kind"] == "demo" or c["mode"] == "agent_first"],
-                           others=[c for c in shown if not (c["origin_kind"] == "demo" or c["mode"] == "agent_first")],
+                           demos=[c for c in shown if is_demo(c)], others=[c for c in shown if not is_demo(c)],
                            first_clicks=fcs, q=q, level=level, cat=cat, cat_counts=cat_counts, cats=community_hub.INDUSTRIES,
                            levels=challenge.LEVELS, page=page, has_next=has_next, played=len(mine))
 
@@ -2518,8 +2522,12 @@ def challenge_image(cid, page):
     if ch["status"] != "open":
         abort(404)
     a = _my_attempt_or_404(ch, request.args.get("a", ""))
-    if a["status"] != "active" or not 0 <= page < len(ch["snapshot"]["pages"]):
+    if not 0 <= page < len(ch["snapshot"]["pages"]):
         abort(404)
+    if a["status"] != "active":
+        # 끝난 본인 시도(D-092 결과 화면의 겹쳐 보기): 실제로 와 본 화면까지만. 오지 않은 화면·목적지는 주지 않는다
+        if a["status"] not in ("finished", "expired") or page > challenge_stats.replay(challenge.events_of(PROJECT_ROOT, a["id"]))["far"]:
+            abort(404)
     return _send_challenge_shot(ch, page)
 
 
@@ -2561,11 +2569,33 @@ def challenge_result(cid, aid):
     if a["status"] in ("finished", "expired") and not a.get("metrics"):
         a["metrics"] = challenge.finalize_metrics(PROJECT_ROOT, aid)
     events = challenge.events_of(PROJECT_ROOT, aid)
+    steps = challenge_stats.step_compare(ch, events)
+    far = challenge_stats.replay(events)["far"]
     return render_template("challenge_result.html", ch=ch, a=a, events=events, first=challenge.first_click(ch, events),
                            title=challenge.display_title(ch), result_text=challenge.RESULT_TEXT, personas=challenge.PERSONAS,
-                           level=challenge.level_info(ch["snapshot"]), steps=challenge_stats.step_compare(ch, events),
-                           my_far=challenge_stats.replay(events)["far"], crowd=challenge_stats.crowd(PROJECT_ROOT, ch),
-                           first_try=challenge.is_first_attempt(PROJECT_ROOT, a))
+                           level=challenge.level_info(ch["snapshot"]), steps=steps, my_far=far,
+                           crowd=challenge_stats.crowd(PROJECT_ROOT, ch), first_try=challenge.is_first_attempt(PROJECT_ROOT, a),
+                           screens=challenge_stats.screens(ch, events, far) if ch["status"] == "open" else [],
+                           insights=challenge_stats.insights(steps, a.get("metrics") or {}, a.get("result")),
+                           next_ch=_next_challenge(ch["id"]))
+
+
+def _next_challenge(cur: str) -> dict | None:
+    """결과 화면의 '다음 챌린지 도전하기'(D-092): 아직 안 해 본 경로형 챌린지 가운데 목록 대표와 같은 기준(_home_pick 정렬)으로 하나.
+    다 해 봤으면 None(버튼 대신 목록으로). 읽기 실패는 버튼만 빼고 결과는 그대로 보인다."""
+    try:
+        cards = [c for c in challenge.list_cards(PROJECT_ROOT) if c["mode"] != first_click.MODE and c["id"] != cur]
+        played = challenge.my_latest(PROJECT_ROOT, _participant()) if _participant() else {}
+        todo = [c for c in cards if c["id"] not in played]
+        if not todo:
+            return None
+        ai_ms = challenge_stats.agent_times(PROJECT_ROOT, [c["id"] for c in todo])
+        for c in todo:
+            c["ai_ms"] = ai_ms.get(c["id"])
+        return _home_pick(todo)[0] or todo[0]
+    except Exception:  # noqa: BLE001
+        app.logger.exception("다음 챌린지를 고르지 못함")
+        return None
 
 
 @app.route("/me")

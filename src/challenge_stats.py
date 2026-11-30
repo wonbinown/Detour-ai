@@ -179,3 +179,66 @@ def step_compare(ch: dict, events: list) -> list:
             row["ms"] = (row["ms"] or 0) + max(0, e["t_ms"] - entered)
             break
     return rows
+
+
+def screens(ch: dict, events: list, far: int) -> list:
+    """결과 화면의 화면별 겹쳐 보기(D-092). 내가 실제로 온 저장 화면(목적지 제외)마다 AI가 누른 곳(◆)과
+    내가 누른 곳(●, 시도 전체 클릭 순번)을 저장 화면 대비 %로 준다. 오지 않은 화면은 넣지 않는다(정답 화면을 미리 보여 주지 않음)."""
+    snap = ch.get("snapshot") or {}
+    pages = snap.get("pages") or []
+    vp = snap.get("viewport") or {}
+    w, h = vp.get("width") or challenge.VIEW_W, vp.get("height") or challenge.VIEW_H
+
+    def pct(v, d):
+        return max(0.0, min(100.0, round(100 * v / d, 2)))
+
+    order = {}
+    n = 0
+    for e in events:
+        if e["kind"] == "click" and e.get("x") is not None and e.get("y") is not None:
+            n += 1
+            pin = {"n": str(n), "left": pct(e["x"], w), "top": pct(e["y"], h), "relation": e.get("path_relation")}
+            pins = order.setdefault(str(e.get("page_ref")), [])
+            near = next((q for q in pins if abs(q["left"] - pin["left"]) < 1.5 and abs(q["top"] - pin["top"]) < 2.4), None)
+            if near:  # 같은 자리를 다시 누르면 숫자를 겹치지 않고 '2·3'처럼 하나로
+                near["n"] += "·" + pin["n"]
+            else:
+                pins.append(pin)
+    out = []
+    for i, p in enumerate(pages[:-1]):
+        if i > far:
+            break
+        go = p.get("go") or {}
+        box = go.get("box")
+        ai = None
+        if box and len(box) == 4:
+            x, y, bw, bh = box
+            ai = {"left": pct(x + bw / 2, w), "top": pct(y + bh / 2, h), "text": (go.get("text") or "").strip() or None}
+        out.append({"page": i, "no": i + 1, "ai": ai, "mine": order.get(str(p.get("step_no")), []), "ratio": round(100 * h / w, 3)})
+    return out
+
+
+def insights(steps: list, metrics: dict, result: str | None) -> list:
+    """결과 화면 맨 위의 한두 줄 요약(D-092). 규칙만 쓴다(AI 호출 없음). 본인 기록에 실제로 있는 값만 말한다."""
+    out = []
+    seen = [r for r in steps if r["reached"]]
+    clicked = [r for r in seen if r["mine"]]
+    if steps and len(clicked) == len(steps) and all(r["mine"] == "on_ai_path" for r in steps):
+        out.append("모든 화면에서 처음 누른 곳이 AI와 같았습니다.")
+    else:
+        d = next((r for r in seen if r["mine"] not in (None, "on_ai_path")), None)
+        if d:
+            mine = f"‘{d['mine_text']}’" if d.get("mine_text") else {"non_interactive": "누를 수 없는 곳", "unobserved": "저장 화면이 없는 길"}.get(d["mine"], "다른 곳")
+            out.append(f"{d['no']}번째 화면에서 처음 갈렸습니다. AI는 ‘{d['ai_text']}’, 나는 {mine}부터 눌렀습니다.")
+        elif seen and not clicked:
+            out.append("첫 화면에서 아무 곳도 누르지 않았습니다.")
+    timed = [r for r in seen if r["ms"] is not None]
+    if len(timed) >= 2:
+        slow = max(timed, key=lambda r: r["ms"])
+        out.append(f"가장 오래 머문 화면은 {slow['no']}번째({slow['ms'] / 1000:.1f}초)입니다.")
+    backs = sum(r["backs"] for r in steps)
+    if backs:
+        out.append(f"이전 화면으로 {backs}번 돌아갔습니다.")
+    if result == "reached_overtime" and (metrics.get("overtime") or {}).get("extra_ms") is not None:
+        out.append(f"제한 시간을 {metrics['overtime']['extra_ms'] / 1000:.1f}초 넘겨 연장전에서 도착했습니다.")
+    return out[:3]

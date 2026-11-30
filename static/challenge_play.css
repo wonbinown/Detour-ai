@@ -58,3 +58,46 @@
 /* 결과 화면: 첫 도전 / 연습 기록 표시(D-088) */
 .ch-try { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 6px; background: #E8EEFB; color: #1C3F9E; font-size: 12px; font-weight: 700; vertical-align: middle; }
 .ch-try.practice { background: #F0F1EC; color: #5B6054; }
+/* 결과 화면(D-092): 나 vs AI 두 칸, 한두 줄 요약, 화면마다 누른 곳(나 ● 파랑, AI ◆ 골드) */
+.rs-vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 12px; margin: 16px 0 8px; padding: 0; border: 0; background: none; }
+.rs-side { padding: 18px 20px; border-radius: 16px; background: #101827; color: #F5F7FA; min-width: 0; }
+.rs-side.me { box-shadow: inset 0 0 0 2px #3F6FD8; }
+.rs-side.ai { box-shadow: inset 0 0 0 2px #C98C00; }
+.rs-who { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: #B9C6D9; }
+.rs-side.me .rs-mark { color: #79A7FF; }
+.rs-side.ai .rs-mark { color: #F2A900; }
+.rs-who .ch-try { margin-left: auto; }
+.rs-result { margin: 10px 0 0; font-size: 15px; font-weight: 700; color: #F5F7FA; }
+.rs-result.ok { color: #9BE3B4; }
+.rs-result.ot { color: #FB923C; }
+.rs-big { margin: 4px 0 0; font: 800 clamp(30px, 5vw, 44px)/1.1 var(--body); font-variant-numeric: tabular-nums; }
+.rs-big small { display: block; margin-top: 6px; font-size: 12px; font-weight: 500; color: #B9C6D9; line-height: 1.5; }
+.rs-big .me-help { font-size: 16px; font-weight: 600; color: #B9C6D9; }
+.rs-sub { margin: 8px 0 0; font-size: 13px; color: #B9C6D9; }
+.rs-vs-mark { align-self: center; margin: 0; font: 800 18px/1 var(--body); color: var(--ink-2, #5B6054); }
+.rs-note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--ink-2, #5B6054); }
+.rs-insights { margin: 12px 0 0; padding: 14px 18px 14px 34px; border-radius: 12px; background: var(--sheet, #FBFCFA); border: 1px solid var(--rule, #CDD2CA); color: var(--ink, #24282C); font-size: 15px; line-height: 1.65; word-break: keep-all; }
+.rs-insights li + li { margin-top: 2px; }
+.rs-acts { margin-top: 14px; }
+.rs-screens { margin-top: 28px; }
+.rs-key.me { color: #2F64D6; }
+.rs-key.ai { color: #C98C00; }
+.rs-shots { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 18px; }
+.rs-shot-h { margin: 0 0 6px; font-weight: 700; font-size: 14px; word-break: keep-all; }
+.rs-shot { position: relative; width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid var(--rule, #CDD2CA); background: var(--paper, #F0F1EC); }
+.rs-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.rs-pin { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  font: 800 12px/1 var(--body); color: #FFFFFF; background: #2F64D6; box-shadow: 0 0 0 2px #FFFFFF, 0 2px 6px rgba(0,0,0,.35); pointer-events: none; }
+.rs-pin.me { min-width: 24px; width: auto; padding: 0 6px; border-radius: 12px; }
+/* AI ◆: 속이 빈 골드 마름모를 내 점 위에 — 같은 자리를 눌렀으면 점이 마름모 안에 보인다 */
+.rs-pin.ai { width: 30px; height: 30px; border-radius: 4px; transform: translate(-50%, -50%) rotate(45deg); background: transparent;
+  border: 3px solid #F2A900; box-shadow: 0 0 0 1.5px #FFFFFF, inset 0 0 0 1.5px #FFFFFF, 0 2px 6px rgba(0,0,0,.35); }
+@media (max-width: 640px) {
+  .rs-vs { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rs-vs-mark { display: none; }
+  .rs-side { padding: 14px 14px; border-radius: 12px; }
+  .rs-who { flex-wrap: wrap; }
+  .rs-pin { width: 20px; height: 20px; font-size: 11px; }
+  .rs-pin.me { min-width: 20px; padding: 0 4px; }
+  .rs-pin.ai { width: 24px; height: 24px; }
+}

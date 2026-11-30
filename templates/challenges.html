@@ -69,7 +69,7 @@
 <section class="chl-sec" aria-labelledby="ch-demo-h">
   <h2 class="chl-h" id="ch-demo-h">지금 도전할 수 있는 챌린지</h2>
   {% if demos %}<ul class="chx-cards" data-testid="demo-cards">{% for c in demos %}{{ card(c, true) }}{% endfor %}</ul>
-  {% else %}<p class="me-help" data-testid="no-demo">{% if level or q or cat %}조건에 맞는 챌린지가 없습니다. <a class="text-link" href="{{ url_for('challenges_page') }}">전체 보기</a>{% else %}지금 열린 챌린지가 없습니다.{% endif %}</p>{% endif %}
+  {% else %}<p class="me-help" data-testid="no-demo">{% if level or q or cat %}조건에 맞는 챌린지가 없습니다. <a class="text-link" href="{{ url_for('challenges_page') }}">전체 보기</a>{% elif others %}운영팀이 공개한 데모 챌린지는 아직 없습니다. 아래 사용자가 만든 챌린지에 도전해 보세요.{% else %}지금 열린 챌린지가 없습니다.{% endif %}</p>{% endif %}
 </section>
 
 {% if others %}
