@@ -1,0 +1,133 @@
+/* 디투(D-TU) 캐릭터(D-098). 마크업 templates/_ditu.html, 상태 전환 static/ditu.js.
+   지키는 것: 캐릭터 크기·비율은 움직이는 동안 바뀌지 않는다(몸에는 이동·작은 기울기만, scale 없음).
+   움직임은 ease-in-out, 회전은 몇 도 이내. 반복 동작은 주기를 서로 다르게(3.4s·5.7s·7.9s) 두어 같은 루프가 눈에 띄지 않게 한다. */
+.dt { --dt-ink: #2A1E1B; --dt-orange: #F47318; --dt-ease: cubic-bezier(.45, 0, .55, 1);
+  position: relative; display: block; width: 96px; aspect-ratio: 156 / 150; pointer-events: none; }
+.dt-svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 5px 6px rgba(140, 72, 30, .18)); }
+.dt-svg * { transform-box: view-box; transform-origin: 0 0; }
+
+/* 모양 */
+.dt-shadow { fill: rgba(70, 40, 20, .16); transform-box: fill-box; transform-origin: center; transition: opacity .3s var(--dt-ease); }
+.dt-skin { fill: url(#dtg-skin); }
+.dt-arm, .dt-hand { fill: url(#dtg-limb); stroke: rgba(190, 110, 70, .2); stroke-width: 1; }
+.dt-arm { transition: opacity .25s var(--dt-ease); }
+.dt-foot { fill: url(#dtg-shoe); }
+.dt-pack, .dt-cap-dome { fill: url(#dtg-orange); }
+.dt-strap { fill: none; stroke: var(--dt-orange); stroke-width: 5; stroke-linecap: round; }
+.dt-cap-brim { fill: #F06A14; }
+.dt-cap-btn { fill: #E8600F; }
+.dt-cap-d, .dt-flag-d { fill: #fff; }
+.dt-cap { transform-origin: 62px 30px; transform: rotate(-5deg); }
+.dt-white { fill: url(#dtg-eye); }
+.dt-pupil { fill: var(--dt-ink); }
+.dt-hl { fill: #fff; }
+.dt-cheek { fill: #FF9C86; opacity: .26; }
+.dt-happy path { fill: none; stroke: var(--dt-ink); stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+.dt-happy { opacity: 0; }
+.dt-mouth { fill: #3A2522; opacity: 0; transition: opacity .2s; }
+.dt-ring { fill: url(#dtg-glass); stroke: var(--dt-orange); stroke-width: 5; }
+.dt-handle { fill: none; stroke: var(--dt-orange); stroke-width: 6.5; stroke-linecap: round; }
+.dt-glint { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; opacity: .9; }
+.dt-pole { fill: none; stroke: #E8600F; stroke-width: 3.6; stroke-linecap: round; }
+.dt-knob { fill: #FFC24E; }
+.dt-pennant { fill: url(#dtg-orange); }
+.dt-marks path { fill: none; stroke: #FFC83D; stroke-width: 4.5; stroke-linecap: round; }
+.dt-q { font: 900 30px/1 "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; fill: var(--dt-orange); }
+.dt-stars path { fill: #FFCE3A; stroke: #FFCE3A; stroke-width: 1.6; stroke-linejoin: round; }
+
+/* 효과·소품은 기본으로 숨김 */
+.dt-marks, .dt-q, .dt-stars, .dt-flag { opacity: 0; transition: opacity .3s var(--dt-ease); }
+.dt-glass { opacity: 0; transform: translate(100px, 98px) rotate(12deg);
+  transition: transform .55s var(--dt-ease), opacity .3s var(--dt-ease); }
+.dt-pupils { transition: transform .4s var(--dt-ease); }
+.dt-upper { transform-origin: 60px 120px; transition: transform .45s var(--dt-ease); }
+.dt-whole { transform-origin: 60px 128px; }
+
+/* 돋보기를 든 쪽: 목표가 왼쪽이면 소품을 왼손으로 옮긴다(몸은 뒤집지 않아 모자의 D가 그대로) */
+.dt[data-side="l"] .dt-side { transform: translate(120px, 0) scale(-1, 1); }
+.dt-side { transition: none; }
+
+/* 대기: 숨 쉬듯 위아래로 아주 조금, 가끔 눈을 깜빡이고 주변을 둘러본다 */
+.dt-upper { animation: dtBreath 3.4s var(--dt-ease) infinite; }
+.dt-eyes { transform-box: fill-box; transform-origin: center; animation: dtBlink 5.7s linear infinite; }
+.dt-look { animation: dtWander 7.9s var(--dt-ease) infinite; }
+@keyframes dtBreath { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.6px); } }
+@keyframes dtBlink { 0%, 95%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(.1); } 98% { transform: scaleY(1); } }
+@keyframes dtWander { 0%, 12% { transform: translate(0, 0); } 24%, 40% { transform: translate(-3.4px, -.8px); }
+  54%, 70% { transform: translate(3.4px, .4px); } 84%, 100% { transform: translate(0, 0); } }
+
+/* 돋보기를 든 상태들: 그 손의 팔은 숨긴다 */
+.dt:is([data-state="enter"], [data-state="search"], [data-state="walk"], [data-state="point"], [data-state="think"]) .dt-glass { opacity: 1; }
+.dt:is([data-state="enter"], [data-state="search"], [data-state="walk"], [data-state="point"], [data-state="think"])[data-side="r"] .dt-arm.r,
+.dt:is([data-state="enter"], [data-state="search"], [data-state="walk"], [data-state="point"], [data-state="think"])[data-side="l"] .dt-arm.l { opacity: 0; }
+
+/* 등장·살펴보기: 돋보기를 눈앞에 대고, 고개를 천천히 기울이며 눈동자로 훑는다 */
+.dt:is([data-state="enter"], [data-state="search"]) .dt-glass { transform: translate(80px, 63px) rotate(0deg); }
+.dt[data-state="search"] .dt-upper { animation: dtPeer 4.6s var(--dt-ease) infinite; }
+.dt[data-state="search"] .dt-look { animation: dtScan 3.3s var(--dt-ease) infinite; }
+@keyframes dtPeer { 0%, 100% { transform: rotate(-2.5deg) translateY(0); } 50% { transform: rotate(2.5deg) translateY(-1.5px); } }
+@keyframes dtScan { 0%, 100% { transform: translate(-3.4px, 1px); } 50% { transform: translate(3.4px, 1px); } }
+
+/* 이동: 작은 걸음. 돋보기는 옆에 들고, 가는 쪽을 본다 */
+.dt[data-state="walk"] .dt-glass { transform: translate(102px, 80px) rotate(14deg); }
+.dt[data-state="walk"] .dt-whole { animation: dtBob .46s var(--dt-ease) infinite alternate; }
+.dt[data-state="walk"] .dt-foot.l { animation: dtStep .46s var(--dt-ease) infinite alternate; }
+.dt[data-state="walk"] .dt-foot.r { animation: dtStep .46s var(--dt-ease) -.46s infinite alternate-reverse; }
+.dt[data-state="walk"] .dt-look { animation: none; }
+.dt[data-state="walk"] .dt-shadow { opacity: .8; }
+@keyframes dtBob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
+@keyframes dtStep { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+
+/* 가리키기: 목표 쪽으로 몸을 살짝 기울이고 돋보기를 내민다 */
+.dt[data-state="point"] .dt-glass { transform: translate(116px, 64px) rotate(-14deg); }
+.dt[data-state="point"] .dt-upper { animation: none; transform: rotate(3deg); }
+.dt[data-state="point"][data-side="l"] .dt-upper { transform: rotate(-3deg); }
+.dt[data-state="point"] .dt-look { animation: none; }
+
+/* 바라보는 쪽(이동·가리키기) */
+.dt:is([data-state="walk"], [data-state="point"])[data-side="r"] .dt-pupils { transform: translate(3.4px, 0); }
+.dt:is([data-state="walk"], [data-state="point"])[data-side="l"] .dt-pupils { transform: translate(-3.4px, 0); }
+
+/* 발견 순간: 눈이 동그래지고 놀람 표시 */
+.dt[data-state="surprise"] .dt-marks, .dt[data-state="surprise"] .dt-mouth { opacity: 1; }
+.dt[data-state="surprise"] .dt-pupils { transform: translate(0, -2.5px); }
+.dt[data-state="surprise"] .dt-look { animation: none; }
+.dt[data-state="surprise"] .dt-whole { animation: dtStartle .38s var(--dt-ease); }
+@keyframes dtStartle { 50% { transform: translateY(-6px); } }
+
+/* 기뻐함: 웃는 눈(><), 두 번 콩콩 점프, 별 반짝 */
+.dt:is([data-state="found"], [data-state="done"]) .dt-happy { opacity: 1; }
+.dt:is([data-state="found"], [data-state="done"]) .dt-pupils { opacity: 0; }
+.dt[data-state="found"] .dt-stars { opacity: 1; }
+.dt[data-state="found"] .dt-whole { animation: dtHop 1.15s var(--dt-ease); }
+.dt[data-state="found"] .dt-shadow { animation: dtShadow 1.15s var(--dt-ease); }
+.dt[data-state="found"] .dt-stars path { transform-box: fill-box; transform-origin: center; animation: dtTwinkle .9s var(--dt-ease) infinite alternate; }
+.dt[data-state="found"] .dt-stars path:nth-child(2) { animation-delay: -.3s; }
+.dt[data-state="found"] .dt-stars path:nth-child(3) { animation-delay: -.6s; }
+.dt[data-state="found"] .dt-stars path:nth-child(4) { animation-delay: -.45s; }
+@keyframes dtHop { 0%, 100% { transform: translateY(0); } 28% { transform: translateY(-16px); } 52% { transform: translateY(0); }
+  72% { transform: translateY(-8px); } 90% { transform: translateY(0); } }
+@keyframes dtShadow { 28% { opacity: .45; } 52% { opacity: 1; } 72% { opacity: .7; } }
+@keyframes dtTwinkle { from { opacity: .35; transform: rotate(-12deg) scale(.82); } to { opacity: 1; transform: rotate(8deg) scale(1); } }
+
+/* 고민: 물음표, 위쪽을 보며 고개를 갸웃 */
+.dt[data-state="think"] .dt-q { opacity: 1; animation: dtQ 1.7s var(--dt-ease) infinite; }
+.dt[data-state="think"] .dt-glass { transform: translate(102px, 86px) rotate(22deg); }
+.dt[data-state="think"] .dt-upper { animation: none; transform: rotate(-4deg); }
+.dt[data-state="think"] .dt-look { animation: none; }
+.dt[data-state="think"] .dt-pupils { transform: translate(-3px, -3px); }
+@keyframes dtQ { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+/* 뿌듯: 목표 옆에서 D 깃발을 든다 */
+.dt[data-state="done"] .dt-flag { opacity: 1; }
+.dt[data-state="done"] .dt-arm.r { opacity: 0; }
+
+/* 말풍선(짧게, 필요할 때만) */
+.dt-say { position: absolute; left: 50%; bottom: calc(100% - 4px); transform: translateX(-50%); padding: 4px 10px; border-radius: 999px;
+  background: #fff; color: var(--dt-ink); font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 12px rgba(60, 30, 10, .18); }
+.dt-say[hidden] { display: none; }
+
+@media (max-width: 640px) { .dt { width: 60px; } .dt-say { font-size: 12px; } }
+@media (prefers-reduced-motion: reduce) {
+  .dt *, .dt *::before, .dt *::after { animation: none !important; transition: none !important; }
+}
