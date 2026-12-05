@@ -13,14 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 CARDS = json.loads((ROOT / "src" / "knowledge" / "ux_cards_rules_v02.json").read_text(encoding="utf-8"))
 WCAG = json.loads((ROOT / "data" / "sources" / "wcag22_sections.json").read_text(encoding="utf-8"))
 KRDS = json.loads((ROOT / "data" / "sources" / "krds_sections.json").read_text(encoding="utf-8"))
+COGA = json.loads((ROOT / "data" / "sources" / "coga_sections.json").read_text(encoding="utf-8"))
+USWDS = json.loads((ROOT / "data" / "sources" / "uswds_sections.json").read_text(encoding="utf-8"))
 
 
 def test_quotes_are_verbatim_from_saved_sources():
     for c in CARDS["cards"]:
-        if c["source"]["organization"] == "W3C":
+        org = c["source"]["organization"]
+        if org == "W3C":
             anchor = c["source"]["url"].split("#")[1]
             text = WCAG["sections"][anchor]["text"]
             assert c["source"]["level"] == WCAG["sections"][anchor]["level"]
+        elif "COGA" in org:
+            text = COGA["sections"][c["source"]["url"].split("#")[1]]
+        elif org.startswith("GSA"):
+            text = next(p["text"] for p in USWDS["pages"].values() if p["url"] == c["source"]["url"])
         else:
             text = next(p["text"] for p in KRDS["pages"].values() if p["url"] == c["source"]["url"])
         for e in c["excerpts"]:
@@ -32,10 +39,12 @@ def test_required_fields_present():
         s, d = c["source"], c["detour"]
         for k in ("organization", "document", "version", "url", "verified_on", "authority_ko", "attribution"):
             assert s[k], (c["card_id"], k)
-        for k in ("summary_ko", "items", "auto_check_ko", "applies_when_ko", "required_evidence_ko", "exceptions_ko", "recommendation_ko"):
+        for k in ("summary_ko", "auto_check_ko", "applies_when_ko", "required_evidence_ko", "exceptions_ko", "recommendation_ko"):
             assert d[k], (c["card_id"], k)
+        assert d["items"] or d.get("ai_categories"), f"{c['card_id']}: 연결된 분석 기능(규칙 항목·AI 분류)이 없다"
         assert "사람 전문가 검토 전" in c["review"]
-        assert s["url"].startswith("https://www.w3.org/TR/2024/REC-WCAG22-20241212/#") or s["url"].startswith("https://www.krds.go.kr/")
+        assert s["url"].startswith(("https://www.w3.org/TR/2024/REC-WCAG22-20241212/#", "https://www.krds.go.kr/",
+                                    "https://www.w3.org/TR/2021/NOTE-coga-usable-20210429/#", "https://designsystem.digital.gov/"))
 
 
 def test_item_card_links_agree_both_ways():
@@ -82,3 +91,30 @@ def test_v01_cards_and_bm25_untouched():
     data, cards, rows, _ = guidelines._load()
     assert data["cards_version"] == "ux_cards_v0.1" and len(cards) == 10
     assert not any(cid.startswith("KRDS-TYPO") or cid == "WCAG22-1.4.3-CONTRAST" for cid in cards)
+
+
+def test_ai_category_cards_agree_both_ways():
+    """AI 화면 분석 분류 ↔ 카드의 ai_categories가 양쪽에서 같다(관련 없는 지침을 의견에 붙이지 않는다)."""
+    from src import visual_review
+
+    by_id = {c["card_id"]: c for c in CARDS["cards"]}
+    all_cards = guidelines._rule_cards()
+    for cat, ids in visual_review.CATEGORY_CARDS.items():
+        for cid in ids:
+            assert cid in all_cards, f"{cat}: 없는 카드 {cid}"
+            if cid in by_id:
+                assert cat in by_id[cid]["detour"]["ai_categories"], (cat, cid)
+    for c in CARDS["cards"]:
+        for cat in c["detour"].get("ai_categories") or []:
+            assert c["card_id"] in visual_review.CATEGORY_CARDS[cat], (c["card_id"], cat)
+    assert set(visual_review.CATEGORY_HEURISTIC) == set(visual_review.CATEGORIES)
+
+
+def test_government_and_design_cards_are_not_norms():
+    """정부 서비스 디자인 권고를 의무 기준처럼 쓰지 않는다: KRDS·USWDS·GOV.UK·COGA 카드는 규범 아님, 예외에 적용 범위를 적는다."""
+    for c in CARDS["cards"]:
+        org = c["source"]["organization"]
+        if not org.startswith("W3C") or "COGA" in org:
+            assert c["source"]["is_normative"] is False, c["card_id"]
+        if org.startswith("행정안전부") or org.startswith("GSA"):
+            assert any("참고 기준" in e for e in c["detour"]["exceptions_ko"]), c["card_id"]

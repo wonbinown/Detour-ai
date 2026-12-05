@@ -43,14 +43,25 @@ CATEGORIES = {
 }
 # 분류 → 붙일 수 있는 공식 지침 카드(적용 범위). 요소 종류 제한은 카드의 element_roles를 따른다(guidelines 카드 v0.1·v0.2).
 CATEGORY_CARDS = {
-    "info_hierarchy": ["COGA-4.3.4-KEY-ACTIONS-STAND-OUT", "WCAG22-2.4.6-HEADINGS-LABELS"],
+    "info_hierarchy": ["COGA-4.3.4-KEY-ACTIONS-STAND-OUT", "WCAG22-2.4.6-HEADINGS-LABELS", "COGA-4.4.5-SUCCINCT-TEXT"],
     "primary_action": ["COGA-4.3.4-KEY-ACTIONS-STAND-OUT", "GOVUK-BUTTON-ONE-DEFAULT", "COGA-4.3.1-FIND-KEY-TASKS"],
-    "navigation": ["COGA-4.3.2-SITE-HIERARCHY", "COGA-4.3.1-FIND-KEY-TASKS", "COGA-4.2.4-EACH-STEP-CLEAR"],
-    "next_step": ["COGA-4.2.4-EACH-STEP-CLEAR", "COGA-4.3.4-KEY-ACTIONS-STAND-OUT"],
-    "label_wording": ["WCAG22-2.4.4-LINK-PURPOSE", "WCAG22-2.4.6-HEADINGS-LABELS", "KRDS-BUTTON-LABEL-VERB", "COGA-4.2.5-CLEAR-CONTROLS"],
-    "grouping_spacing": [],
-    "density": ["COGA-4.3.4-KEY-ACTIONS-STAND-OUT"],
-    "consistency": [],
+    "navigation": ["COGA-4.3.2-SITE-HIERARCHY", "COGA-4.3.1-FIND-KEY-TASKS", "COGA-4.2.4-EACH-STEP-CLEAR", "KRDS-BREADCRUMB-LOCATION",
+                   "COGA-4.2.2-FAMILIAR-DESIGN"],
+    "next_step": ["COGA-4.2.4-EACH-STEP-CLEAR", "COGA-4.3.4-KEY-ACTIONS-STAND-OUT", "KRDS-BREADCRUMB-LOCATION"],
+    "label_wording": ["WCAG22-2.4.4-LINK-PURPOSE", "WCAG22-2.4.6-HEADINGS-LABELS", "KRDS-BUTTON-LABEL-VERB", "COGA-4.2.5-CLEAR-CONTROLS",
+                      "KRDS-LINK-LABEL", "USWDS-LINK-UNIQUE"],
+    "grouping_spacing": ["COGA-4.4.10-WHITE-SPACE"],
+    "density": ["COGA-4.3.4-KEY-ACTIONS-STAND-OUT", "COGA-4.4.5-SUCCINCT-TEXT"],
+    "consistency": ["COGA-4.2.2-FAMILIAR-DESIGN", "USWDS-LINK-UNIQUE"],
+}
+# 평가 관점(분류용): Jakob Nielsen의 10 Usability Heuristics. 저작권 조건에 따라 원칙 이름(영문)과 링크만 쓰고 본문을 옮기지 않는다.
+# 경험적 휴리스틱이며 규범 기준이 아니다. https://www.nngroup.com/articles/ten-usability-heuristics/
+NNG_URL = "https://www.nngroup.com/articles/ten-usability-heuristics/"
+CATEGORY_HEURISTIC = {
+    "info_hierarchy": "#8 Aesthetic and Minimalist Design", "primary_action": "#6 Recognition Rather than Recall",
+    "navigation": "#6 Recognition Rather than Recall", "next_step": "#1 Visibility of System Status",
+    "label_wording": "#2 Match Between the System and the Real World", "grouping_spacing": "#8 Aesthetic and Minimalist Design",
+    "density": "#8 Aesthetic and Minimalist Design", "consistency": "#4 Consistency and Standards",
 }
 # 코드로 잰 항목을 AI가 다시 판단한 흔적(이런 말이 제안의 주제이면 버린다)
 MEASURED_TOPIC = re.compile(r"(명도\s*대비|대비율|contrast|\d+(\.\d+)?\s*px|글자\s*크기|글씨\s*크기|폰트\s*크기|터치\s*영역|누를\s*곳.{0,6}크기|대체\s*텍스트|alt\s*속성)", re.I)
@@ -227,7 +238,8 @@ def validate(raw: dict, payload: dict, cards: dict) -> dict:
             if ok and "element_text" in need and not any(els[i]["text"] for i in known):
                 ok = False
             (guides if ok else dropped).append(g)
-        kept.append({"category": s["category"], "category_text": CATEGORIES[s["category"]], "title": str(s["title"])[:80],
+        kept.append({"category": s["category"], "category_text": CATEGORIES[s["category"]], "heuristic": CATEGORY_HEURISTIC[s["category"]],
+                     "title": str(s["title"])[:80],
                      "location": str(s.get("location") or "")[:120], "element_ids": known,
                      "elements": [{"id": i, "text": els[i]["text"], "href_path": els[i]["href_path"]} for i in known],
                      "region": reg, "region_fixed": region_fixed, "why": str(s["why"])[:400], "evidence": str(s["evidence"])[:300],
