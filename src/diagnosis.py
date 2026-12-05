@@ -84,7 +84,7 @@ class DiagnosisStore:
     def _path(self, diagnosis_id: str) -> Path:
         return self.dir(diagnosis_id) / "diagnosis.json"
 
-    def create(self, url: str, workspace_id: str | None = None) -> dict:
+    def create(self, url: str, workspace_id: str | None = None, mode: str | None = None) -> dict:
         diag = {
             "diagnosis_id": new_id(),
             "url": url,
@@ -102,6 +102,8 @@ class DiagnosisStore:
         }
         if workspace_id:  # 로그인 모드(PLAT-01, D-034)에서만. 없으면 ‘이 컴퓨터’ 공간
             diag["workspace_id"] = workspace_id
+        if mode == "detailed":  # 상세 진단(D-100). 기본 진단은 키를 두지 않는다(예전 기록과 같은 모양)
+            diag["mode"] = "detailed"
         self.save(diag)
         return diag
 
@@ -218,10 +220,16 @@ class Engine:
 
         policy = browser_safety.default_policy()
         set_stage("observe")
-        obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root, policy=policy)
+        t0 = time.monotonic()
+        obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root, policy=policy,
+                                    audit_mode=diag.get("mode") or "basic")
         diag["observation_run_id"] = obs["run_id"]
+        timings = diag.setdefault("timings", {})  # 단계별 경과 시간(초). 규칙 검사 시간은 runs/<run>/ui_audit.json의 duration_ms
+        timings["observe_s"] = round(time.monotonic() - t0, 1)
         set_stage("discover")
+        t0 = time.monotonic()
         td = task_discovery.run_for_run_id(self.root, obs["run_id"])["result"]
+        timings["discover_s"] = round(time.monotonic() - t0, 1)
         set_stage("validate")
         evidence = task_discovery.load_evidence(self.root / "data" / "runs" / obs["run_id"] / "evidence.json")
         specs = task_validator.validate_tasks(td, task_discovery.trim_evidence(evidence))
@@ -236,7 +244,7 @@ class Engine:
 
         set_stage("observe")
         obs = observer.run_observer(diag["url"], headless=self.headless, project_root=self.root,
-                                    policy=browser_safety.default_policy())
+                                    policy=browser_safety.default_policy(), audit_mode=diag.get("mode") or "basic")
         diag["observation_run_id"] = obs["run_id"]
         evidence = task_discovery.load_evidence(self.root / "data" / "runs" / obs["run_id"] / "evidence.json")
         diag["start_url"] = evidence["page"]["url"]

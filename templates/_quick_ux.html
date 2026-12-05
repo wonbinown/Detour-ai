@@ -2,7 +2,7 @@
    필요: q(quick_ux.check 결과), shot_url(첫 화면 스크린샷 주소 또는 None) #}
 <section class="qx" id="quick-check" aria-labelledby="qx-title" data-testid="quick-ux">
   <div class="qx-head">
-    <p class="cm-kind"><span class="cm-kind-chip">첫 화면 자동 점검</span><span class="me-help">AI 판단 아님 · 이미 저장한 첫 화면 기록을 규칙으로 확인(추가 비용 없음)</span></p>
+    <p class="cm-kind"><span class="cm-kind-chip">첫 화면 자동 점검</span><span class="me-help">AI가 판단하지 않고, 이미 저장한 첫 화면 기록을 규칙으로 확인합니다(추가 비용 없음).</span></p>
     <h2 id="qx-title" class="qx-title">{{ q.summary }}</h2>
   </div>
   {% if q.strengths %}<ul class="qx-good" aria-label="잘된 점">{% for s in q.strengths %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
@@ -42,6 +42,7 @@
   <details class="qx-scope"><summary>무엇을 확인했고, 무엇은 확인하지 못했나요?</summary>
     <p><b>확인함</b>: {{ q.checked|join(' · ') }}</p>
     <p><b>확인하지 못함</b>: {{ q.not_checked|join(' · ') }}. 자동 점검을 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. ‘검토 필요’는 사람이 화면을 보고 판단해야 하는 항목입니다.</p>
+    {% if ua is defined and ua %}<p data-testid="qx-see-audit">이 진단은 명도 대비·대체 텍스트·입력칸 레이블·휴대폰 화면을 위의 <a href="#ui-audit">화면·접근성 규칙 검사</a>에서 확인했습니다.</p>{% endif %}
   </details>
 </section>
 <script>

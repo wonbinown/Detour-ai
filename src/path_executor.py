@@ -46,7 +46,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
-from . import browser_safety
+from . import browser_safety, screen_privacy
 from .llm_client import DEFAULT_MODEL, LLMBudgetError, LLMClientError, LLMDeadlineError, call_llm_structured_json
 from .path_executor_prompts import SYSTEM_PROMPT, build_step_user_prompt
 
@@ -322,18 +322,15 @@ FINAL_TEXT_MAX_CHARS = 8000
 # 스크린샷 저장 정책(C1, D-030): 입력칸·텍스트 영역·선택 상자·편집 가능 영역은 회색으로 가린다.
 # 입력값·비밀번호·자동완성 개인정보가 이미지로 남거나(로컬 기록) LLM으로 넘어가지(마찰 추정) 않게 한다.
 # 버튼·체크박스처럼 값을 담지 않는 입력은 가리지 않는다. 화면 본문 글자는 가리지 않는다(about에 고지).
-SCREENSHOT_MASK_SELECTOR = (
-    "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image])"
-    ":not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=''], [contenteditable='true']"
-)
-SCREENSHOT_MASK_COLOR = "#7A827C"
+SCREENSHOT_MASK_SELECTOR = screen_privacy.MASK_SELECTOR  # 가림 정책은 src/screen_privacy.py 한 곳에서 정한다(D-100)
+SCREENSHOT_MASK_COLOR = screen_privacy.MASK_COLOR
 SCREENSHOT_POLICY = {"version": 1, "masked": "form_fields", "selector": SCREENSHOT_MASK_SELECTOR}
 EVIDENCE_VERSION = 2  # 2: 클릭 단계마다 직후 화면(step_NNN_after.png)을 함께 저장
 
 
 def safe_screenshot(page) -> bytes:
     """보이는 영역만, 입력 영역을 가린 스크린샷(모든 저장 경로가 이 함수를 쓴다)."""
-    return page.screenshot(full_page=False, mask=[page.locator(SCREENSHOT_MASK_SELECTOR)], mask_color=SCREENSHOT_MASK_COLOR)
+    return screen_privacy.masked_png(page)
 
 _FINAL_STATE_JS = r"""
 () => {

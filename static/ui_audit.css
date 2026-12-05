@@ -1,0 +1,40 @@
+/* 화면·접근성 규칙 검사(UXA-01·02). 빠른 UX 점검(.qx-*)과 공식 지침 카드(.gl-*)의 모양을 그대로 쓰고, 여기에는 이 영역에만 필요한 것만 둔다. */
+.ua-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; font-size: 13px; color: var(--ink-2); }
+.ua-tag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 20px; white-space: nowrap; }
+.ua-measured { background: var(--ok-bg); color: var(--ok); }
+.ua-human { background: #FFF1D6; color: #8A5A00; }
+.ua-guide { background: var(--mute-bg); color: var(--ink-2); }
+.ua-shots { display: grid; gap: 8px; }
+.ua-shot[data-ua-shot="mobile"] { max-width: 300px; justify-self: center; }
+.ua-shot-tabs { display: flex; gap: 6px; justify-content: center; }
+.ua-shot-tabs .me-btn { height: 34px; font-size: 13px; }
+.ua-shot-tabs .me-btn[aria-pressed="true"] { border-color: var(--ink); font-weight: 700; }
+.ua-box-no { position: absolute; top: -11px; left: -11px; min-width: 20px; height: 20px; border-radius: 999px; background: var(--no); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.ua-ev { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ua-ev li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; font-size: 13px; }
+.ua-el { padding: 0 6px; border-radius: 4px; background: var(--sheet); font-size: 12.5px; overflow-wrap: anywhere; }
+/* 우선 검토 목록은 고른 항목 하나만 펼친다(한 번에 모든 설명을 보여 주지 않는다). 스크립트가 없으면 첫 항목만 펼쳐진다 */
+.ua .qx-list .qx-item:not(:has(.qx-pick[aria-pressed="true"])) > .qx-detail,
+.ua .qx-list .qx-item:not(:has(.qx-pick[aria-pressed="true"])) > .ua-guides,
+.ua .qx-list .qx-item:not(:has(.qx-pick[aria-pressed="true"])) > .ua-noguide { display: none; }
+.ua .qx-list .qx-pick::after { content: "자세히 ▾"; float: right; font-size: 12px; color: var(--ink-2); }
+.ua .qx-list .qx-pick[aria-pressed="true"]::after { content: ""; }
+.ua-no { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 999px; background: var(--no); color: #fff; font-size: 11px; font-weight: 700; }
+.ua-guides { margin-top: 10px; }
+.ua-guides-h { margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.ua-noguide { margin: 8px 0 0; }
+.gl-rule { margin-top: 6px; }
+.ua-all { margin-top: 16px; font-size: 14px; }
+.ua-all > summary { cursor: pointer; font-weight: 600; }
+.ua-group { margin: 14px 0 6px; font-size: 15px; }
+.ua-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ua-row { border: 1px solid var(--rule); border-radius: 10px; padding: 8px 12px; }
+.ua-row > details > summary { cursor: pointer; line-height: 1.55; }
+.ua-st { display: inline-block; min-width: 7.5em; margin-right: 4px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700; text-align: center; background: var(--mute-bg); color: var(--ink-2); }
+.ua-st-candidate .ua-st { background: var(--no-bg); color: var(--no); }
+.ua-st-needs_review .ua-st { background: #FFF1D6; color: #8A5A00; }
+.ua-st-pass .ua-st { background: var(--ok-bg); color: var(--ok); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ua-human, :root:not([data-theme="light"]) .ua-st-needs_review .ua-st { background: #3A2E12; color: #F0C36A; }
+}
+:root[data-theme="dark"] .ua-human, :root[data-theme="dark"] .ua-st-needs_review .ua-st { background: #3A2E12; color: #F0C36A; }

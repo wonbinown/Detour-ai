@@ -81,6 +81,7 @@ from . import (
     task_discovery,
     task_validator,
 )
+from . import guidelines, ui_audit
 from . import ux_dashboard as ux_dashboard_mod
 from .llm_client import LLMClientError
 
@@ -333,7 +334,20 @@ def _inject_quick_ux():
         except Exception:  # noqa: BLE001 — 점검이 실패해도 진단 화면은 그대로
             app.logger.exception("빠른 UX 점검을 만들지 못함")
             return None
-    return {"quick_ux_for": quick_ux_for, "quick_ux_view": quick_ux.review_view}
+    def ui_audit_for(d: dict, shot_url: str | None = None):
+        """UXA-01·02: 관찰 단계에서 저장한 화면·접근성 규칙 검사 결과. 기록이 없는 진단(플래그를 켜기 전·예전 진단)은 None."""
+        try:
+            run_id = d.get("observation_run_id")
+            raw = ui_audit.load(PROJECT_ROOT, run_id)
+            if not raw:
+                return None
+            return ui_audit.report_view(raw, guidelines.rule_cards, shot_url,
+                                        url_for("observation_mobile_screenshot", run_id=run_id))
+        except Exception:  # noqa: BLE001 — 검사 화면이 실패해도 진단 화면은 그대로
+            app.logger.exception("규칙 검사 결과를 그리지 못함")
+            return None
+    return {"quick_ux_for": quick_ux_for, "quick_ux_view": quick_ux.review_view, "ui_audit_for": ui_audit_for,
+            "detailed_available": ui_audit.detailed_available, "diag_mode": ui_audit.mode_of}
 
 
 def _quota_owner() -> str | None:
@@ -889,8 +903,11 @@ def create_diagnosis():
     if _unsafe_url_reason(url):
         return page(UNSAFE_URL_MESSAGE, url, 400)
 
+    # 상세 진단(D-100): 상세 진단을 켠 환경에서 사용자가 골랐을 때만. 이용 횟수는 기본 진단과 똑같이 1회
+    mode = "detailed" if request.form.get("mode") == "detailed" and ui_audit.detailed_available() else None
+
     def make(store):
-        diag = store.create(url, access.workspace_for_new())
+        diag = store.create(url, access.workspace_for_new(), mode=mode)
         if request.form.get("lab") == "1" and feature_on("lab"):  # 기능 하나 더하기(D-063): 대표 과제 1개 자동 수행·가져온 아이디어
             seed = _lab_seed(request.form.get("seed_token"), request.form.get("seed_slot"))
             diag = store.update(diag["diagnosis_id"], lambda d: d.update(lab={"seed": seed})) or diag
@@ -2808,6 +2825,19 @@ def observation_screenshot(run_id):
     if not (directory / "screenshot.png").exists():
         abort(404)
     return send_from_directory(directory, "screenshot.png")
+
+
+@app.route("/observations/<run_id>/screenshot_mobile.jpg")
+def observation_mobile_screenshot(run_id):
+    """UXA-01: 규칙 검사 때 찍은 휴대폰 폭(390px) 화면. 입력칸은 가려 저장했다. 권한은 첫 화면 스크린샷과 같다."""
+    if not _SAFE_ID_RE.fullmatch(run_id) or not access.can_view_observation(PROJECT_ROOT, run_id):
+        abort(404)
+    directory = PROJECT_ROOT / "data" / "runs" / run_id
+    if not (directory / "screenshot_mobile.jpg").exists():
+        cloud_store.ensure_observation(PROJECT_ROOT, run_id)
+    if not (directory / "screenshot_mobile.jpg").exists():
+        abort(404)
+    return send_from_directory(directory, "screenshot_mobile.jpg")
 
 
 @app.route("/analyze", methods=["POST"])

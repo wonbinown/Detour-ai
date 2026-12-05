@@ -19,7 +19,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
-from . import browser_safety
+from . import browser_safety, screen_privacy, ui_audit
 
 # ---------------------------------------------------------------------------
 # 상수
@@ -438,7 +438,7 @@ def extract_with_retry(page, policy=None) -> tuple:
     return page.evaluate(_EXTRACTION_JS), page.evaluate(_CONTENT_EXTRACTION_JS), page.title(), before
 
 
-def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None) -> dict:
+def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None, audit_mode: str = "basic") -> dict:
     # 실행마다 새 컨텍스트(쿠키·저장소 격리), 다운로드 금지, 모든 요청에 네트워크 가드.
     context = browser.new_context(
         viewport={"width": VIEWPORT_WIDTH, "height": VIEWPORT_HEIGHT},
@@ -496,7 +496,16 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
     if blocked:
         raise ObserverError(f"사이트가 자동 접속을 막는 화면을 보였습니다(자동화 차단: {blocked}): "
                             f"{browser_safety.redact_url(final_url)}")
-    screenshot_bytes = page.screenshot(full_page=False)
+    # D-100: 관찰 첫 화면도 실행 단계 화면과 같은 가림 정책(입력칸 회색). 예전에는 가리지 않았다
+    screenshot_bytes = screen_privacy.masked_png(page)
+
+    # UXA-01: 화면·접근성 규칙 검사(기능 플래그, 기본 꺼짐). 같은 페이지에서 재기만 하고, 실패해도 관찰은 계속한다
+    ui_audit_raw = None
+    if ui_audit.enabled():
+        try:
+            ui_audit_raw = ui_audit.collect(page, ui_audit.masked_jpeg, mode=audit_mode)
+        except Exception as e:  # noqa: BLE001
+            ui_audit_raw = {"schema": ui_audit.SCHEMA, "axe": {"status": "error", "error": f"collect_failed: {str(e)[:160]}"}}
 
     if not headless:
         page.wait_for_timeout(HEADED_EXIT_WAIT_MS)
@@ -509,6 +518,7 @@ def _observe_page(browser, url: str, headless: bool, policy=None, guard_log=None
         "render_wait": render,  # D-071: 첫 화면이 안정될 때까지 기다린 시간·요소 수
         "title": title,
         "screenshot_bytes": screenshot_bytes,
+        "ui_audit": ui_audit_raw,
     }
 
 
@@ -781,7 +791,8 @@ def save_run_result(
 # ---------------------------------------------------------------------------
 
 
-def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) -> dict:
+def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None, audit_mode: str = "basic") -> dict:
+    """audit_mode: 규칙 검사 범위(basic|detailed, D-100). 규칙 검사 플래그가 꺼져 있으면 쓰지 않는다."""
     url = validate_url(raw_url)
     policy = policy or browser_safety.default_policy()
     try:
@@ -801,7 +812,7 @@ def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) 
             # 문서가 바뀌어 실패할 수 있다. 그 경우만 한 번 다시 연다(다른 오류는 그대로 실패)
             for attempt in (1, 2):
                 try:
-                    page_data = _observe_page(browser, url, headless, policy, guard_log)
+                    page_data = _observe_page(browser, url, headless, policy, guard_log, audit_mode)
                     break
                 except Exception as e:  # noqa: BLE001
                     if attempt == 2 or "Execution context was destroyed" not in str(e):
@@ -824,6 +835,7 @@ def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) 
             "observation_scope": "initial_viewport",
             "content_scope": "rendered_document_text",
             "screenshot_path": f"data/runs/{run_id}/screenshot.png",
+            "screenshot_policy": screen_privacy.POLICY,
             **({"moved_during_observe_from": page_data["moved_during_observe_from"]}
                if page_data.get("moved_during_observe_from") else {}),
             "render_wait": page_data.get("render_wait"),
@@ -836,6 +848,14 @@ def run_observer(raw_url: str, headless: bool, project_root: Path, policy=None) 
 
     try:
         run_dir = save_run_result(project_root, run_id, result, page_data["screenshot_bytes"])
+        audit = page_data.get("ui_audit")
+        if audit:  # UXA-01: 규칙 검사 원자료(해석은 화면을 그릴 때 ui_audit.analyze가 한다)
+            mobile = audit.pop("_mobile_png", None)
+            if mobile:
+                (run_dir / "screenshot_mobile.jpg").write_bytes(mobile)
+                audit["mobile_screenshot_path"] = f"data/runs/{run_id}/screenshot_mobile.jpg"
+            audit["page"] = {"url": page_data["final_url"], "title": page_data["title"], "captured_at": result["page"]["captured_at"]}
+            _write_json_atomic(run_dir / "ui_audit.json", audit)
     except OSError as e:
         raise ObserverError(
             f"결과 저장에 실패했습니다(저장 권한/디스크 문제일 수 있음): {e}"

@@ -190,6 +190,11 @@ def code_tarball() -> bytes:
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         for p in sorted((APP_ROOT / "src").glob("*.py")):
             tf.add(p, arcname=f"src/{p.name}")
+        # UXA-01: 규칙 검사용 axe-core(고정 버전·원본 그대로, MPL-2.0 고지 포함). 관찰이 Sandbox 안에서 돌기 때문에 함께 보낸다
+        for name in ("axe.min.js", "LICENSE"):
+            p = APP_ROOT / "src" / "vendor" / "axe_core" / name
+            if p.exists():
+                tf.add(p, arcname=f"src/vendor/axe_core/{name}")
         req = ("\n".join(SANDBOX_REQUIREMENTS) + "\n").encode()
         info = tarfile.TarInfo("requirements-sandbox.txt")
         info.size = len(req)

@@ -24,7 +24,8 @@ AI 에이전트는 탐색을 실험하는 **도구**이며 사람을 대변하�
 ## 아키텍처 경계 (현재 코드)
 `observer` → `task_discovery` → `task_validator` → (사용자 선택) → `path_executor` → `outcome_judge`(판정+실패 분류)
 → `step_friction_analyzer` → `web_app`(Flask: Jinja + `/api/*`). 모듈 간 연결은 `data/` 아래 JSON 파일로만 한다.
-상세: `docs/ARCHITECTURE.md`. `knowledge_rag/`(BM25)와 `../web_attention_mvp/`(Vision/Progressive/Human Logger)는 아직 미통합.
+상세: `docs/ARCHITECTURE.md`. 공식 지침: 행동 발견은 `src/guidelines.py`의 BM25(카드 v0.1, D-043), 화면·접근성 규칙 검사
+(`src/ui_audit.py`, 플래그 `DETOUR_DIAGNOSIS_UI_AUDIT`)는 카드 v0.2에 기준 번호로 직접 연결(D-099). `../web_attention_mvp/`는 아직 미통합.
 
 ## 명령
 ```

@@ -9,6 +9,8 @@
       inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" value="{{ prefill_url or '' }}">
     <button class="btn solid" type="submit">진단 시작</button>
   </div>
+  {% if detailed_available() %}<label class="mode-pick" data-testid="mode-pick"><input type="checkbox" name="mode" value="detailed">
+    <span><b>상세 진단</b> 휴대폰 화면 검사와 AI 화면 분석을 더합니다. 몇 분 더 걸릴 수 있고, 이용 횟수는 똑같이 1회입니다.</span></label>{% endif %}
   {% if form_error %}<p class="field-error" role="alert">{{ form_error }}</p>{% endif %}
   {% if examples and not in_app %}<p class="ask-examples" data-testid="home-examples"><span>예시로 해보기</span>
     {% for name, u in examples %}<a href="{{ url_for('index', url=u) }}#new" data-example-url="{{ u }}">{{ name }}</a>{% endfor %}</p>{% endif %}

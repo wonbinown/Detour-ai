@@ -380,5 +380,7 @@
   <p>이 진단의 관찰·수행 기록으로 이 사이트에 어울리는 새 기능 두 개를 제안하고, 바로 눌러 볼 수 있는 데모로 만듭니다.</p>
   <a class="btn solid sm" href="{{ url_for('lab_set', diagnosis_id=d.diagnosis_id) }}">기능 제안 보기</a></section>
 {% endif %}
+{# UXA-01·02 화면·접근성 규칙 검사: 관찰 때 저장한 검사 기록이 있는 진단에만(기능 플래그를 켜기 전·예전 진단은 그리지 않음) #}
+{% if d.status in ('completed', 'interrupted') %}{% set ua = ui_audit_for(d, v.observation_url) %}{% if ua %}{% include "_ui_audit.html" %}{% endif %}{% endif %}
 {% if d.status in ('completed', 'interrupted') %}{% set q = quick_ux_for(d) %}{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}{% endif %}
 {% if hub is defined and hub %}{% include "_community_panel.html" %}{% endif %}

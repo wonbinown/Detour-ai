@@ -48,7 +48,7 @@ SCHEMA = (
 # 모두 CREATE ... IF NOT EXISTS·추가만 한다(기존 표·데이터를 바꾸거나 지우지 않는다)
 
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf", ".zip"}
-LAZY_RE = re.compile(r"^(path_runs/[^/]+/steps/|runs/[^/]+/evidence\.json$|friction_analysis/)")
+LAZY_RE = re.compile(r"^(path_runs/[^/]+/steps/|runs/[^/]+/(evidence|ui_audit)\.json$|friction_analysis/)")
 ENSURE_TTL = 300.0
 TOPS = ("diagnoses", "runs", "task_candidates", "task_specs", "path_runs", "judgements", "friction_analysis", "task_sets")
 _ID = r"[A-Za-z0-9][A-Za-z0-9_\-]{5,80}"

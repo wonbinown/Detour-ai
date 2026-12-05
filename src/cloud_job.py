@@ -26,6 +26,23 @@ def record_setup_seconds(store, diagnosis_id: str, home: Path) -> int | None:
     return seconds
 
 
+def record_cpu(store, diagnosis_id: str, kind: str) -> dict | None:
+    """이 작업이 실제로 쓴 CPU 시간(사용자+시스템, 자기+끝난 자식 프로세스: Chromium·Playwright 포함)을 timings.cpu_<kind>_s에 적는다.
+    경과 시간과 달리 Sandbox 과금 기준(Active CPU)에 가깝다(D-100). Linux가 아니면(로컬 Windows) 적지 않는다."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    me, kids = resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = round(me.ru_utime + me.ru_stime + kids.ru_utime + kids.ru_stime, 1)
+    peak_mb = round(max(me.ru_maxrss, kids.ru_maxrss) / 1024)  # Linux ru_maxrss는 KB
+    try:
+        store.update(diagnosis_id, lambda d: d.setdefault("timings", {}).update({f"cpu_{kind}_s": cpu, f"peak_mem_{kind}_mb": peak_mb}))
+    except Exception:  # noqa: BLE001 — 기록 실패가 작업을 막지 않는다
+        return None
+    return {"cpu_s": cpu, "peak_mem_mb": peak_mb}
+
+
 def main(kind: str, diagnosis_id: str) -> int:
     logging.basicConfig(level=logging.INFO)
     root = Path(os.environ["DETOUR_STORAGE_ROOT"])
@@ -60,6 +77,7 @@ def main(kind: str, diagnosis_id: str) -> int:
                                                   d.update(error_detail=detail[-800:])))
         except Exception:  # noqa: BLE001
             pass
+    record_cpu(store, diagnosis_id, kind)
     if cloud_store.neon_mode():
         # INFRA-01: 이 Sandbox에는 저장소 자격 증명이 없다. 결과를 파일로 남기고(웹의 예비 경로) 1회용 토큰으로 웹에 보낸다.
         # 실행 자리 반환·Sandbox 멈추기는 웹이 결과를 반영한 뒤에 한다

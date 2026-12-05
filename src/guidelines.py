@@ -168,6 +168,53 @@ def match(finding: dict, run: dict) -> dict | None:
     return out
 
 
+# ── 규칙 검사 항목 → 공식 지침 카드(UXA-02): 기준 번호가 정해진 항목은 검색하지 않고 카드 ID로 바로 잇는다 ──
+RULE_CARDS_PATH = Path(__file__).resolve().parent / "knowledge" / "ux_cards_rules_v02.json"
+
+
+@lru_cache(maxsize=1)
+def _rule_cards() -> dict:
+    """규칙 검사용 카드(v0.2)와 기존 카드(v0.1)를 ID로 찾는 표. 기존 카드 파일과 BM25 색인은 바꾸지 않는다."""
+    out = {}
+    try:
+        data = json.loads(RULE_CARDS_PATH.read_text(encoding="utf-8"))
+        out.update({c["card_id"]: c for c in data["cards"] if c.get("status") == "active"})
+    except (OSError, ValueError):
+        pass
+    out.update({k: v for k, v in _load()[1].items() if k not in out})
+    return out
+
+
+def rule_card(card_id: str) -> dict | None:
+    """규칙 검사 항목에 붙일 카드 하나(화면용). 없는 ID면 None(지어내지 않는다)."""
+    card = _rule_cards().get(card_id)
+    if not card:
+        return None
+    d, src = card["detour"], card["source"]
+    label = ", ".join(filter(None, [
+        src["organization"], src["document"],
+        f"성공 기준 {src['criterion_id']} (수준 {src['level']})" if src.get("criterion_id") and src.get("level") else src["section"],
+    ]))
+    if src["is_normative"]:
+        caution = ("자동 검사 결과를 이 기준에 연결했을 뿐, WCAG 적합성 평가를 한 것이 아닙니다. 충족·위반은 예외와 맥락을 사람이 확인한 뒤에 판단합니다."
+                   if src.get("level") != "AAA" else
+                   "AAA는 가장 높은 수준이라 대부분의 사이트에 요구되지 않습니다. 참고로만 연결했습니다.")
+    else:
+        caution = f"{src['authority_ko']}입니다. 법적 의무 여부는 판단하지 않았습니다."
+    return {"card_id": card["card_id"], "title": card["title_ko"], "source_label": label, "url": src["url"], "version": src["version"],
+            "verified_on": src["verified_on"], "authority_text": src["authority_ko"], "normative": src["is_normative"],
+            "level": src.get("level"), "lang": src["language"], "excerpts": card["excerpts"], "summary": d["summary_ko"],
+            "applies_when": d.get("applies_when_ko") or "", "exceptions": d.get("exceptions_ko") or [],
+            "recommendation": d.get("recommendation_ko") or "", "auto_check": d.get("auto_check_ko") or "",
+            "evidence_needed": d.get("required_evidence_ko") or [], "related_kr": d.get("related_kr") or [],
+            "related_kr_note": d.get("related_kr_note") or "", "attribution": src.get("attribution") or "",
+            "review": card.get("review") or "", "caution": caution}
+
+
+def rule_cards(card_ids) -> list:
+    return [c for c in (rule_card(i) for i in card_ids or []) if c]
+
+
 def _render(card: dict, finding: dict, run: dict, rank: int, score: float) -> dict:
     d, src = card["detour"], card["source"]
     have = _available(finding, run)

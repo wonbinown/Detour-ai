@@ -1262,3 +1262,7 @@ body.is-challenge .me-btn.primary:disabled { background: var(--mute-bg); border-
 .chx-unlock .seats li { width: 26px; height: 26px; border-radius: 50%; border: 2px dashed var(--rule); background: var(--paper); }
 .chx-unlock .seats li.on { border: 0; background: #2457D6; box-shadow: inset 0 0 0 4px #79A7FF; }
 .chx-unlock p { margin: 0; font-size: 14px; color: var(--ink); }
+/* ── 상세 진단 선택(D-100): 체크 하나로만 고른다 ── */
+.mode-pick { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 0; font-size: 14px; line-height: 1.55; cursor: pointer; }
+.mode-pick input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
+.mode-pick b { margin-right: 6px; }
