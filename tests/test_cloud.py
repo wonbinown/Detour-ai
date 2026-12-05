@@ -377,7 +377,8 @@ class SandboxEnvTest(unittest.TestCase):
                 text = cloud_runner._env_file().decode()
             finally:
                 set_headers(None)
-        keys = {line.split("=", 1)[0] for line in text.splitlines() if line}
+        # 진단 기능 플래그(DETOUR_DIAGNOSIS_*, D-103)는 Sandbox로 넘기는 것이 맞다. 테스트 세션이 꺼 둔 값은 비교에서 뺀다
+        keys = {line.split("=", 1)[0] for line in text.splitlines() if line and not line.startswith("DETOUR_DIAGNOSIS_")}
         self.assertEqual(keys, {"BLOB_STORE_ID", "OPENAI_API_KEY", "OPENAI_MODEL", "DETOUR_LLM_PROVIDER", "VERCEL_OIDC_TOKEN",
                                 "VERCEL_ENV"})  # 로그인 비밀키·함수의 /tmp 경로는 넘기지 않는다
         self.assertIn(f"VERCEL_OIDC_TOKEN={token}", text)
