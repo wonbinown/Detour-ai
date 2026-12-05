@@ -85,6 +85,27 @@
 </script>
 {% endmacro %}
 
+{# AI 화면 분석(UXA-03): 검증을 통과한 제안. 측정 결과와 섞지 않고 'AI 참고 의견'으로만 #}
+{% macro vr_suggestion(s, n, cards_by_id, shot_url) %}
+<li class="vr-item" data-testid="vr-suggestion" data-category="{{ s.category }}">
+  <p class="vr-head"><span class="ua-tag ua-ai">AI 참고 의견</span> <b>{{ s.title }}</b> <span class="me-help">({{ s.category_text }})</span></p>
+  <div class="vr-body">
+    {% if shot_url and s.mark %}<figure class="vr-shot"><div class="qx-stage"><img src="{{ shot_url }}" alt="제안 위치를 표시한 첫 화면" loading="lazy">
+      <span class="qx-box vr-box" style="left: {{ s.mark.left }}%; top: {{ s.mark.top }}%; width: {{ s.mark.width }}%; height: {{ s.mark.height }}%;"></span></div></figure>{% endif %}
+    <dl class="qx-detail">
+      <dt>어느 부분인가</dt><dd>{{ s.location }}{% if s.elements %} <span class="ua-ev-inline">{% for e in s.elements %}<span class="ua-el">{{ e.text|truncate(40, True, '…', 0) or '(이름 없음)' }}</span>{% endfor %}</span>{% endif %}</dd>
+      <dt>왜 개선이 필요한가</dt><dd>{{ s.why }}</dd>
+      <dt>화면 근거</dt><dd>{{ s.evidence }}</dd>
+      <dt>어떻게 고치나</dt><dd>{{ s.proposal }}</dd>
+      <dt>수정 예시</dt><dd class="vr-example">{% if s.current_text %}<span class="vr-before">{{ s.current_text }}</span> <span aria-hidden="true">에서</span> {% endif %}<span class="vr-after">{{ s.example_after }}</span>{% if s.current_text %}<span class="sr">로 바꾸는 예시</span>{% endif %}</dd>
+      {% if s.assumption %}<dt>확인되지 않은 가정</dt><dd>{{ s.assumption }}</dd>{% endif %}
+      {% if s.human_check %}<dt>사람이 확인할 것</dt><dd><span class="ua-tag ua-human">사람 확인</span> {{ s.human_check }}</dd>{% endif %}
+      <dt>참고할 공식 지침</dt><dd>{% if s.guide_ids %}{% for g in s.guide_ids %}{% set c = cards_by_id.get(g) %}{% if c %}<a href="{{ c.url }}" rel="noopener noreferrer">{{ c.title }}</a> <span class="me-help">({{ c.authority_text }})</span>{% if not loop.last %}<br>{% endif %}{% endif %}{% endfor %}{% else %}<span class="me-help">이 의견에 맞는 공식 지침이 없습니다. AI의 참고 의견입니다.</span>{% endif %}</dd>
+    </dl>
+  </div>
+</li>
+{% endmacro %}
+
 {# 분석 결과: 영역별 전체 항목(펼쳐 보기) #}
 {% macro ua_rows(items) %}
 <ul class="ua-rows">

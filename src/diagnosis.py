@@ -226,6 +226,13 @@ class Engine:
         diag["observation_run_id"] = obs["run_id"]
         timings = diag.setdefault("timings", {})  # 단계별 경과 시간(초). 규칙 검사 시간은 runs/<run>/ui_audit.json의 duration_ms
         timings["observe_s"] = round(time.monotonic() - t0, 1)
+        if diag.get("mode") == "detailed":
+            from . import visual_review
+
+            if visual_review.enabled():  # 상세 진단의 AI 화면 분석(D-101): 저장한 첫 화면·요소로 1회. 실패해도 진단은 계속
+                t0 = time.monotonic()
+                visual_review.run(self.root, obs["run_id"])
+                timings["visual_s"] = round(time.monotonic() - t0, 1)
         set_stage("discover")
         t0 = time.monotonic()
         td = task_discovery.run_for_run_id(self.root, obs["run_id"])["result"]

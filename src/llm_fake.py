@@ -160,6 +160,32 @@ def _lab_ideas(user: str) -> dict:
          "demo": {"mission": {"prompt": f"[FAKE] ‘{names[0]}’을 찾아 누르세요", "target_text": names[0]}, "filter": None, "booking": None}}]}
 
 
+def _visual_review(user_prompt: str) -> dict:
+    """[FAKE] 받은 첫 화면 요소에서 고른 결정적 제안. 검증 흐름을 시험하려고 화면에 없는 요소를 가리키는 제안 하나를 일부러 섞는다."""
+    import re as _re
+
+    m = _re.search(r"<page_data>\n(.*?)\n</page_data>", user_prompt, _re.S)
+    data = json.loads(m.group(1)) if m else {"elements": []}
+    els = [e for e in data.get("elements") or [] if e.get("text")]
+    links = [e for e in els if e.get("role") == "link"]
+    out = []
+    if links:
+        e = links[0]
+        out.append({"category": "label_wording", "title": "[FAKE] 링크 이름에 목적지를 더 적기", "location": "[FAKE] 첫 화면 위쪽",
+                    "element_ids": [e["id"]], "region": None, "why": "[FAKE] 고정 문장", "evidence": f"[FAKE] '{e['text']}' 링크",
+                    "current_text": e["text"], "proposal": "[FAKE] 목적지를 이름에 넣는다", "example_after": f"[FAKE] {e['text']} 바로 보기",
+                    "assumption": f"[FAKE] 주소 {e.get('href_path') or ''}로 추정", "human_check": "[FAKE] 목적지 확인",
+                    "guide_ids": ["WCAG22-2.4.4-LINK-PURPOSE", "KRDS-BUTTON-LABEL-VERB"]})
+    out.append({"category": "primary_action", "title": "[FAKE] 주요 행동을 첫 화면 가운데에", "location": "[FAKE] 첫 화면 가운데",
+                "element_ids": [], "region": {"x": 0.3, "y": 0.3, "w": 0.4, "h": 0.2}, "why": "[FAKE] 고정 문장",
+                "evidence": "[FAKE] 고정 문장", "current_text": "", "proposal": "[FAKE] 고정 문장", "example_after": "[FAKE] 고정 문장",
+                "assumption": "", "human_check": "[FAKE] 고정 문장", "guide_ids": ["COGA-4.3.4-KEY-ACTIONS-STAND-OUT"]})
+    out.append({"category": "navigation", "title": "[FAKE] 화면에 없는 메뉴", "location": "[FAKE]", "element_ids": ["E-9999"],
+                "region": None, "why": "[FAKE] 고정 문장", "evidence": "[FAKE] 고정 문장", "current_text": "", "proposal": "[FAKE] 고정 문장",
+                "example_after": "[FAKE] 고정 문장", "assumption": "", "human_check": "", "guide_ids": []})
+    return {"summary": "[FAKE] 고정 응답입니다. 실제 화면을 분석하지 않았습니다.", "suggestions": out, "cannot_judge": ["[FAKE] 클릭 결과"]}
+
+
 def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
     props = set((schema or {}).get("properties", {}).keys())
     if "task_candidates" in props:
@@ -174,6 +200,8 @@ def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
         return _goal_target(user_prompt)
     if "ideas" in props:  # 기능 하나 더하기(D-063): 관찰 근거로 정한 고정 제안 — 내용은 의미 없음
         return _lab_ideas(user_prompt)
+    if "suggestions" in props and "cannot_judge" in props:  # AI 화면 분석(D-101): 받은 요소 목록으로 만든 고정 응답 — 내용은 의미 없음
+        return _visual_review(user_prompt)
     if "screen_findings" in props:  # 화면 이미지 UX 분석(D-059): 고정 응답 — 내용은 의미 없음
         return {"screen_summary": "[FAKE] 고정 응답입니다. 실제 이미지를 분석하지 않았습니다.",
                 "strengths": ["[FAKE] 제목이 화면 위쪽에 있습니다"],

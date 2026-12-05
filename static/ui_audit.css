@@ -54,3 +54,21 @@
 .rv-qx .qx { margin: 14px 0 0; }
 .rv-guide-for { margin: 12px 0 2px; }
 @media (max-width: 720px) { .rv-block, .rv-flow { padding-left: 14px; padding-right: 14px; } }
+/* ── AI 화면 분석(UXA-03): 측정 결과와 다른 색으로 'AI 참고 의견'을 구분 ── */
+.ua-ai { background: #E8E6FB; color: #3F37A8; }
+.ua-mock { background: #FFE2A8; color: #6B4500; }
+.vr-list { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 10px; }
+.vr-item { border: 1px solid var(--rule); border-left: 4px solid #6C63D9; border-radius: 12px; padding: 12px 14px; background: var(--paper); }
+.vr-head { margin: 0 0 6px; line-height: 1.5; }
+.vr-body { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.vr-body:not(:has(.vr-shot)) { grid-template-columns: minmax(0, 1fr); }
+.vr-shot { margin: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.vr-shot img { display: block; width: 100%; height: auto; }
+.vr-box { border-color: #6C63D9; }
+.vr-before { text-decoration: line-through; color: var(--ink-2); }
+.vr-after { font-weight: 700; }
+.vr-summary { margin: 0 0 10px; }
+.ua-ev-inline { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 720px) { .vr-body { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ua-ai { background: #2A2750; color: #C9C5FF; } }
+:root[data-theme="dark"] .ua-ai { background: #2A2750; color: #C9C5FF; }

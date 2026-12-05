@@ -325,6 +325,12 @@ def _inject_diag_quota():
     return {"diag_quota": diag_quota, "quota_refunded": quota_refunded}
 
 
+def _vr_cards(vr: dict | None) -> dict:
+    """AI 화면 분석 제안이 참고한 지침 카드(검증을 통과한 ID만) → 화면값."""
+    ids = {g for s in (vr or {}).get("suggestions") or [] for g in s.get("guide_ids") or []}
+    return {c["card_id"]: c for c in guidelines.rule_cards(sorted(ids))}
+
+
 @app.context_processor
 def _inject_quick_ux():
     """빠른 UX 점검(D-059): 진단 화면이 부를 때만 관찰 기록을 읽는다. 새 AI 호출·Sandbox 없음."""
@@ -346,8 +352,17 @@ def _inject_quick_ux():
         except Exception:  # noqa: BLE001 — 검사 화면이 실패해도 진단 화면은 그대로
             app.logger.exception("규칙 검사 결과를 그리지 못함")
             return None
-    return {"quick_ux_for": quick_ux_for, "quick_ux_view": quick_ux.review_view, "ui_audit_for": ui_audit_for,
-            "detailed_available": ui_audit.detailed_available, "diag_mode": ui_audit.mode_of}
+    def visual_for(d: dict):
+        """UXA-03: 상세 진단의 AI 화면 분석(검증을 통과한 제안만). 기록이 없으면 None."""
+        try:
+            from . import visual_review
+
+            return visual_review.view(visual_review.load(PROJECT_ROOT, d.get("observation_run_id")))
+        except Exception:  # noqa: BLE001
+            app.logger.exception("AI 화면 분석 결과를 그리지 못함")
+            return None
+    return {"quick_ux_for": quick_ux_for, "quick_ux_view": quick_ux.review_view, "ui_audit_for": ui_audit_for, "visual_for": visual_for,
+            "detailed_available": ui_audit.detailed_available, "diag_mode": ui_audit.mode_of, "rule_cards_by_id": _vr_cards}
 
 
 def _quota_owner() -> str | None:

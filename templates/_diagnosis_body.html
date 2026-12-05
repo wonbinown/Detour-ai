@@ -1,5 +1,5 @@
 {% from "_route.html" import route %}
-{% from "_ui_audit_macros.html" import ua_priority, ua_rows, ua_cards %}
+{% from "_ui_audit_macros.html" import ua_priority, ua_rows, ua_cards, vr_suggestion %}
 {% set d = v.d %}
 {# editable: 이 진단의 소유자. 공유 링크로 연 사람은 읽기만 한다(폼을 그리지 않고, 서버도 쓰기를 막는다) #}
 {% set editable = can_edit is not defined or can_edit %}
@@ -222,7 +222,9 @@
 {# D-100 리포트 구성: 요약 → 개선할 부분(근거 있는 후보 3~5개) → 분석 결과(펼쳐 보기). 규칙 검사·빠른 점검은 여기서 한 번만 읽는다 #}
 {% set ua = ui_audit_for(d, v.observation_url) if d.status in ('completed', 'interrupted') else None %}
 {% set q = quick_ux_for(d) if d.status in ('completed', 'interrupted') else None %}
-<link rel="stylesheet" href="{{ url_for('static', filename='ui_audit.css', v='d100') }}">
+{% set vr = visual_for(d) if d.status in ('completed', 'interrupted') else None %}
+{% set vr_cards = rule_cards_by_id(vr) if vr else {} %}
+<link rel="stylesheet" href="{{ url_for('static', filename='ui_audit.css', v='d101') }}">
 {% if d.status == 'interrupted' %}
 <section class="notice" role="status">
   <strong>진단이 중간에 멈췄습니다.</strong> {{ v.interrupt_text }} 끝난 과제 결과는 그대로 있습니다.
@@ -323,12 +325,17 @@
 {% set ui_items = (ua.priority if ua else [])[:[5 - rep.top_issues|length, 2]|max] %}
 <section class="rv-improve" id="improve" aria-labelledby="improve-title" data-testid="improve">
   <h2 class="section-title" id="improve-title">개선할 부분</h2>
-  {% if ui_items or rep.top_issues %}
+  {% if ui_items or rep.top_issues or (vr and vr.suggestions) %}
   <p class="rv-lede">근거가 있는 문제 후보만 중요한 것부터 보여 줍니다. 항목을 누르면 화면 위치와 측정값, 고치는 방법이 나옵니다.
     <span class="ua-tag ua-measured">측정</span> 코드로 잰 값 <span class="ua-tag ua-human">사람 확인</span> 예외와 맥락은 사람이 봐야 함</p>
   {% endif %}
   {% if ui_items %}<h3 class="rv-sub">첫 화면에서 잰 문제</h3>
   {{ ua_priority(ua, ui_items) }}{% endif %}
+  {% if vr and vr.suggestions %}<h3 class="rv-sub" data-testid="improve-ai">화면 구성과 문구 검토 <span class="ua-tag ua-ai">AI 참고 의견</span>{% if vr.mock %} <span class="ua-tag ua-mock">MOCK</span>{% endif %}</h3>
+  <p class="me-help">AI가 첫 화면과 실제 요소 목록을 보고 낸 의견입니다. 실제 요소·문구와 대조해 통과한 것만 보여 주며, 측정 결과나 위반 판정이 아닙니다.</p>
+  <ol class="vr-list">{% for s in vr.suggestions[:3] %}{{ vr_suggestion(s, loop.index, vr_cards, v.observation_url) }}{% endfor %}</ol>
+  {% if vr.suggestions|length > 3 %}<p class="small">나머지 {{ vr.suggestions|length - 3 }}개 의견은 아래 '분석 결과'의 AI 화면 분석에 있습니다.</p>{% endif %}
+  {% endif %}
   {% if rep.top_issues %}<h3 class="rv-sub" id="issues-title">AI가 과제를 수행하며 드러난 문제</h3>
   <ol class="issue-list" data-testid="top-issues">
     {% for f in rep.top_issues %}
@@ -342,7 +349,7 @@
     {% endfor %}
   </ol>
     {% if rep.more_issues %}<p class="small">이 밖에 {{ rep.more_issues }}개 항목은 각 과제 결과 화면의 "발견한 점과 개선 방향"에 있습니다.</p>{% endif %}
-  {% elif not ui_items %}
+  {% elif not ui_items and not (vr and vr.suggestions) %}
   {% if ua %}<p class="empty-state" data-testid="improve-empty">첫 화면 규칙 검사와 AI 탐색 기록에서 근거가 있는 문제 후보를 찾지 못했습니다. 문제가 없다는 뜻은 아닙니다. 아래 '검사 범위와 한계'를 확인하세요.</p>
   {% elif not rep.judged %}
   <p class="empty-state">판정까지 끝난 과제가 없어 문제를 정리하지 못했습니다.
@@ -374,6 +381,17 @@
   <details class="rv-block" data-testid="detail-a11y"><summary><b>접근성 및 규칙 검사</b> <span class="me-help">{{ a11y_items|length }}개 항목, 문제 후보 {{ a11y_items|selectattr('status', 'equalto', 'candidate')|list|length }}개, 사람 확인 {{ a11y_items|selectattr('status', 'equalto', 'needs_review')|list|length }}개</span></summary>
     <p class="me-help">자동 접근성 검사(axe-core {{ ua.meta.axe_version }})와 화면 측정 결과입니다. 자동 검사는 기준 일부만 확인하며, 위반 판정이 아닌 검토할 후보입니다.</p>
     {{ ua_rows(a11y_items) }}
+  </details>
+  {% endif %}
+  {% if vr %}
+  <details class="rv-block" data-testid="detail-ai"><summary><b>AI 시각적 분석</b> <span class="ua-tag ua-ai">AI 참고 의견</span>{% if vr.mock %} <span class="ua-tag ua-mock">MOCK</span>{% endif %} <span class="me-help">{% if vr.status == 'ok' %}의견 {{ vr.suggestions|length }}개{% if vr.rejected %}, 근거가 맞지 않아 뺀 의견 {{ vr.rejected|length }}개{% endif %}{% else %}분석하지 못함{% endif %}</span></summary>
+    {% if vr.status == 'ok' %}
+    {% if vr.summary %}<p class="vr-summary">{{ vr.summary }}</p>{% endif %}
+    {% if vr.suggestions %}<ol class="vr-list">{% for s in vr.suggestions %}{{ vr_suggestion(s, loop.index, vr_cards, v.observation_url) }}{% endfor %}</ol>
+    {% else %}<p class="empty-state">AI가 근거 있는 화면 개선 의견을 내지 않았습니다.</p>{% endif %}
+    {% if vr.rejected %}<details class="vr-rejected"><summary class="me-help">근거가 맞지 않아 뺀 의견 {{ vr.rejected|length }}개</summary><ul class="plain">{% for r in vr.rejected %}<li>{{ r.title }}: {{ r.reason }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if vr.cannot_judge %}<p class="me-help">AI가 이 화면만으로 판단할 수 없다고 한 것: {{ vr.cannot_judge|join(', ') }}</p>{% endif %}
+    {% else %}<p class="empty-state">{{ vr.reason or 'AI 화면 분석을 하지 못했습니다.' }}</p>{% endif %}
   </details>
   {% endif %}
   <div class="rv-block rv-flow">
