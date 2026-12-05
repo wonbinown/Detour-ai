@@ -69,7 +69,12 @@ EFFECT_TEXT = {
     "popup_blocked": "새 창(따라가지 않음)",
     "blocked_by_policy": "안전 정책이 차단",
     "error": "클릭 실행 실패(자동화)",
+    "scrolled": "화면을 움직임",
+    "scroll_end": "더 움직이지 않음",
+    "went_back": "이전 페이지로",
+    "no_history": "돌아갈 기록 없음",
 }
+NAV_LABEL = {"scroll_down": "아래로 스크롤", "scroll_up": "위로 스크롤", "go_back": "이전 페이지로 돌아감"}  # D-102
 
 # 과제 선택 화면의 검증 사유(task_validator 코드 → 사용자 문구)
 VALIDATION_TEXT = {
@@ -296,13 +301,15 @@ def build_journey(path_result: dict, screenshot_url, targets: dict | None = None
     for s in path_result.get("steps") or []:
         action = s.get("action")
         outcome = s.get("outcome") or {}
-        show_reason = action in ("click", "finish_success", "finish_failure")
+        show_reason = action in ("click", "finish_success", "finish_failure") or action in NAV_LABEL
         if action == "click":
             label = f"{element_ref(s.get('element_text'))} 클릭"
         elif action == "finish_success":
             label = "여기서 목표를 이룰 수 있다고 판단"
         elif action == "finish_failure":
             label = "더 갈 곳이 없다고 판단"
+        elif action in NAV_LABEL:
+            label = NAV_LABEL[action]
         else:
             label = "다음 행동을 정하지 못함"
         effect = outcome.get("action_effect")

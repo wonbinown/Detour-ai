@@ -48,7 +48,7 @@ from playwright.sync_api import sync_playwright
 
 from . import browser_safety, screen_privacy
 from .llm_client import DEFAULT_MODEL, LLMBudgetError, LLMClientError, LLMDeadlineError, call_llm_structured_json
-from .path_executor_prompts import SYSTEM_PROMPT, build_step_user_prompt
+from .path_executor_prompts import NAV_PROMPT, SYSTEM_PROMPT, build_step_user_prompt
 
 # ---------------------------------------------------------------------------
 # 상수
@@ -79,6 +79,25 @@ MAX_DECISION_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 2
 
 VALID_ACTIONS = ("click", "finish_success", "finish_failure")
+# 탐색 행동 확장(UXA-04, Phase 6, D-102). 기능 플래그 DETOUR_DIAGNOSIS_NAV(기본 꺼짐)일 때만 쓴다. 모두 읽기 전용이다:
+# 스크롤은 창 안에서 움직이기만 하고, 뒤로 가기는 브라우저 기록을 따라가며 네트워크 가드·주소 정책을 그대로 거친다.
+NAV_ACTIONS = ("scroll_down", "scroll_up", "go_back")
+SCROLL_FRACTION = 0.8          # 한 번에 창 높이의 80%
+SCROLL_FREE = 4                # step_mode='separate'일 때 단계 수에 세지 않는 스크롤 횟수(전체 결정 수 상한 = max_steps + 4)
+RECENT_WINDOW = 4              # 같은 (주소, 행동, 요소)가 이 단계 안에 다시 나오면 반복으로 본다
+
+
+def nav_enabled() -> bool:
+    return os.environ.get("DETOUR_DIAGNOSIS_NAV", "").strip().lower() in ("1", "true", "on")
+
+
+def nav_step_mode() -> str:
+    """스크롤을 단계로 세는 방식: shared(클릭과 같은 단계, 기본) | separate(스크롤 4회까지 따로)."""
+    return "separate" if os.environ.get("DETOUR_DIAGNOSIS_STEP_MODE", "").strip().lower() == "separate" else "shared"
+
+
+def decision_schema(actions) -> dict:
+    return {**STEP_DECISION_SCHEMA, "properties": {**STEP_DECISION_SCHEMA["properties"], "action": {"type": "string", "enum": list(actions)}}}
 
 # 실제 DOM 요소와 이번 Step의 element_id를 1:1로 연결하기 위한 임시 속성 이름.
 # 매 Step 관찰 시작 시 이전 값은 지우고 새로 부여한다 — 서버로 전송되지 않고
@@ -660,18 +679,65 @@ def _build_action_outcome(
     }
 
 
+def _run_nav_action(page, action: str, url: str, title: str, elements: list, run_dir: Path, step_no: int,
+                    can_go_back: bool = True) -> tuple:
+    """스크롤·뒤로 가기 실행(D-102). 돌려주는 값: (outcome, 직후 화면 경로 또는 None, 직후 화면이 없는 이유)."""
+    before_fp = _dom_fingerprint(elements)
+    if action in ("scroll_down", "scroll_up"):
+        y0 = page.evaluate("() => window.scrollY")
+        page.evaluate("(d) => window.scrollBy(0, d * window.innerHeight * %s)" % SCROLL_FRACTION, 1 if action == "scroll_down" else -1)
+        page.wait_for_timeout(400)
+        y1 = page.evaluate("() => window.scrollY")
+        outcome = _build_action_outcome(url, url, title, title, before_fp, before_fp, popup_occurred=False, click_error=False)
+        outcome.update(action_effect="scrolled" if abs(y1 - y0) > 2 else "scroll_end", scroll_y_before=round(y0), scroll_y_after=round(y1))
+    else:
+        moved = None
+        if can_go_back and page.evaluate("() => window.history.length") > 1:
+            try:
+                moved = page.go_back(wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+            except PlaywrightTimeoutError:
+                moved = None
+            _settle_after_navigation(page)
+            wait_render_stable(page)
+        after_url, after_title = browser_safety.redact_url(page.url), page.title()
+        after_fp = _dom_fingerprint(observe_step(page)["elements"]) if after_url != url else before_fp
+        outcome = _build_action_outcome(url, after_url, title, after_title, before_fp, after_fp, popup_occurred=False, click_error=False)
+        outcome["action_effect"] = "went_back" if (moved is not None or after_url != url) else "no_history"
+    shot, missing = None, None
+    try:
+        shot = run_dir / f"step_{step_no:03d}_after.png"
+        shot.write_bytes(safe_screenshot(page))
+    except (PlaywrightTimeoutError, PlaywrightError) as e:
+        shot, missing = None, f"직후 화면을 저장하지 못했습니다({type(e).__name__})"
+    return outcome, shot, missing
+
+
+def _nav_stuck(steps: list) -> str | None:
+    """스크롤·뒤로 가기가 효과 없이 되풀이되는지(D-102): 끝에 닿은 스크롤 2번 연속, 뒤로 가기 3번 연속, 돌아갈 기록 없는 뒤로 가기 2번."""
+    effects = [((s.get("action"), (s.get("outcome") or {}).get("action_effect"))) for s in steps[-3:]]
+    if len(effects) >= 2 and all(e == ("scroll_down", "scroll_end") for e in effects[-2:]):
+        return "더 내려갈 곳이 없는데 아래로 스크롤을 되풀이했습니다"
+    if len(effects) >= 2 and all(e == ("scroll_up", "scroll_end") for e in effects[-2:]):
+        return "더 올라갈 곳이 없는데 위로 스크롤을 되풀이했습니다"
+    if len(effects) >= 3 and all(a == "go_back" for a, _ in effects[-3:]):
+        return "뒤로 가기를 세 번 연속했습니다"
+    if len(effects) >= 2 and all(e == ("go_back", "no_history") for e in effects[-2:]):
+        return "돌아갈 기록이 없는데 뒤로 가기를 되풀이했습니다"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # 결정 검증
 # ---------------------------------------------------------------------------
 
 
-def validate_step_decision(raw, valid_element_ids: set) -> list:
+def validate_step_decision(raw, valid_element_ids: set, valid_actions=VALID_ACTIONS) -> list:
     """스키마 위반을 전부 모아서 반환한다. 위반이 없으면 빈 리스트."""
     if not isinstance(raw, dict):
         return ["응답이 JSON 객체가 아닙니다"]
 
     action = raw.get("action")
-    if action not in VALID_ACTIONS:
+    if action not in valid_actions:
         return [f"지원하지 않는 action입니다: {action!r}"]
 
     errors: list[str] = []
@@ -701,6 +767,7 @@ def _decide_step(
     user_prompt: str,
     schema: dict,
     valid_element_ids: set,
+    valid_actions=VALID_ACTIONS,
 ) -> tuple:
     """최대 MAX_DECISION_RETRIES회까지 재시도하며 유효한 결정을 받아온다.
 
@@ -722,7 +789,7 @@ def _decide_step(
                 time.sleep(RETRY_BACKOFF_SECONDS)
             continue
 
-        errors = validate_step_decision(raw, valid_element_ids)
+        errors = validate_step_decision(raw, valid_element_ids, valid_actions)
         if not errors:
             return raw, None
         last_errors = errors
@@ -805,6 +872,8 @@ def execute_path(
     on_step: Callable[[dict], None] | None = None,
     viewport: dict | None = None,
     step_hard_seconds: float = STEP_HARD_SECONDS,
+    nav: bool | None = None,
+    step_mode: str | None = None,
 ) -> dict:
     """브라우저를 열어 Step을 반복하며 Path를 실행하고, 매 Step 결과를 즉시
     디스크에 저장한다(중간에 중단돼도 이미 진행된 Step은 남아있게 하기 위함).
@@ -816,6 +885,18 @@ def execute_path(
                      "height": int((viewport or {}).get("height") or VIEWPORT_HEIGHT)}
     steps_dir = run_dir / "steps"
     steps_dir.mkdir(parents=True, exist_ok=True)
+    # D-102: 탐색 행동 확장(플래그). 꺼져 있으면 행동·스키마·프롬프트·단계 계산이 지금과 같다
+    nav = nav_enabled() if nav is None else nav
+    step_mode = (step_mode or nav_step_mode()) if nav else "shared"
+    actions = VALID_ACTIONS + NAV_ACTIONS if nav else VALID_ACTIONS
+    schema = decision_schema(actions) if nav else STEP_DECISION_SCHEMA
+    system_prompt = SYSTEM_PROMPT + NAV_PROMPT if nav else SYSTEM_PROMPT
+    extra_decisions = SCROLL_FREE if step_mode == "separate" else 0
+    counted_steps = 0          # 단계 수에 세는 결정(separate 모드의 무료 스크롤 제외)
+    free_scrolls = 0
+    recent_sigs: list = []     # 최근 결정 (주소, 행동, 요소)
+    step_urls: list = []       # 단계마다 관찰한 주소(왕복 감지)
+    back_stack: list = []      # 실행기가 직접 옮겨 간 주소의 이전 주소. 비어 있으면 뒤로 가지 않는다(시작 전 about:blank로 나가지 않게)
 
     started_at = datetime.now(timezone.utc).isoformat()
     run_start = time.perf_counter()
@@ -882,7 +963,7 @@ def execute_path(
             start_render = wait_render_stable(page)
 
             try:
-                for step_no in range(1, max_steps + 1):
+                for step_no in range(1, max_steps + extra_decisions + 1):
                     step_start = time.perf_counter()
                     watchdog.step(step_no)
 
@@ -937,12 +1018,12 @@ def execute_path(
                         break
 
                     user_prompt = build_step_user_prompt(
-                        task_info["task"], url, title, elements, headings, prior_steps_for_prompt
+                        task_info["task"], url, title, elements, headings, prior_steps_for_prompt, nav=nav
                     )
 
                     t0 = time.perf_counter()
                     decision, errors = _decide_step(
-                        llm_call, SYSTEM_PROMPT, user_prompt, STEP_DECISION_SCHEMA, valid_ids
+                        llm_call, system_prompt, user_prompt, schema, valid_ids, actions
                     )
                     llm_ms = (time.perf_counter() - t0) * 1000
 
@@ -985,6 +1066,18 @@ def execute_path(
                     signature = (url, action, element_id)
                     repeated = signature == prev_signature
                     prev_signature = signature
+                    loop_reason = None
+                    if nav:
+                        # D-102: 클릭은 최근 4단계 안의 같은 선택도 반복으로 본다. 스크롤·뒤로 가기는 실행 뒤 효과로 판단한다
+                        if action == "click" and signature in recent_sigs[-RECENT_WINDOW:]:
+                            repeated = True
+                        if action in NAV_ACTIONS:
+                            repeated = False  # 연속 스크롤은 정상이다. 효과 없는 되풀이는 실행 뒤 _nav_stuck이 판단한다
+                        step_urls.append(url)
+                        if len(step_urls) >= 4 and step_urls[-1] == step_urls[-3] and step_urls[-2] == step_urls[-4] \
+                                and step_urls[-1] != step_urls[-2]:
+                            loop_reason = f"두 페이지 사이를 오가기만 했습니다({step_urls[-2]!r} ↔ {step_urls[-1]!r})"
+                        recent_sigs.append(signature)
 
                     click_ms = None
                     settle_ms = None
@@ -1075,10 +1168,20 @@ def execute_path(
                             outcome["click_error_kind"] = click_error_kind(click_error)
                             outcome["click_error_text"] = (str(click_error).splitlines() or [""])[0][:200]
 
+                    if action in NAV_ACTIONS and loop_reason is None:
+                        t0 = time.perf_counter()
+                        outcome, after_shot, after_missing = _run_nav_action(page, action, url, title, elements, run_dir, step_no,
+                                                                             can_go_back=bool(back_stack))
+                        click_ms = (time.perf_counter() - t0) * 1000
+                        if action == "go_back" and outcome["action_effect"] == "went_back" and back_stack:
+                            back_stack.pop()
+                    if nav and action == "click" and outcome and outcome.get("url_changed"):
+                        back_stack.append(url)
+
                     total_ms = (time.perf_counter() - step_start) * 1000
                     if action == "click" and click_error is not None:
                         after_missing = "클릭이 실행되지 않았습니다"
-                    elif action != "click" or repeated or not (gate is None or gate.allowed):
+                    elif (action != "click" and action not in NAV_ACTIONS) or repeated or not (gate is None or gate.allowed):
                         after_missing = after_missing or "이 단계에서는 화면을 바꾸는 행동을 하지 않았습니다"
 
                     step_entry = {
@@ -1117,6 +1220,20 @@ def execute_path(
                             f"url={signature[0]!r} action={signature[1]!r} element_id={signature[2]!r}"
                         )
                         break
+                    if nav:
+                        nav_stop = loop_reason or _nav_stuck(steps_record)
+                        if nav_stop:
+                            status, success = "repeated_action_detected", False
+                            stop_reason = f"step {step_no}: {nav_stop}. 같은 행동을 되풀이하지 않도록 멈췄습니다."
+                            break
+                        if action in ("scroll_down", "scroll_up") and step_mode == "separate" and free_scrolls < SCROLL_FREE:
+                            free_scrolls += 1
+                        else:
+                            counted_steps += 1
+                        if counted_steps >= max_steps and step_no < max_steps + extra_decisions:
+                            status, success = "max_steps_exceeded", False
+                            stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다(스크롤 {free_scrolls}회는 따로 셈)."
+                            break
 
                     if click_error is not None:
                         status, success = "error", False
@@ -1127,6 +1244,8 @@ def execute_path(
                 else:
                     status, success = "max_steps_exceeded", False
                     stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다."
+                    if extra_decisions:
+                        stop_reason += f" 스크롤 {free_scrolls}회는 따로 셈."
             except (PlaywrightTimeoutError, PlaywrightError) as e:
                 # 페이지 이동과 겹친 관찰·제목 읽기 등 브라우저 오류: 실행을 '오류'로 끝내되 지금까지의 단계와
                 # 도착 화면은 남긴다(판정이 가능하도록). 실사용 aws.amazon.com에서 기록 없이 중단된 적이 있다(2026-10-31).

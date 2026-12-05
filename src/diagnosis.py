@@ -650,6 +650,8 @@ def _live_label(step: dict) -> str:
         return "목표를 이룰 수 있다고 판단"
     if action == "finish_failure":
         return "더 갈 곳이 없다고 판단"
+    if action in result_view.NAV_LABEL:
+        return result_view.NAV_LABEL[action]
     return "다음 행동을 고르는 중"
 
 

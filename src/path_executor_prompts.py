@@ -64,6 +64,19 @@ SYSTEM_PROMPT = """당신은 사용자가 선택한 Task를 달성하기 위해,
 JSON 객체 하나만 출력한다. 필드는 action, element_id, reason 세 개뿐이다.
 """
 
+# 탐색 행동 확장(D-102, 플래그 DETOUR_DIAGNOSIS_NAV일 때만 시스템 지시 끝에 붙인다)
+NAV_PROMPT = """
+## 추가로 허용된 행동(읽기 전용)
+- "scroll_down" / "scroll_up": 지금 페이지를 창 높이의 80%만큼 아래/위로 움직인다. 페이지를 바꾸지 않는다.
+  clickable_elements의 in_viewport=false인 요소는 지금 화면 밖에 있다. 목표와 관련된 내용이 화면 아래에 있을 것 같거나
+  본문을 더 봐야 판단할 수 있을 때만 쓴다. 다음 Step에서 화면을 다시 관찰해 준다.
+- "go_back": 브라우저의 이전 페이지로 돌아간다. 잘못 들어온 페이지라는 근거가 있을 때만 쓴다.
+- 세 행동 모두 element_id는 null이다.
+- "scroll_end"(더 움직이지 않음)·"no_history"(돌아갈 기록 없음) 결과가 나왔다면 같은 행동을 되풀이하지 마라.
+- 같은 두 페이지 사이를 오가거나, 이미 시도한 요소를 다시 고르면 실행이 멈춘다. "이 주소에서 이미 시도한 요소"는 피하고
+  아직 시도하지 않은 근거 있는 후보를 고르거나 finish_failure를 선택하라.
+"""
+
 # 프롬프트에 넣는 페이지 텍스트 한 칸의 최대 길이. 긴 텍스트로 지시를 숨기는 것을 줄이고
 # 토큰 비용을 제한한다. 원본은 steps/step_NNN.json에 그대로 남는다.
 MAX_FIELD_CHARS = 160
@@ -98,6 +111,7 @@ def build_step_user_prompt(
     elements: list,
     headings: list,
     prior_steps: list,
+    nav: bool = False,
 ) -> str:
     lines = [
         f"목표 Task: {task}",
@@ -134,6 +148,15 @@ def build_step_user_prompt(
     else:
         lines.append("이전 Step 기록: 없음(첫 Step)")
 
+    if nav:
+        tried = sorted({str(s.get("element_text") or s.get("element_id")) for s in prior_steps
+                        if s.get("action") == "click" and s.get("url") == url})
+        if tried:
+            lines.append("이 주소에서 이미 시도한 요소(다시 고르지 말 것): " + ", ".join(_clip(t) for t in tried))
+        if prior_steps and (prior_steps[-1].get("outcome") or {}).get("action_effect") in ("scrolled", "scroll_end", "went_back", "no_history"):
+            o = prior_steps[-1]["outcome"]
+            lines.append(f"직전 {prior_steps[-1]['action']}의 결과: {o['action_effect']}"
+                         + (f" (scrollY {o.get('scroll_y_before')} → {o.get('scroll_y_after')})" if "scroll_y_after" in o else ""))
     lines.append("현재 페이지의 clickable_elements(JSON):")
     lines.append("<<<PAGE_DATA")
     lines.append(json.dumps(_prompt_elements(elements), ensure_ascii=False, indent=2))
