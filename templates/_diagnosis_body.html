@@ -224,7 +224,7 @@
 {% set q = quick_ux_for(d) if d.status in ('completed', 'interrupted') else None %}
 {% set vr = visual_for(d) if d.status in ('completed', 'interrupted') else None %}
 {% set vr_cards = rule_cards_by_id(vr) if vr else {} %}
-<link rel="stylesheet" href="{{ url_for('static', filename='ui_audit.css', v='d101') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='ui_audit.css') }}">
 {% if d.status == 'interrupted' %}
 <section class="notice" role="status">
   <strong>진단이 중간에 멈췄습니다.</strong> {{ v.interrupt_text }} 끝난 과제 결과는 그대로 있습니다.
