@@ -1,4 +1,23 @@
-# TEST_REPORT — 2026-10-26 (P0 완료 시점)
+# TEST_REPORT
+
+## 2026-12-05 UI/UX 진단 업그레이드(D-099~D-102, 브랜치 `ux-diag-preview`, 운영 미반영)
+
+환경: Windows 11, Python 3.11, `prjprd/.venv`, Playwright 1.63.0, axe-core 4.14.1(고정).
+명령: `.venv\Scripts\python -m pytest -q` → **766 passed, 34 skipped, 55 subtests passed (13분 55초, 커밋 `f6cbfd8`)**. 건너뜀은 이 컴퓨터에 실제 실행 기록이 없는 테스트와 `live`.
+
+| 새 테스트 파일 | 확인하는 것 |
+|---|---|
+| test_ui_audit.py | 시험 페이지 11곳 예상 결과 대 실제 결과, 측정하지 못한 것은 통과 아님, 기본·상세 진단 범위와 중복 실행 없음, 관찰기 연결·플래그 기본 꺼짐, 리포트 표시 |
+| test_ux_cards_rules.py | 카드 인용이 저장된 공식 원문(WCAG·KRDS·COGA·USWDS)에 글자 그대로 있음, 항목·AI 분류 ↔ 카드 연결이 양쪽에서 같음, 정부 권고를 규범으로 쓰지 않음 |
+| test_screen_privacy.py | 관찰 첫 화면·휴대폰 화면의 입력칸 가림(픽셀 확인), 전자우편·전화 가림, 입력값 미저장 |
+| test_visual_review.py | AI 화면 분석 검증: 없는 요소·다른 문구·측정 항목 재판단·수치 날조 거절, 위치 교체, 지침 적용 범위, 페이지 글자 격리, 가짜 LLM 전체 흐름, 상세 진단에서만 실행 |
+| test_executor_nav.py | 스크롤·뒤로 가기, 시작 전으로 돌아가지 않음, 끝 스크롤·왕복·반복 감지, 단계 계산(shared·separate), 시간 예산, Sandbox 플래그 전달 |
+
+소프트웨어 기능 검증입니다. 실제 UI/UX 분석 정확도는 사람 검수표(`docs/uxdiag/review_sheet.csv`)로 따로 잰다(아직 안 함).
+
+---
+
+## TEST_REPORT — 2026-10-26 (P0 완료 시점)
 
 환경: Windows 11, Python 3.11.9, `prjprd/.venv`, Playwright 1.63.0(Chromium 1243), Flask 3.1.3, openai 3.22.1, pytest 9.1.1.
 명령: `.venv\Scripts\python -m pytest -q` → **220 passed, 1 skipped(live), 19 subtests passed (약 2분 50초)**. live 테스트 1개는 DETOUR_LIVE=1 + 키·모델이 있을 때만 실행.
