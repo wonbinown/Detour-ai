@@ -7,7 +7,7 @@
   {"@type": "WebSite", "@id": site_url ~ "/#website", "url": site_url ~ "/", "name": site_name, "inLanguage": "ko-KR", "description": site_description},
   {"@type": "Organization", "@id": site_url ~ "/#org", "name": site_name, "url": site_url ~ "/", "logo": site_url ~ url_for('static', filename='favicon.png')}]}|tojson }}</script>{% endblock %}
 {% block body_attr %} class="is-home"{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='home.css', v='d098b') }}"><link rel="stylesheet" href="{{ url_for('static', filename='ditu.css', v='d098b') }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='home.css', v='d098c') }}"><link rel="stylesheet" href="{{ url_for('static', filename='ditu.css', v='d098c') }}">{% endblock %}
 {% block bleed %}
 {# 메인(D-085, D-084 다듬기): 재미(히어로) → 고르기(챌린지) → 기록(내 기록 vs AI) → 도구(AI 진단) → 읽을거리(매거진) → 필요한 정보(FAQ).
    숫자·글·챌린지는 모두 실제 저장된 기록에서만 가져온다(가짜 참여 수·순위·승률·가짜 글 없음). 다크는 히어로 무대와 대표 챌린지 카드뿐 #}
@@ -289,5 +289,5 @@ document.querySelectorAll("[data-example-url]").forEach(function (a) {
 });
 </script>
 <script src="{{ url_for('static', filename='home_arena.js') }}" defer></script>
-<script src="{{ url_for('static', filename='ditu.js', v='d098b') }}" defer></script>
+<script src="{{ url_for('static', filename='ditu.js', v='d098c') }}" defer></script>
 {% endblock %}

@@ -8,7 +8,9 @@
 
 /* 모양 */
 .dt-shadow { fill: rgba(70, 40, 20, .16); transform-box: fill-box; transform-origin: center; transition: opacity .3s var(--dt-ease); }
-.dt-arm, .dt-hand { stroke: rgba(190, 110, 70, .2); stroke-width: 1; }
+/* 몸은 복숭아색 + 옅은 윤곽선: 흰 배경 위에서도 몸이 배경에 묻혀 투명해 보이지 않게(2차 수정) */
+.dt-skin { stroke: rgba(196, 104, 62, .3); stroke-width: 1.4; }
+.dt-arm, .dt-hand { stroke: rgba(196, 104, 62, .3); stroke-width: 1.2; }
 .dt-arm { transition: opacity .25s var(--dt-ease); }
 .dt-strap { fill: none; stroke: var(--dt-orange); stroke-width: 5; stroke-linecap: round; }
 .dt-cap-brim { fill: #F06A14; }

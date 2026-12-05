@@ -5,9 +5,9 @@
 {% block content %}
 {# 사이트 탐색(D-049 → 재설계 D-087). 데이터를 나열하지 않고 '발견 → AI가 간 길 → 직접 도전'으로 잇는다.
    그림은 실제 저장 화면만, 숫자는 실제 기록만. 비공개 진단은 '내 기록'(나만 보임) 말고는 어디에도 쓰지 않는다. #}
-<link rel="stylesheet" href="{{ url_for('static', filename='explore.css', v='d098b') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='replay.css', v='d098b') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='ditu.css', v='d098b') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='explore.css', v='d098c') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='replay.css', v='d098c') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='ditu.css', v='d098c') }}">
 {% set VERDICT = {'reached': '목적지 도착', 'undetermined': '도착 여부 판단 못 함', 'not_reached': '도착하지 못함', 'blocked': '접근 제한'} %}
 {% macro icon(style) %}<svg class="xv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ style[1] }}"/></svg>{% endmacro %}
 
@@ -125,4 +125,4 @@
 {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='ditu.js', v='d098b') }}" defer></script><script src="{{ url_for('static', filename='replay.js', v='d098b') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='ditu.js', v='d098c') }}" defer></script><script src="{{ url_for('static', filename='replay.js', v='d098c') }}" defer></script>{% endblock %}
