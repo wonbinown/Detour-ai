@@ -43,16 +43,16 @@ MODES = ("basic", "detailed")
 
 
 def _flag(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in ("1", "true", "on")
+    return screen_privacy.flag_on(name)
 
 
 def enabled() -> bool:
-    """기능 플래그(기본 진단의 규칙 검사). 기본은 꺼짐(운영 동작 그대로). Sandbox에는 DETOUR_DIAGNOSIS_* 변수가 그대로 넘어간다."""
+    """기능 플래그(기본 진단의 규칙 검사). D-103부터 기본 켜짐, 환경 변수 0으로 끈다. Sandbox에는 DETOUR_DIAGNOSIS_* 변수가 그대로 넘어간다."""
     return _flag("DETOUR_DIAGNOSIS_UI_AUDIT")
 
 
 def detailed_available() -> bool:
-    """상세 진단을 고를 수 있는지(규칙 검사가 켜져 있고 DETOUR_DIAGNOSIS_DETAILED도 켜져 있을 때). 기본은 꺼짐."""
+    """상세 진단을 고를 수 있는지(규칙 검사가 켜져 있고 DETOUR_DIAGNOSIS_DETAILED도 켜져 있을 때). D-103부터 기본 켜짐."""
     return enabled() and _flag("DETOUR_DIAGNOSIS_DETAILED")
 
 

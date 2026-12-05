@@ -108,8 +108,8 @@ SYSTEM_PROMPT = """너는 웹 사용성 검토자다. 웹사이트 첫 화면의
 
 
 def enabled() -> bool:
-    """AI 화면 분석 플래그. 상세 진단을 고른 진단에서만 돈다. 기본 꺼짐(유료 호출)."""
-    return os.environ.get("DETOUR_DIAGNOSIS_VISUAL", "").strip().lower() in ("1", "true", "on")
+    """AI 화면 분석 플래그. 상세 진단을 고른 진단에서만 돈다(유료 호출 1회). D-103부터 기본 켜짐, 환경 변수 0으로 끈다."""
+    return screen_privacy.flag_on("DETOUR_DIAGNOSIS_VISUAL")
 
 
 def _txt(v) -> str:

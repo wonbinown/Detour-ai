@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 
 MASK_SELECTOR = (
@@ -21,6 +22,12 @@ POLICY = {"version": 2, "masked": "form_fields", "selector": MASK_SELECTOR,
 
 _MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 _PHONE = re.compile(r"(?:\+\d{1,3}[\s-]?\d{1,4}[\s-]?\d{3,4}[\s-]?\d{4}|\b0\d{1,2}[\s.-]?\d{3,4}[\s.-]?\d{4}\b|\b1[5-9]\d{2}-\d{4}\b)")
+
+
+def flag_on(name: str) -> bool:
+    """D-103: 새 진단 기능은 운영 기본값이 켜짐이다. 환경 변수에 0·false·off·no를 넣으면 끈다(긴급 끄기). Sandbox에도 같은 규칙."""
+    v = os.environ.get(name)
+    return True if v is None or not v.strip() else v.strip().lower() not in ("0", "false", "off", "no")
 
 
 def masked_png(page) -> bytes:

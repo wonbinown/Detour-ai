@@ -188,11 +188,17 @@ def test_mask_selector_matches_executor_policy():
     assert ui_audit.MASK_COLOR == path_executor.SCREENSHOT_MASK_COLOR
 
 
-def test_flag_default_off(monkeypatch):
-    monkeypatch.delenv("DETOUR_DIAGNOSIS_UI_AUDIT", raising=False)
-    assert ui_audit.enabled() is False
-    monkeypatch.setenv("DETOUR_DIAGNOSIS_UI_AUDIT", "1")
-    assert ui_audit.enabled() is True
+def test_flag_defaults_on_in_production(monkeypatch):
+    """D-103: 환경 변수가 없으면(운영 기본) 네 기능이 켜지고, 0·off로 끌 수 있다."""
+    from src import path_executor, visual_review
+
+    for k in ("DETOUR_DIAGNOSIS_UI_AUDIT", "DETOUR_DIAGNOSIS_DETAILED", "DETOUR_DIAGNOSIS_VISUAL", "DETOUR_DIAGNOSIS_NAV"):
+        monkeypatch.delenv(k, raising=False)
+    assert ui_audit.enabled() and ui_audit.detailed_available() and visual_review.enabled() and path_executor.nav_enabled()
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_UI_AUDIT", "0")
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_VISUAL", "off")
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_NAV", "false")
+    assert not ui_audit.enabled() and not ui_audit.detailed_available() and not visual_review.enabled() and not path_executor.nav_enabled()
 
 
 def test_sandbox_bundle_and_lazy_sync():
@@ -231,7 +237,7 @@ def fixture_url():
 def test_observer_saves_audit_only_when_flag_on(tmp_path, fixture_url, monkeypatch):
     from src import observer
 
-    monkeypatch.delenv("DETOUR_DIAGNOSIS_UI_AUDIT", raising=False)
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_UI_AUDIT", "0")
     off = observer.run_observer(f"{fixture_url}/low_contrast.html", True, tmp_path)
     assert not (Path(off["run_dir"]) / "ui_audit.json").exists(), "플래그가 꺼져 있으면 기존 관찰과 똑같다"
     assert not (Path(off["run_dir"]) / "screenshot_mobile.jpg").exists()
@@ -330,11 +336,11 @@ def test_basic_mode_runs_light_checks_once(fixture_url):
 def test_mode_of_and_flags(monkeypatch):
     assert ui_audit.mode_of(None) == "basic" and ui_audit.mode_of({"mode": "detailed"}) == "detailed" and ui_audit.mode_of({"mode": "x"}) == "basic"
     monkeypatch.setenv("DETOUR_DIAGNOSIS_UI_AUDIT", "1")
-    monkeypatch.delenv("DETOUR_DIAGNOSIS_DETAILED", raising=False)
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_DETAILED", "0")
     assert ui_audit.detailed_available() is False
     monkeypatch.setenv("DETOUR_DIAGNOSIS_DETAILED", "1")
     assert ui_audit.detailed_available() is True
-    monkeypatch.delenv("DETOUR_DIAGNOSIS_UI_AUDIT")
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_UI_AUDIT", "0")
     assert ui_audit.detailed_available() is False, "규칙 검사가 꺼져 있으면 상세 진단도 고를 수 없다"
 
 
@@ -346,7 +352,7 @@ def test_create_form_mode_only_when_available(tmp_path, monkeypatch):
     monkeypatch.setattr(web_app, "_unsafe_url_reason", lambda url: None)
     c = web_app.app.test_client()
     monkeypatch.setenv("DETOUR_DIAGNOSIS_UI_AUDIT", "1")
-    monkeypatch.delenv("DETOUR_DIAGNOSIS_DETAILED", raising=False)
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_DETAILED", "0")
     assert 'data-testid="mode-pick"' not in c.get("/").get_data(as_text=True)
     r = c.post("/diagnoses", data={"url": "https://a.example/", "mode": "detailed"}, headers={"Origin": "http://localhost"})
     did = r.headers["Location"].rsplit("/", 1)[-1]

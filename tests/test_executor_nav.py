@@ -53,7 +53,7 @@ def _run(tmp_path, base, plan, **kw):
 
 
 def test_flag_off_keeps_old_actions(tmp_path, base, monkeypatch):
-    monkeypatch.delenv("DETOUR_DIAGNOSIS_NAV", raising=False)
+    monkeypatch.setenv("DETOUR_DIAGNOSIS_NAV", "0")
     r, seen = _run(tmp_path, base, [("scroll_down",)] * 3)  # 잘못된 결정은 재시도 2번까지 한다
     assert r["status"] == "error" and "지원하지 않는 action" in r["stop_reason"]
     assert seen["schemas"][0]["properties"]["action"]["enum"] == list(path_executor.VALID_ACTIONS)

@@ -17,6 +17,12 @@ if str(PROJECT_ROOT) not in sys.path:
 BROWSER_MODULES = {"test_observer", "test_path_executor", "test_browser_safety", "test_e2e_mock_pipeline", "test_ui_e2e", "test_run_pipeline", "test_live_e2e", "test_diagnosis_e2e", "test_motion", "test_phase1", "test_platform_db", "test_reviews", "test_step_evidence", "test_task_sets", "test_run_stop_e2e", "test_cloud", "test_storage_neon", "test_diag_trust_browser", "test_ui_audit", "test_screen_privacy", "test_visual_review", "test_executor_nav"}
 
 
+# D-103: 새 진단 기능은 운영 기본값이 켜짐이다. 기존 테스트는 예전 동작(꺼짐)을 기준으로 쓰였으므로 테스트 세션에서만 끈다.
+# 새 기능 테스트는 필요한 플래그를 직접 켜고, 기본값이 켜짐인지는 test_ui_audit.test_flag_defaults_on_in_production이 확인한다.
+for _flag in ("DETOUR_DIAGNOSIS_UI_AUDIT", "DETOUR_DIAGNOSIS_DETAILED", "DETOUR_DIAGNOSIS_VISUAL", "DETOUR_DIAGNOSIS_NAV"):
+    os.environ.setdefault(_flag, "0")
+
+
 def pytest_collection_modifyitems(config, items):
     live_enabled = os.environ.get("DETOUR_LIVE") == "1"
     skip_live = pytest.mark.skip(reason="live 테스트: DETOUR_LIVE=1일 때만 실행")

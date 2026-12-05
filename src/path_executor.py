@@ -88,7 +88,8 @@ RECENT_WINDOW = 4              # 같은 (주소, 행동, 요소)가 이 단계 �
 
 
 def nav_enabled() -> bool:
-    return os.environ.get("DETOUR_DIAGNOSIS_NAV", "").strip().lower() in ("1", "true", "on")
+    """D-103부터 기본 켜짐, 환경 변수 DETOUR_DIAGNOSIS_NAV=0으로 끈다."""
+    return screen_privacy.flag_on("DETOUR_DIAGNOSIS_NAV")
 
 
 def nav_step_mode() -> str:
