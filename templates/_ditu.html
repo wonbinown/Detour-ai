@@ -1,28 +1,35 @@
 {# 디투(D-TU) 캐릭터(D-098). DETOUR 브랜드 캐릭터: 둥글고 통통한 크림색 몸, 큰 눈, 주황 모자(D), 주황 가방끈, 주황 신발,
    돋보기와 D 깃발. 표정·소품·작은 동작은 data-state 하나로 정한다(static/ditu.css, static/ditu.js).
    상태: idle 대기 · enter 등장 · search 살펴보기 · walk 이동 · point 가리키기 · surprise 발견 순간 · found 기뻐함 · think 고민 · done 뿌듯.
-   장식 그림이라 화면 읽기 도구에는 숨긴다(진행 상황은 리플레이의 글 줄이 알린다). #}
-{% macro ditu(cls='') %}
-<span class="dt {{ cls }}" data-ditu data-state="idle" data-side="r" aria-hidden="true">
+   장식 그림이라 화면 읽기 도구에는 숨긴다(진행 상황은 리플레이의 글 줄이 알린다).
+   uid: 한 화면에 디투가 여럿일 때 그라디언트 id가 겹치지 않게. sticker: 복잡한 배경(사이트 화면) 위에서 보이도록 흰 테두리.
+   auto: 스스로 움직이는 디투(static/ditu.js). 가끔 돋보기로 둘러보고, focus(선택자)에 입력하면 살펴보고, cheer(선택자)에
+   마우스를 올리면 기뻐하고, hello 문구로 처음 보일 때 한 번 인사한다. 리플레이의 디투는 auto 없이 replay.js가 움직인다. #}
+{% macro ditu(cls='', uid='a', sticker=False, auto=False, focus='', cheer='', cheer_say='', hello='') %}
+<span class="dt {{ cls }}" data-ditu data-state="idle" data-side="r" aria-hidden="true"{% if auto %} data-ditu-auto{% endif %}{% if focus %} data-ditu-focus="{{ focus }}"{% endif %}{% if cheer %} data-ditu-cheer="{{ cheer }}" data-ditu-cheer-say="{{ cheer_say }}"{% endif %}{% if hello %} data-ditu-hello="{{ hello }}"{% endif %}>
   <svg class="dt-svg" viewBox="-18 -12 156 150" focusable="false">
     <defs>
-      <radialGradient id="dtg-skin" cx="38%" cy="30%" r="78%"><stop offset="0" stop-color="#FFF4EC"/><stop offset=".55" stop-color="#FCDDCA"/><stop offset="1" stop-color="#EDB596"/></radialGradient>
-      <radialGradient id="dtg-limb" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#FFF2E8"/><stop offset="1" stop-color="#F1C0A3"/></radialGradient>
-      <linearGradient id="dtg-orange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF9C42"/><stop offset="1" stop-color="#F06812"/></linearGradient>
-      <linearGradient id="dtg-shoe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC24E"/><stop offset="1" stop-color="#F39612"/></linearGradient>
-      <radialGradient id="dtg-eye" cx="42%" cy="34%" r="72%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#ECE4DE"/></radialGradient>
-      <radialGradient id="dtg-glass" cx="34%" cy="30%" r="80%"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".45"/><stop offset="1" stop-color="#CFE2EC" stop-opacity=".22"/></radialGradient>
+      <radialGradient id="dtg-skin-{{ uid }}" cx="38%" cy="30%" r="78%"><stop offset="0" stop-color="#FFF4EC"/><stop offset=".55" stop-color="#FCDDCA"/><stop offset="1" stop-color="#EDB596"/></radialGradient>
+      <radialGradient id="dtg-limb-{{ uid }}" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#FFF2E8"/><stop offset="1" stop-color="#F1C0A3"/></radialGradient>
+      <linearGradient id="dtg-orange-{{ uid }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF9C42"/><stop offset="1" stop-color="#F06812"/></linearGradient>
+      <linearGradient id="dtg-shoe-{{ uid }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC24E"/><stop offset="1" stop-color="#F39612"/></linearGradient>
+      <radialGradient id="dtg-eye-{{ uid }}" cx="42%" cy="34%" r="72%"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#ECE4DE"/></radialGradient>
+      <radialGradient id="dtg-glass-{{ uid }}" cx="34%" cy="30%" r="80%"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".45"/><stop offset="1" stop-color="#CFE2EC" stop-opacity=".22"/></radialGradient>
+      <filter id="dtf-{{ uid }}" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="3.4" result="d"/><feFlood flood-color="#FFFFFF"/>
+        <feComposite in2="d" operator="in" result="o"/><feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
     </defs>
     <ellipse class="dt-shadow" cx="60" cy="129" rx="34" ry="5"/>
-    <g class="dt-whole">
-      <g class="dt-feet"><ellipse class="dt-foot l" cx="43" cy="119" rx="13.5" ry="8.5"/><ellipse class="dt-foot r" cx="77" cy="119" rx="13.5" ry="8.5"/></g>
+    <g class="dt-whole"{% if sticker %} filter="url(#dtf-{{ uid }})"{% endif %}>
+      <g class="dt-feet"><ellipse class="dt-foot l" fill="url(#dtg-shoe-{{ uid }})" cx="43" cy="119" rx="13.5" ry="8.5"/><ellipse class="dt-foot r" fill="url(#dtg-shoe-{{ uid }})" cx="77" cy="119" rx="13.5" ry="8.5"/></g>
       <g class="dt-upper">
-        <path class="dt-pack" d="M24 52 Q6 54 5 76 L6 96 Q8 109 24 106 Z"/>
-        <circle class="dt-skin" cx="60" cy="74" r="45"/>
+        <path class="dt-pack" fill="url(#dtg-orange-{{ uid }})" d="M24 52 Q6 54 5 76 L6 96 Q8 109 24 106 Z"/>
+        <circle class="dt-skin" fill="url(#dtg-skin-{{ uid }})" cx="60" cy="74" r="45"/>
         <path class="dt-strap" d="M25 50 Q16 74 25 100"/><path class="dt-strap" d="M95 50 Q104 74 95 100"/>
         <ellipse class="dt-cheek" cx="30" cy="88" rx="6" ry="3.6"/><ellipse class="dt-cheek" cx="91" cy="88" rx="6" ry="3.6"/>
         <g class="dt-eyes">
-          <ellipse class="dt-white" cx="43" cy="62" rx="19.5" ry="21"/><ellipse class="dt-white" cx="79" cy="62" rx="18.5" ry="20"/>
+          <ellipse class="dt-white" fill="url(#dtg-eye-{{ uid }})" cx="43" cy="62" rx="19.5" ry="21"/><ellipse class="dt-white" fill="url(#dtg-eye-{{ uid }})" cx="79" cy="62" rx="18.5" ry="20"/>
           <g class="dt-pupils"><g class="dt-look">
             <circle class="dt-pupil" cx="47" cy="66" r="8.6"/><circle class="dt-pupil" cx="82" cy="66" r="8.2"/>
             <circle class="dt-hl" cx="50.2" cy="62.4" r="2.8"/><circle class="dt-hl" cx="85.1" cy="62.4" r="2.6"/>
@@ -31,24 +38,24 @@
         </g>
         <ellipse class="dt-mouth" cx="61" cy="93" rx="3.4" ry="4"/>
         <g class="dt-cap">
-          <path class="dt-cap-dome" d="M35 36 C35 18 46 9 62 9 C78 9 88 19 88 34 Q62 28 35 36 Z"/>
+          <path class="dt-cap-dome" fill="url(#dtg-orange-{{ uid }})" d="M35 36 C35 18 46 9 62 9 C78 9 88 19 88 34 Q62 28 35 36 Z"/>
           <path class="dt-cap-brim" d="M80 31 Q98 26 105 35 Q97 42 81 39 Z"/>
           <circle class="dt-cap-btn" cx="62" cy="9" r="3.2"/>
           <path class="dt-cap-d" fill-rule="evenodd" d="M55 15 H61.5 A8.5 8.5 0 0 1 61.5 32 H55 Z M59.5 19.5 V27.5 H61.5 A4 4 0 0 0 61.5 19.5 Z"/>
         </g>
-        <ellipse class="dt-arm l" cx="17" cy="90" rx="9.5" ry="11.5"/>
-        <ellipse class="dt-arm r" cx="103" cy="90" rx="9.5" ry="11.5"/>
+        <ellipse class="dt-arm l" fill="url(#dtg-limb-{{ uid }})" cx="17" cy="90" rx="9.5" ry="11.5"/>
+        <ellipse class="dt-arm r" fill="url(#dtg-limb-{{ uid }})" cx="103" cy="90" rx="9.5" ry="11.5"/>
         <g class="dt-side"><g class="dt-glass">
           <path class="dt-handle" d="M12 12 L20 22"/>
-          <circle class="dt-ring" cx="0" cy="0" r="17"/>
+          <circle class="dt-ring" fill="url(#dtg-glass-{{ uid }})" cx="0" cy="0" r="17"/>
           <path class="dt-glint" d="M-10 -5 Q-8 -10 -3 -12"/>
-          <ellipse class="dt-hand" cx="21" cy="24" rx="8.5" ry="9.5"/>
+          <ellipse class="dt-hand" fill="url(#dtg-limb-{{ uid }})" cx="21" cy="24" rx="8.5" ry="9.5"/>
         </g></g>
         <g class="dt-flag">
           <path class="dt-pole" d="M116 106 V38"/><circle class="dt-knob" cx="116" cy="36" r="3.4"/>
-          <path class="dt-pennant" d="M118 40 Q130 42 137 50 Q129 57 118 61 Z"/>
+          <path class="dt-pennant" fill="url(#dtg-orange-{{ uid }})" d="M118 40 Q130 42 137 50 Q129 57 118 61 Z"/>
           <path class="dt-flag-d" fill-rule="evenodd" d="M121.5 44.5 H124.8 A5.5 5.5 0 0 1 124.8 55.5 H121.5 Z M124 47.6 V52.4 H124.8 A2.4 2.4 0 0 0 124.8 47.6 Z"/>
-          <ellipse class="dt-hand" cx="114" cy="92" rx="8.5" ry="9.5"/>
+          <ellipse class="dt-hand" fill="url(#dtg-limb-{{ uid }})" cx="114" cy="92" rx="8.5" ry="9.5"/>
         </g>
         <g class="dt-marks"><path d="M4 22 L14 28"/><path d="M14 6 L21 20"/><path d="M31 -2 L32 13"/></g>
         <text class="dt-q" x="104" y="20">?</text>

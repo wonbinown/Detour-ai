@@ -5,7 +5,7 @@
 {% from "_ditu.html" import ditu %}
 {% if replays %}
 <section class="rp" aria-labelledby="rp-h" data-testid="explore-replay">
-  <link rel="stylesheet" href="{{ url_for('static', filename='ditu.css', v='d098') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ditu.css', v='d098b') }}">
   <div class="rp-head">
     <div>
       <p class="rp-eyebrow">AI 탐색 다시 보기</p>
@@ -18,7 +18,7 @@
   <div class="rp-stage" data-rp-stage>
     <img class="rp-shot" data-rp-shot src="{{ replays[0].pages[0].img }}" alt="AI가 지나간 저장 화면" width="1280" height="800">
     <span class="rp-press" data-rp-press hidden></span>
-    <div class="rp-ditu" data-rp-ditu>{{ ditu() }}</div>
+    <div class="rp-ditu" data-rp-ditu>{{ ditu(uid='rp', sticker=True) }}</div>
   </div>
   <div class="rp-bar">
     <button type="button" class="rp-play" data-rp-toggle aria-label="일시정지">❚❚</button>

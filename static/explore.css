@@ -13,6 +13,11 @@
 .xv-lede { margin: 14px 0 0; max-width: 38em; font-size: 17px; line-height: 1.65; color: var(--ink-2); }
 .xv-facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 0; padding: 0; font-size: 14px; color: var(--ink-2); }
 .xv-facts b { color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; margin-right: 2px; }
+/* 디투(D-098 2차): 검색창 오른쪽 위에 서서 발끝이 검색창 테두리에 닿는다. 크기는 고정이라 레이아웃이 움직이지 않는다 */
+.xv-hero-side { display: grid; justify-items: end; }
+.xv-ditu { position: relative; z-index: 1; margin: 0 34px -9px 0; }
+.xv-ditu .dt { width: 148px; }
+.xv-hero-side > .xv-search { justify-self: stretch; }
 .xv-search { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border: 1.5px solid var(--rule); border-radius: 999px; background: var(--paper); }
 .xv-search:focus-within { border-color: var(--amber-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 30%, transparent); }
 .xv-search svg { width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; flex: none; }
@@ -131,6 +136,7 @@
 
 @media (max-width: 960px) {
   .xv-hero, .xv-site-hero, .xv-walk { grid-template-columns: 1fr; }
+  .xv-ditu { margin-right: 20px; } .xv-ditu .dt { width: 96px; }
 }
 @media (max-width: 640px) {
   .xv { gap: 30px; }

@@ -8,29 +8,24 @@
 
 /* 모양 */
 .dt-shadow { fill: rgba(70, 40, 20, .16); transform-box: fill-box; transform-origin: center; transition: opacity .3s var(--dt-ease); }
-.dt-skin { fill: url(#dtg-skin); }
-.dt-arm, .dt-hand { fill: url(#dtg-limb); stroke: rgba(190, 110, 70, .2); stroke-width: 1; }
+.dt-arm, .dt-hand { stroke: rgba(190, 110, 70, .2); stroke-width: 1; }
 .dt-arm { transition: opacity .25s var(--dt-ease); }
-.dt-foot { fill: url(#dtg-shoe); }
-.dt-pack, .dt-cap-dome { fill: url(#dtg-orange); }
 .dt-strap { fill: none; stroke: var(--dt-orange); stroke-width: 5; stroke-linecap: round; }
 .dt-cap-brim { fill: #F06A14; }
 .dt-cap-btn { fill: #E8600F; }
 .dt-cap-d, .dt-flag-d { fill: #fff; }
 .dt-cap { transform-origin: 62px 30px; transform: rotate(-5deg); }
-.dt-white { fill: url(#dtg-eye); }
 .dt-pupil { fill: var(--dt-ink); }
 .dt-hl { fill: #fff; }
 .dt-cheek { fill: #FF9C86; opacity: .26; }
 .dt-happy path { fill: none; stroke: var(--dt-ink); stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
 .dt-happy { opacity: 0; }
 .dt-mouth { fill: #3A2522; opacity: 0; transition: opacity .2s; }
-.dt-ring { fill: url(#dtg-glass); stroke: var(--dt-orange); stroke-width: 5; }
+.dt-ring { stroke: var(--dt-orange); stroke-width: 5; }
 .dt-handle { fill: none; stroke: var(--dt-orange); stroke-width: 6.5; stroke-linecap: round; }
 .dt-glint { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; opacity: .9; }
 .dt-pole { fill: none; stroke: #E8600F; stroke-width: 3.6; stroke-linecap: round; }
 .dt-knob { fill: #FFC24E; }
-.dt-pennant { fill: url(#dtg-orange); }
 .dt-marks path { fill: none; stroke: #FFC83D; stroke-width: 4.5; stroke-linecap: round; }
 .dt-q { font: 900 30px/1 "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; fill: var(--dt-orange); }
 .dt-stars path { fill: #FFCE3A; stroke: #FFCE3A; stroke-width: 1.6; stroke-linejoin: round; }
@@ -55,6 +50,10 @@
 @keyframes dtBlink { 0%, 95%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(.1); } 98% { transform: scaleY(1); } }
 @keyframes dtWander { 0%, 12% { transform: translate(0, 0); } 24%, 40% { transform: translate(-3.4px, -.8px); }
   54%, 70% { transform: translate(3.4px, .4px); } 84%, 100% { transform: translate(0, 0); } }
+/* 스스로 움직이는 디투(사이트 탐색 첫 화면·메인)는 쉴 때 숨쉬기·깜빡임도 멈춘다: 첫 화면에서 혼자 계속 움직이지 않는다(D-026·D-084, WCAG 2.2.2) */
+.dt[data-ditu-auto]:is([data-state="idle"], [data-state="search"]) .dt-eyes,
+.dt[data-ditu-auto][data-state="idle"] :is(.dt-upper, .dt-look) { animation: none; }
+.dt[data-ditu-auto][data-state="idle"] .dt-pupils { transform: translate(var(--dt-px, 0px), var(--dt-py, 0px)); transition-duration: .25s; }
 
 /* 돋보기를 든 상태들: 그 손의 팔은 숨긴다 */
 .dt:is([data-state="enter"], [data-state="search"], [data-state="walk"], [data-state="point"], [data-state="think"]) .dt-glass { opacity: 1; }
@@ -127,7 +126,7 @@
   background: #fff; color: var(--dt-ink); font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 12px rgba(60, 30, 10, .18); }
 .dt-say[hidden] { display: none; }
 
-@media (max-width: 640px) { .dt { width: 60px; } .dt-say { font-size: 12px; } }
+@media (max-width: 640px) { .dt-say { font-size: 12px; } }
 @media (prefers-reduced-motion: reduce) {
   .dt *, .dt *::before, .dt *::after { animation: none !important; transition: none !important; }
 }

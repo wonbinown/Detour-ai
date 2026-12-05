@@ -64,7 +64,8 @@
     function show(i) {  // 화면은 미리 받아 둔 뒤 그대로 바꾼다(흐림·확대 같은 전환 효과 없음)
       return new Promise(function (ok) {
         var img = new Image();
-        img.onload = img.onerror = function () { shot.src = data.pages[i].img; ok(); };
+        // 누른 자리 표시는 다음 화면으로 실제로 바뀔 때 지운다(그림을 받는 동안 '누름'인데 표시가 없는 틈을 없앰)
+        img.onload = img.onerror = function () { shot.src = data.pages[i].img; press.hidden = true; ok(); };
         img.src = data.pages[i].img;
       }).then(function () {
         Array.prototype.forEach.call(dots.children, function (li, k) { li.className = k < i ? "done" : (k === i ? "now" : ""); });
@@ -87,21 +88,20 @@
       press.hidden = false; press.classList.remove("hit"); void press.offsetWidth; press.classList.add("hit");
     }
 
+    function home() { var z = size(); return { x: Math.max(8, z.W * 0.03), y: z.H - z.h - 6 }; }
+
     function play() {
       var id = ++run;
       reset();
       var n = data.pages.length, clicks = n - 1;
+      data.pages.forEach(function (p) { var im = new Image(); im.src = p.img; });  // 단계 화면을 미리 받아 둔다
       // 리플레이에 오는 기록은 운영팀 데모(D-066: AI 판정 '도달' + 사람 확인)뿐이다. 결과 값이 따로 오면 그것을 따른다.
       var reached = data.result ? data.result === "reached" : true;
       return show(0).then(function () {
-        var z = size();
-        // 등장: 화면 왼쪽 밖에서 걸어 들어와 돋보기를 꺼낸다
-        place(REDUCE ? 8 : -z.w - 8, z.H - z.h - 6, 0);
+        // 등장: 무대 왼쪽 아래 제자리로(다시 보기면 걸어서 돌아온다) 와서 돋보기를 꺼낸다
         cap.textContent = "디투가 " + data.name + "에 들어왔어요";
-        return sleep(REDUCE ? 200 : 350, id);
-      }).then(function () {
-        var z = size();
-        return walk(Math.max(8, z.W * 0.03), z.H - z.h - 6, id);
+        var h = home();
+        return walk(h.x, h.y, id);
       }).then(function () {
         dt.face("r"); dt.set("enter");
         return sleep(REDUCE ? 700 : 900, id);
@@ -124,7 +124,7 @@
               dt.face(spot.side); dt.set("point"); mark(b, s);
               cap.textContent = (i + 1) + "/" + clicks + " · ‘" + pg.text + "’ 누름";
               return sleep(REDUCE ? 1500 : 1300, id);
-            }).then(function () { press.hidden = true; });
+            });
           });
         });
         return chain;
@@ -171,6 +171,9 @@
         data = all[+btn.dataset.rp]; play();
       });
     });
+    // 재생 전에도 무대 왼쪽 아래에 서 있어 처음부터 보인다
+    var h0 = home(); place(h0.x, h0.y, 0);
+    window.addEventListener("resize", function () { if (!started) { var h = home(); place(h.x, h.y, 0); } });
     var started = false;
     function start() { if (!started) { started = true; play(); } }
     if ("IntersectionObserver" in window) {
