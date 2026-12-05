@@ -179,6 +179,9 @@ _MEASURE_JS = r"""
     if (!H.shown(el) || H.srOnly(el)) continue;
     const overX = hx && el.scrollWidth > el.clientWidth + 1, overY = hy && el.scrollHeight > el.clientHeight + 2;
     if (!overX && !overY) continue;
+    // 글자를 일부러 화면 밖으로 밀어 숨긴 기법(이미지 대체: 아이콘 버튼의 화면 낭독기용 이름)은 잘림이 아니다(gov.uk 검색 버튼, 2026-12-05)
+    if (Math.abs(parseFloat(s.textIndent) || 0) >= 100) continue;
+    if (overX && /^(button|a)$/i.test(el.tagName) && el.scrollWidth > el.clientWidth * 4) continue;
     const clamp = s.webkitLineClamp && s.webkitLineClamp !== 'none';
     const kind = s.textOverflow === 'ellipsis' ? 'ellipsis' : (clamp ? 'line_clamp' : 'hidden');
     clippedTotal++;

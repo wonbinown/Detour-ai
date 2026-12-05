@@ -195,6 +195,9 @@ def code_tarball() -> bytes:
             p = APP_ROOT / "src" / "vendor" / "axe_core" / name
             if p.exists():
                 tf.add(p, arcname=f"src/vendor/axe_core/{name}")
+        # UXA-03: AI 화면 분석이 Sandbox 안에서 지침 카드로 제안을 검증한다(Preview 실측에서 빠진 것을 발견, 2026-12-05)
+        for p in sorted((APP_ROOT / "src" / "knowledge").glob("ux_cards_*.json")):
+            tf.add(p, arcname=f"src/knowledge/{p.name}")
         req = ("\n".join(SANDBOX_REQUIREMENTS) + "\n").encode()
         info = tarfile.TarInfo("requirements-sandbox.txt")
         info.size = len(req)

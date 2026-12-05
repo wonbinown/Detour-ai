@@ -203,6 +203,7 @@ def test_sandbox_bundle_and_lazy_sync():
 
     names = tarfile.open(fileobj=io.BytesIO(cloud_runner.code_tarball())).getnames()
     assert "src/ui_audit.py" in names and "src/vendor/axe_core/axe.min.js" in names and "src/vendor/axe_core/LICENSE" in names
+    assert "src/knowledge/ux_cards_v01.json" in names and "src/knowledge/ux_cards_rules_v02.json" in names, "AI 화면 분석이 Sandbox에서 카드로 검증한다"
     assert neon_store.LAZY_RE.match("runs/20261205T000000Z_abcd1234/ui_audit.json")
     assert neon_store.LAZY_RE.match("runs/20261205T000000Z_abcd1234/evidence.json")
 
