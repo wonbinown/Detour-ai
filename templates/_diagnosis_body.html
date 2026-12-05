@@ -1,4 +1,5 @@
 {% from "_route.html" import route %}
+{% from "_ui_audit_macros.html" import ua_priority, ua_rows, ua_cards %}
 {% set d = v.d %}
 {# editable: 이 진단의 소유자. 공유 링크로 연 사람은 읽기만 한다(폼을 그리지 않고, 서버도 쓰기를 막는다) #}
 {% set editable = can_edit is not defined or can_edit %}
@@ -218,6 +219,10 @@
 
 {# ───────────── 리포트 ───────────── #}
 {% else %}{% set rep = v.report %}
+{# D-100 리포트 구성: 요약 → 개선할 부분(근거 있는 후보 3~5개) → 분석 결과(펼쳐 보기). 규칙 검사·빠른 점검은 여기서 한 번만 읽는다 #}
+{% set ua = ui_audit_for(d, v.observation_url) if d.status in ('completed', 'interrupted') else None %}
+{% set q = quick_ux_for(d) if d.status in ('completed', 'interrupted') else None %}
+<link rel="stylesheet" href="{{ url_for('static', filename='ui_audit.css', v='d100') }}">
 {% if d.status == 'interrupted' %}
 <section class="notice" role="status">
   <strong>진단이 중간에 멈췄습니다.</strong> {{ v.interrupt_text }} 끝난 과제 결과는 그대로 있습니다.
@@ -233,6 +238,8 @@
 <section class="report-head ac-sum" data-testid="report">
   <div>
     <p class="report-headline" data-enter>{{ rep.headline }}</p>
+    <p class="rv-scope" data-testid="report-scope">{{ d.site }} 첫 화면과 과제 {{ rep.rows|selectattr('outcome')|list|length }}개를 {{ '상세' if diag_mode(d) == 'detailed' else '기본' }} 진단으로 분석했습니다.
+      {%- if ua %} 첫 화면은 PC{% if ua.mode == 'detailed' %}, 휴대폰, 좁은 폭{% endif %} 화면에서 코드로 재고 접근성 규칙을 자동 검사했습니다.{% endif %}</p>
     {% if rep.top_issues %}{% set f0 = rep.top_issues[0] %}
     <p class="ac-lede">먼저 볼 문제: <a href="{{ f0.url }}">{{ f0.title }}</a> <span class="sub">과제: {{ f0.goal }}</span></p>
     {% endif %}
@@ -312,9 +319,17 @@
   </div>
 </section>
 
-<section aria-labelledby="issues-title">
-  <h2 class="section-title" id="issues-title">먼저 볼 문제</h2>
-  {% if rep.top_issues %}
+{# ── 개선할 부분: 근거가 있는 문제 후보만 중요한 것부터(최대 5개, 억지로 채우지 않음) ── #}
+{% set ui_items = (ua.priority if ua else [])[:[5 - rep.top_issues|length, 2]|max] %}
+<section class="rv-improve" id="improve" aria-labelledby="improve-title" data-testid="improve">
+  <h2 class="section-title" id="improve-title">개선할 부분</h2>
+  {% if ui_items or rep.top_issues %}
+  <p class="rv-lede">근거가 있는 문제 후보만 중요한 것부터 보여 줍니다. 항목을 누르면 화면 위치와 측정값, 고치는 방법이 나옵니다.
+    <span class="ua-tag ua-measured">측정</span> 코드로 잰 값 <span class="ua-tag ua-human">사람 확인</span> 예외와 맥락은 사람이 봐야 함</p>
+  {% endif %}
+  {% if ui_items %}<h3 class="rv-sub">첫 화면에서 잰 문제</h3>
+  {{ ua_priority(ua, ui_items) }}{% endif %}
+  {% if rep.top_issues %}<h3 class="rv-sub" id="issues-title">AI가 과제를 수행하며 드러난 문제</h3>
   <ol class="issue-list" data-testid="top-issues">
     {% for f in rep.top_issues %}
     <li class="issue basis-{{ f.basis }} reveal">
@@ -326,7 +341,9 @@
     </li>
     {% endfor %}
   </ol>
-  {% if rep.more_issues %}<p class="small">이 밖에 {{ rep.more_issues }}개 항목은 각 과제 결과 화면의 "발견한 점과 개선 방향"에 있습니다.</p>{% endif %}
+    {% if rep.more_issues %}<p class="small">이 밖에 {{ rep.more_issues }}개 항목은 각 과제 결과 화면의 "발견한 점과 개선 방향"에 있습니다.</p>{% endif %}
+  {% elif not ui_items %}
+  {% if ua %}<p class="empty-state" data-testid="improve-empty">첫 화면 규칙 검사와 AI 탐색 기록에서 근거가 있는 문제 후보를 찾지 못했습니다. 문제가 없다는 뜻은 아닙니다. 아래 '검사 범위와 한계'를 확인하세요.</p>
   {% elif not rep.judged %}
   <p class="empty-state">판정까지 끝난 과제가 없어 문제를 정리하지 못했습니다.
     {% if rep.retryable and d.status == 'interrupted' %}위의 "남은 과제 이어서 수행"으로 이어서 진행할 수 있습니다.{% elif rep.retryable %}위의 "다시 수행"으로 오류·건너뛴 과제를 다시 수행할 수 있습니다.{% else %}과제 문장을 고쳐 새로 진단해 주세요.{% endif %}</p>
@@ -341,18 +358,35 @@
   {% else %}
   <p class="empty-state">기록에서 걸림돌 신호가 나오지 않았습니다. 에이전트 한 번의 실행이므로 사람에게도 쉽다고 단정할 수는 없습니다.</p>
   {% endif %}
+  {% endif %}
+</section>
+
+{# ── 분석 결과: 영역별 상세는 필요할 때 펼친다 ── #}
+<section class="rv-details" id="details" aria-labelledby="details-title">
+  <h2 class="section-title" id="details-title">분석 결과</h2>
+  {% if ua %}
+  {% set read_items = ua['items']|selectattr('area', 'in', ['readability', 'layout', 'interaction', 'navigation'])|list %}
+  {% set a11y_items = ua['items']|selectattr('area', 'in', ['a11y', 'mobile'])|list %}
+  <details class="rv-block" data-testid="detail-ui"><summary><b>UI 및 가독성</b> <span class="me-help">{{ read_items|length }}개 항목, 문제 후보 {{ read_items|selectattr('status', 'equalto', 'candidate')|list|length }}개, 사람 확인 {{ read_items|selectattr('status', 'equalto', 'needs_review')|list|length }}개</span></summary>
+    {{ ua_rows(read_items) }}
+    {% if q %}<div class="rv-qx">{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}</div>{% endif %}
+  </details>
+  <details class="rv-block" data-testid="detail-a11y"><summary><b>접근성 및 규칙 검사</b> <span class="me-help">{{ a11y_items|length }}개 항목, 문제 후보 {{ a11y_items|selectattr('status', 'equalto', 'candidate')|list|length }}개, 사람 확인 {{ a11y_items|selectattr('status', 'equalto', 'needs_review')|list|length }}개</span></summary>
+    <p class="me-help">자동 접근성 검사(axe-core {{ ua.meta.axe_version }})와 화면 측정 결과입니다. 자동 검사는 기준 일부만 확인하며, 위반 판정이 아닌 검토할 후보입니다.</p>
+    {{ ua_rows(a11y_items) }}
+  </details>
+  {% endif %}
+  <div class="rv-block rv-flow">
+    <h3 class="rv-h3" id="tasks-title">AI 웹사이트 탐색 기록</h3>
   {% if rep.run_notes %}
   <div class="run-notes" data-testid="run-notes">
-    <h3 class="findings-group">에이전트 실행·과제 기록 <span class="sub">사이트 문제로 단정하지 않습니다</span></h3>
+    <h4 class="findings-group">에이전트 실행·과제 기록 <span class="sub">사이트 문제로 단정하지 않습니다</span></h4>
     <p class="small">에이전트·자동화·과제 정의에서 생긴 일입니다. 사이트를 고칠 근거로 쓰지 말고, 필요하면 사람 테스트로 확인하세요.</p>
     <ul class="issue-list">{% for f in rep.run_notes %}
       <li class="issue basis-{{ f.basis }}"><a href="{{ f.url }}"><span class="issue-top"><span class="basis origin-{{ f.origin }}">{{ f.origin_text }}</span><span class="issue-title">{{ f.title }}</span></span>
         <span class="issue-task">과제: {{ f.goal }}</span></a></li>{% endfor %}</ul>
   </div>
   {% endif %}
-</section>
-<section aria-labelledby="tasks-title">
-  <h2 class="section-title" id="tasks-title">과제별로 지나간 길</h2>
   <ul class="result-rows" data-testid="task-results">
     {% for r in rep.rows if r.task.status != 'off' and (r.task.status != 'rejected' or r.task.enabled) %}{% set t = r.task %}{% set out = r.outcome %}
     <li class="result-row tone-{{ r.tone }}">
@@ -370,7 +404,20 @@
     </li>
     {% endfor %}
   </ul>
+  </div>
+  {% if ua and ua.cards_all %}
+  <details class="rv-block" data-testid="detail-guides"><summary><b>공식 UX 지침</b> <span class="me-help">이 리포트의 문제 후보가 참고한 지침 {{ ua.cards_all|length }}개</span></summary>
+    {% for c in ua.cards_all %}<p class="rv-guide-for me-help">{{ c.for_items|join(', ') }}</p>{{ ua_cards([c]) }}{% endfor %}
+  </details>
+  {% endif %}
+  {% if ua %}
+  <details class="rv-block" data-testid="report-limits"><summary><b>검사 범위와 한계</b></summary>
+    <ul class="plain">{% for n in ua.not_checked %}<li>{{ n }}</li>{% endfor %}</ul>
+    <p class="me-help">자동 검사를 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. 어떤 항목도 위반 판정이나 법적 판단이 아닙니다. AI 탐색 결과는 에이전트 한 번의 실행이며 실제 사용자 시험을 대신하지 않습니다.</p>
+  </details>
+  {% endif %}
 </section>
+{% if q and not ua %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}
 
 {% endif %}
 
@@ -380,7 +427,4 @@
   <p>이 진단의 관찰·수행 기록으로 이 사이트에 어울리는 새 기능 두 개를 제안하고, 바로 눌러 볼 수 있는 데모로 만듭니다.</p>
   <a class="btn solid sm" href="{{ url_for('lab_set', diagnosis_id=d.diagnosis_id) }}">기능 제안 보기</a></section>
 {% endif %}
-{# UXA-01·02 화면·접근성 규칙 검사: 관찰 때 저장한 검사 기록이 있는 진단에만(기능 플래그를 켜기 전·예전 진단은 그리지 않음) #}
-{% if d.status in ('completed', 'interrupted') %}{% set ua = ui_audit_for(d, v.observation_url) %}{% if ua %}{% include "_ui_audit.html" %}{% endif %}{% endif %}
-{% if d.status in ('completed', 'interrupted') %}{% set q = quick_ux_for(d) %}{% if q %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}{% endif %}
 {% if hub is defined and hub %}{% include "_community_panel.html" %}{% endif %}

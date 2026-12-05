@@ -42,7 +42,7 @@
   <details class="qx-scope"><summary>무엇을 확인했고, 무엇은 확인하지 못했나요?</summary>
     <p><b>확인함</b>: {{ q.checked|join(' · ') }}</p>
     <p><b>확인하지 못함</b>: {{ q.not_checked|join(' · ') }}. 자동 점검을 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. ‘검토 필요’는 사람이 화면을 보고 판단해야 하는 항목입니다.</p>
-    {% if ua is defined and ua %}<p data-testid="qx-see-audit">이 진단은 명도 대비·대체 텍스트·입력칸 레이블·휴대폰 화면을 위의 <a href="#ui-audit">화면·접근성 규칙 검사</a>에서 확인했습니다.</p>{% endif %}
+    {% if ua is defined and ua %}<p data-testid="qx-see-audit">이 진단은 명도 대비·대체 텍스트·입력칸 레이블·휴대폰 화면을 <a href="#details">분석 결과</a>의 화면·접근성 규칙 검사에서 확인했습니다.</p>{% endif %}
   </details>
 </section>
 <script>

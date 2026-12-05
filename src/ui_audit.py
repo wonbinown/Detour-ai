@@ -947,6 +947,15 @@ def report_view(raw: dict | None, cards_fn=None, shot_url: str | None = None, mo
     order = ["readability", "layout", "interaction", "navigation", "mobile", "a11y"]
     view["groups"] = [{"area": a, "title": AREA_TEXT[a], "items": [i for i in view["items"] if i["area"] == a]} for a in order]
     view["groups"] = [g for g in view["groups"] if g["items"]]
+    seen, cards_all = set(), []  # 이 리포트가 참고한 지침(중복 없이, 문제 후보·확인 필요 항목에 붙은 것만)
+    for it in view["items"]:
+        if it["status"] in ("candidate", "needs_review"):
+            for c in it["cards"]:
+                if c["card_id"] not in seen:
+                    seen.add(c["card_id"])
+                    cards_all.append({**c, "for_items": [x["title"] for x in view["items"]
+                                                         if c["card_id"] in x["guides"] and x["status"] in ("candidate", "needs_review")]})
+    view["cards_all"] = cards_all
     view["shots"] = {"desktop": shot_url, "mobile": mobile_url if raw.get("mobile_screenshot_path") else None}
     view["viewports"] = vps
     return view

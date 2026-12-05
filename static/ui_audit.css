@@ -38,3 +38,19 @@
   :root:not([data-theme="light"]) .ua-human, :root:not([data-theme="light"]) .ua-st-needs_review .ua-st { background: #3A2E12; color: #F0C36A; }
 }
 :root[data-theme="dark"] .ua-human, :root[data-theme="dark"] .ua-st-needs_review .ua-st { background: #3A2E12; color: #F0C36A; }
+/* ── 리포트 구성(D-100): 요약 → 개선할 부분 → 분석 결과 ── */
+.rv-scope { margin: 6px 0 0; font-size: 14px; color: var(--ink-2); line-height: 1.6; }
+.rv-improve { margin: 28px 0; }
+.rv-lede { margin: 0 0 12px; font-size: 14px; color: var(--ink-2); line-height: 1.7; }
+.rv-lede .ua-tag { margin-left: 6px; }
+.rv-sub { margin: 18px 0 8px; font-size: 16px; }
+.ua-pri { margin: 0 0 8px; }
+.rv-details { margin: 32px 0; }
+.rv-block { margin: 0 0 10px; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--paper); padding: 0 18px; }
+.rv-block > summary { cursor: pointer; min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 0; }
+.rv-block[open] { padding-bottom: 14px; }
+.rv-flow { padding: 6px 18px 14px; }
+.rv-h3 { margin: 10px 0 8px; font-size: 16px; }
+.rv-qx .qx { margin: 14px 0 0; }
+.rv-guide-for { margin: 12px 0 2px; }
+@media (max-width: 720px) { .rv-block, .rv-flow { padding-left: 14px; padding-right: 14px; } }

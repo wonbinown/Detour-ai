@@ -1,5 +1,5 @@
-{# 화면·접근성 규칙 검사(UXA-01·02). 관찰 단계에서 같은 첫 화면을 코드로 잰 결과와 자동 접근성 검사(axe-core). AI 판단 없음.
-   필요: ua(ui_audit.report_view 결과). 기록이 없는 진단에는 이 부분을 그리지 않는다(부르는 쪽에서 확인). #}
+{# 화면·접근성 규칙 검사(UXA-01·02) 화면 조각. 리포트(D-100 구성: 요약 → 개선할 부분 → 분석 결과)가 나눠 쓴다.
+   ua = ui_audit.report_view 결과. 공식 지침 카드는 guidelines.rule_card 화면값. #}
 {% macro ua_cards(cards) %}
   {% for c in cards %}
   <details class="gl gl-rule" data-card="{{ c.card_id }}">
@@ -20,44 +20,41 @@
   </details>
   {% endfor %}
 {% endmacro %}
-{% macro ua_detail(i) %}
+
+{% macro ua_detail(i, with_cards=True) %}
   <dl class="qx-detail">
     <dt>확인한 사실</dt><dd><span class="ua-tag ua-measured">{{ '자동 검사' if i.basis == 'axe' else '측정' }}</span> {{ i.fact }}
       {% if i.evidence %}<ul class="ua-ev">{% for e in i.evidence %}<li>{% if e.mark %}<span class="ua-no">{{ loop.index }}</span>{% endif %}<span class="ua-el" title="{{ e.text }}">{{ e.text|truncate(40, True, '…', 0) }}</span>{% if e.detail %} <span>{{ e.detail }}</span>{% endif %}{% if e.viewport == 'mobile' %} <span class="me-help">휴대폰 폭</span>{% elif e.viewport == 'reflow' %} <span class="me-help">320px 폭</span>{% endif %}</li>{% endfor %}</ul>{% endif %}</dd>
-    <dt>왜 검토해야 하나</dt><dd>{{ i.why }}</dd>
-    <dt>개선 방법</dt><dd>{{ i.fix }} <span class="me-help">(규칙에 미리 적어 둔 일반 권고)</span></dd>
+    <dt>왜 문제인가</dt><dd>{{ i.why }}</dd>
+    <dt>어떻게 고치나</dt><dd>{{ i.fix }}</dd>
     <dt>사람이 확인할 것</dt><dd><span class="ua-tag ua-human">사람 확인</span> {{ i.exceptions }}</dd>
     <dt>기준</dt><dd>{{ i.nature_text }}{% if i.criteria %}, WCAG {{ i.criteria|join(', ') }}{% endif %}{% if i.level and i.nature != 'norm_aaa' %} (수준 {{ i.level }}){% endif %}</dd>
     <dt>검사 방법</dt><dd>{{ i.method }}{% if i.rules %}<span class="me-help">, 규칙 {% for r in i.rules %}{{ r.id }}{% if r.viewport == 'mobile' %}(휴대폰 폭){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</dd>
   </dl>
-  {% if i.cards %}<div class="ua-guides"><p class="ua-guides-h">관련 공식 지침 {{ i.cards|length }}개 <span class="me-help">펼쳐서 원문과 적용 근거를 볼 수 있습니다</span></p>{{ ua_cards(i.cards) }}</div>
-  {% else %}<p class="me-help ua-noguide">직접 대응하는 공식 기준이 없어 측정 사실로만 보여 줍니다.</p>{% endif %}
+  {% if with_cards %}{% if i.cards %}<div class="ua-guides"><p class="ua-guides-h">관련 공식 지침 {{ i.cards|length }}개</p>{{ ua_cards(i.cards) }}</div>
+  {% else %}<p class="me-help ua-noguide">직접 대응하는 공식 기준이 없어 측정 사실로만 보여 줍니다.</p>{% endif %}{% endif %}
 {% endmacro %}
-<link rel="stylesheet" href="{{ url_for('static', filename='ui_audit.css', v='uxa3') }}">
-<section class="qx ua" id="ui-audit" aria-labelledby="ua-title" data-testid="ui-audit">
-  <div class="qx-head">
-    <p class="cm-kind"><span class="cm-kind-chip">화면·접근성 규칙 검사</span><span class="me-help">AI가 판단하지 않습니다. 코드로 잰 값과 자동 접근성 검사(axe-core {{ ua.meta.axe_version }}) 결과이며, 같은 첫 화면을 PC 1280px, 휴대폰 390px, 좁은 폭 320px에서 확인했습니다.</span></p>
-    <h2 id="ua-title" class="qx-title">{% if ua.priority %}먼저 검토할 문제 후보 {{ ua.priority|length }}가지를 찾았습니다{% else %}자동으로 잴 수 있는 항목에서는 문제 후보를 찾지 못했습니다{% endif %}</h2>
-    <p class="ua-legend"><span class="ua-tag ua-measured">측정·자동 검사</span> 코드로 잰 값 <span class="ua-tag ua-human">사람 확인</span> 예외·맥락을 사람이 봐야 함 <span class="ua-tag ua-guide">공식 지침</span> 펼쳐 보기</p>
-  </div>
-  {% if ua.priority %}
+
+{# 개선할 부분: 고른 항목의 근거 위치를 PC·휴대폰 화면에 표시하고, 항목은 하나씩 펼친다 #}
+{% macro ua_priority(ua, items) %}
+<div class="qx ua ua-pri" id="ui-audit" data-testid="ui-audit">
   <div class="qx-body">
     {% if ua.shots.desktop %}
     <div class="ua-shots">
       {% for name in ['desktop', 'mobile'] if ua.shots[name] %}
       <figure class="qx-shot ua-shot" data-ua-shot="{{ name }}"{% if name == 'mobile' %} hidden{% endif %}><div class="qx-stage">
         <img src="{{ ua.shots[name] }}" alt="검사한 첫 화면({{ 'PC' if name == 'desktop' else '휴대폰' }} 폭 {{ ua.viewports[name].width }}px)" loading="lazy">
-        {% for i in ua.priority %}{% set pi = loop.index0 %}{% for e in i.evidence if e.shot == name %}
+        {% for i in items %}{% set pi = loop.index0 %}{% for e in i.evidence if e.shot == name %}
         <span class="qx-box" data-ua-box="{{ pi }}"{% if pi %} hidden{% endif %} title="{{ e.text }}" style="left: {{ e.mark.left }}%; top: {{ e.mark.top }}%; width: {{ e.mark.width }}%; height: {{ e.mark.height }}%;"><span class="ua-box-no">{{ loop.index }}</span></span>
         {% endfor %}{% endfor %}</div>
-        <figcaption class="me-help">{{ 'PC 폭' if name == 'desktop' else '휴대폰 폭' }} 화면입니다. 표시한 칸은 고른 항목의 근거 요소입니다(첫 화면에 보이는 것만).</figcaption>
+        <figcaption class="me-help">{{ 'PC 폭' if name == 'desktop' else '휴대폰 폭' }} 화면입니다. 표시한 칸은 고른 항목의 근거 요소입니다.</figcaption>
       </figure>
       {% endfor %}
       {% if ua.shots.mobile %}<div class="ua-shot-tabs" role="group" aria-label="화면 폭 고르기"><button type="button" class="me-btn" data-ua-tab="desktop" aria-pressed="true">PC 화면</button><button type="button" class="me-btn" data-ua-tab="mobile" aria-pressed="false">휴대폰 화면</button></div>{% endif %}
     </div>
     {% endif %}
     <ol class="qx-list">
-      {% for i in ua.priority %}
+      {% for i in items %}
       <li class="qx-item" data-ua-item="{{ loop.index0 }}">
         <button class="qx-pick" type="button" data-ua-pick="{{ loop.index0 }}" data-ua-shot-for="{{ (i.evidence|selectattr('shot')|map(attribute='shot')|first) or 'desktop' }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
           <span class="qx-level qx-hi">{{ i.status_text }}</span><b>{{ i.title }}</b><span class="me-help"> ({{ i.area_text }}{% if i.marks %}, 화면에 {{ i.marks }}곳 표시{% endif %})</span>
@@ -67,26 +64,7 @@
       {% endfor %}
     </ol>
   </div>
-  {% endif %}
-  <details class="ua-all" data-testid="ui-audit-all"><summary>모든 검사 항목 보기 ({{ ua['items']|length }}개 중 문제 후보 {{ ua.counts.candidate }}개, 사람 확인 필요 {{ ua.counts.needs_review }}개, 검사하지 못함 {{ ua.counts.not_checked }}개)</summary>
-    {% for g in ua.groups %}
-    <h3 class="ua-group">{{ g.title }}</h3>
-    <ul class="ua-rows">
-      {% for i in g['items'] %}
-      <li class="ua-row ua-st-{{ i.status }}" data-item="{{ i.id }}">
-        <details><summary><span class="ua-st">{{ i.status_text }}</span> <b>{{ i.title }}</b> <span class="me-help">{{ i.fact }}</span></summary>
-          {% if i.status in ('candidate', 'needs_review') %}{{ ua_detail(i) }}{% else %}<p class="me-help">검사 방법: {{ i.method }}. {% if i.status == 'pass' %}검사한 범위에서 기준에 어긋나는 것을 찾지 못했다는 뜻이며, 기준 전체를 지킨다는 뜻은 아닙니다.{% endif %}</p>{% if i.cards %}{{ ua_cards(i.cards) }}{% endif %}{% endif %}
-        </details>
-      </li>
-      {% endfor %}
-    </ul>
-    {% endfor %}
-  </details>
-  <details class="qx-scope"><summary>이 검사로 확인하지 못한 것</summary>
-    <ul class="plain">{% for n in ua.not_checked %}<li>{{ n }}</li>{% endfor %}</ul>
-    <p>자동 검사를 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. 어떤 항목도 법적 의무 위반 판정이 아닙니다.</p>
-  </details>
-</section>
+</div>
 <script>
 (function () {
   var root = document.currentScript.previousElementSibling; if (!root || !root.matches("[data-testid=ui-audit]")) return;
@@ -105,3 +83,17 @@
   root.querySelectorAll("[data-ua-tab]").forEach(function (t) { t.addEventListener("click", function () { showShot(t.dataset.uaTab); }); });
 })();
 </script>
+{% endmacro %}
+
+{# 분석 결과: 영역별 전체 항목(펼쳐 보기) #}
+{% macro ua_rows(items) %}
+<ul class="ua-rows">
+  {% for i in items %}
+  <li class="ua-row ua-st-{{ i.status }}" data-item="{{ i.id }}">
+    <details><summary><span class="ua-st">{{ i.status_text }}</span> <b>{{ i.title }}</b> <span class="me-help">{{ i.fact }}</span></summary>
+      {% if i.status in ('candidate', 'needs_review') %}{{ ua_detail(i) }}{% else %}<p class="me-help">검사 방법: {{ i.method }}.{% if i.status == 'pass' %} 검사한 범위에서 기준에 어긋나는 것을 찾지 못했다는 뜻이며, 기준 전체를 지킨다는 뜻은 아닙니다.{% endif %}</p>{% if i.cards %}{{ ua_cards(i.cards) }}{% endif %}{% endif %}
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
