@@ -102,6 +102,8 @@ EVIDENCE_SCHEMA = {"type": "array", "items": {"type": "object", "properties": {
     "target": {"type": "string"}, "kind": {"type": "string", "enum": ["list", "fact"]},
     "quotes": {"type": "array", "items": {"type": "string"}}}, "required": ["target", "kind", "quotes"]}}
 FINISH_HOLD_LIMIT = 2          # 근거 부족으로 완료를 보류한 횟수가 이만큼이면 '미충족'으로 끝낸다(기존 단계·시간 한도 안)
+ZERO_FINISH_REASON = ("아직 아무것도 누르거나 넘겨 보지 않고(클릭 0번) 완료를 선언했습니다. 첫 화면 글자만으로 끝내지 말고 관련 메뉴나 "
+                      "영역을 한 번 확인하세요. 시작 페이지의 문구가 정말 근거라면 다시 완료를 선언해도 됩니다")
 
 
 def decision_schema(actions) -> dict:
@@ -692,9 +694,43 @@ def observe_step(page) -> dict:
     return page.evaluate(js)
 
 
+_INTERCEPT_JS = r"""
+el => {
+  // D-110: 클릭을 가로챈 요소(고른 요소의 가운데 점에 실제로 있는 요소)와, 그것이 같은 드롭다운 안인지
+  const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  if (!hit) return { interceptor: null, same_dropdown: false };
+  const cls = (n) => ((n.getAttribute && n.getAttribute('class')) || '').trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  const desc = (n) => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + cls(n).map((c) => '.' + c).join('');
+  const DD = '[role=listbox],[role=combobox],[role=menu],[role=tree],select,[class*=select],[class*=Select],[class*=dropdown],[class*=Dropdown],[class*=option],[class*=Option]';
+  const box = el.closest(DD);
+  let near = false;
+  for (let p = el.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) if (p.contains(hit)) { near = true; break; }
+  return { interceptor: desc(hit), interceptor_text: (hit.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+           same_dropdown: (!!box && box.contains(hit)) || near, own_action: el.matches('a[href], button, [onclick]') };
+}
+"""
+_RETRY_TARGET_JS = r"""
+(el, which) => {
+  const t = which === 'label' ? ((el.labels && el.labels[0]) || el.closest('label')) : el.parentElement;
+  if (!t || t === document.body) return false;
+  t.setAttribute('data-pe-retry', '1');
+  return true;
+}
+"""
+
+
+class InterceptedClickError(Exception):
+    """다른 요소가 클릭을 가로채 다시 시도해도 누르지 못함(D-110). intercept에 가로챈 요소 기록."""
+
+    def __init__(self, original: Exception, intercept: dict):
+        super().__init__(str(original))
+        self.intercept = intercept
+
+
 def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_MS) -> dict | None:
-    """요소를 클릭한다. 다른 요소가 덮어 마우스 클릭이 닿지 않으면(펼침 메뉴 위 메뉴줄·열린 창의 배경 등) 이미 안전 검사를
-    통과한 바로 그 요소를 한 번 직접 실행한다(D-080). 반환: 그렇게 했을 때 기록, 아니면 None.
+    """요소를 클릭한다. 다른 요소가 덮어 마우스 클릭이 닿지 않으면(펼침 메뉴 위 메뉴줄·열린 창의 배경 등)
+    D-110: 가로챈 요소를 기록한 뒤 label → 부모 요소 순서로 실제 클릭을 다시 시도하고, 그래도 안 되면 이미 안전 검사를 통과한
+    바로 그 요소를 한 번 직접 실행한다(D-080). 반환: 다시 시도했을 때 기록, 아니면 None.
     보이지 않거나 화면 밖인 요소(not visible·outside of the viewport)는 대신 누르지 않는다 — 보임 판정은 관찰 규칙의 몫이다."""
     locator = page.locator(f'[{PE_ID_ATTR}="{element_id}"]').first
     try:
@@ -704,10 +740,29 @@ def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_M
         if click_error_kind(e) != "covered":
             raise
         try:
+            info = locator.evaluate(_INTERCEPT_JS)
+        except PlaywrightError:
+            info = {"interceptor": None, "same_dropdown": False}
+        # 링크·버튼처럼 자기 동작이 있는 요소는 그 요소를 직접 실행하는 것이 정확하다(부모를 누르면 다른 자식이 눌릴 수 있다).
+        # 입력칸·사용자 정의 선택 상자처럼 겉 상자가 동작을 받는 요소만 label → 부모 순서로 다시 누른다.
+        own = info.pop("own_action", False)
+        for which in (() if own else ("label", "parent")):
+            try:
+                if not locator.evaluate(_RETRY_TARGET_JS, which):
+                    continue
+                retry = page.locator("[data-pe-retry]").first
+                try:
+                    retry.click(timeout=3_000)
+                    return {"kind": f"{which}_click_when_covered", **info}
+                finally:
+                    page.evaluate("() => document.querySelectorAll('[data-pe-retry]').forEach((n) => n.removeAttribute('data-pe-retry'))")
+            except PlaywrightError:
+                continue
+        try:
             locator.evaluate("el => el.click()")
         except PlaywrightError:
-            raise e from None
-        return {"kind": "direct_click_when_covered"}
+            raise InterceptedClickError(e, info) from None
+        return {"kind": "direct_click_when_covered", **info}
 
 
 def open_in_same_tab(page, element_id: str) -> bool:
@@ -738,6 +793,8 @@ def click_error_kind(error: Exception) -> str:
     msg = str(error)
     if isinstance(error, ElementGoneError):
         return "element_not_found"
+    if isinstance(error, InterceptedClickError):
+        return "covered"
     if "intercepts pointer events" in msg:
         return "covered"
     if re.search(r"not visible|not stable|not enabled|outside of the viewport|element is detached", msg):
@@ -1249,6 +1306,7 @@ def execute_path(
     recent_sigs: list = []     # 최근 결정 (주소, 행동, 요소)
     step_urls: list = []       # 단계마다 관찰한 주소(왕복 감지)
     finish_holds = 0           # D-104: 근거 부족으로 완료를 보류한 횟수
+    zero_finish_held = False   # D-110: 클릭 0번 완료를 이미 한 번 보류했는가
     back_stack: list = []      # 실행기가 직접 옮겨 간 주소의 이전 주소. 비어 있으면 뒤로 가지 않는다(시작 전 about:blank로 나가지 않게)
 
     started_at = datetime.now(timezone.utc).isoformat()
@@ -1481,7 +1539,7 @@ def execute_path(
                         same_tab = open_in_same_tab(page, element_id) if nav else False
                         try:
                             recovery = click_with_recovery(page, element_id, matched)
-                        except (PlaywrightTimeoutError, PlaywrightError, ElementGoneError) as e:
+                        except (PlaywrightTimeoutError, PlaywrightError, ElementGoneError, InterceptedClickError) as e:
                             click_error = e
                         click_ms = (time.perf_counter() - t0) * 1000
 
@@ -1551,13 +1609,21 @@ def execute_path(
                                 click_error=True,
                             )
                             outcome["click_error_kind"] = click_error_kind(click_error)
+                            if isinstance(click_error, InterceptedClickError):
+                                outcome["intercept"] = click_error.intercept  # D-110: 가로챈 요소·같은 드롭다운 여부
                             outcome["click_error_text"] = (str(click_error).splitlines() or [""])[0][:200]
 
                     finish_record, held = None, False
                     if nav and action == "finish_success":
                         ok, hold_reasons, finish_record = check_finish_evidence(decision, observation, title)
+                        counts_hold = True
+                        # D-110: 아무것도 확인하지 않고(클릭·스크롤 0번) 완료를 선언하면 한 번 보류하고 탐색을 이어 가게 한다.
+                        # 다시 완료를 선언하면 근거 검사만 한다(시작 페이지의 문구가 정말 근거인 경우). 이 보류는 보류 한도에 세지 않는다.
+                        if not zero_finish_held and not any(s.get("action") in ("click",) + NAV_ACTIONS for s in steps_record):
+                            zero_finish_held, ok, counts_hold = True, False, False
+                            hold_reasons = [ZERO_FINISH_REASON] + list(hold_reasons)
                         if not ok:  # D-104: 근거가 부족하면 완료를 보류하고 이어서 확인하게 한다(이 단계는 한 단계로 센다)
-                            held, finish_holds = True, finish_holds + 1
+                            held, finish_holds = True, finish_holds + (1 if counts_hold else 0)
                             action = "finish_held"
                             fp = _dom_fingerprint(elements)
                             outcome = _build_action_outcome(url, url, title, title, fp, fp, popup_occurred=False, click_error=False)

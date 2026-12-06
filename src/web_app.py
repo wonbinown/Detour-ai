@@ -1411,7 +1411,7 @@ def _my_site_records(task_limit: int = 3) -> dict:
                     continue
                 out_t = diagnosis.task_outcome(PROJECT_ROOT, t)
                 kind = out_t["kind"]
-                bucket = diagnosis.outcome_bucket(kind, (out_t.get("verdict") or {}).get("code"))
+                bucket = diagnosis.outcome_bucket(kind, (out_t.get("verdict") or {}).get("code"), (out_t.get("verdict") or {}).get("moved", True))
                 tasks.append({"goal": t.get("goal"), "kind": kind, "bucket": bucket,
                               "kind_text": diagnosis.SUMMARY_TEXT.get(bucket, diagnosis.KIND_TEXT.get(kind, kind)),
                               "url": url_for("diagnosis_task", diagnosis_id=d["diagnosis_id"], task_id=t["task_id"])})

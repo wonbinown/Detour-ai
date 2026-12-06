@@ -32,6 +32,8 @@ BLOCKED_TEXT = {
     "policy_click": VERDICT_TEXT["BLOCKED"],
     "login_wall": ("로그인 화면에서 중단", "도착 화면이 로그인 화면이었습니다. 이 서비스는 로그인하지 않아 그 너머는 시험하지 못했습니다."),
 }
+RECHECK_TEXT = ("재확인 필요", "도착 화면은 성공 기준을 충족한 것으로 판정됐지만, 수행이 오류로 중단돼 끝까지 확인한 결과가 아닙니다. "
+                "도착 화면을 직접 확인해 주세요.")
 NO_VERDICT = ("독립 판정 없음", "이 실행에는 독립 판정 기록이 없습니다. 이전 버전 실행이거나 판정 단계가 실패했습니다.")
 
 EXECUTOR_STATUS_TEXT = {
@@ -285,9 +287,19 @@ def build_verdict(judgement: dict | None, path_result: dict | None) -> dict:
             "met_text": CRITERION_TEXT.get(c.get("met"), c.get("met")),
             "quote": c.get("evidence_quote"),
             "downgraded": c.get("downgraded_unverified_quote"),
+            "problem_text": outcome_judge.QUOTE_PROBLEM_TEXT.get(c.get("quote_problem") or ("not_found" if c.get("downgraded_unverified_quote") else ""), ""),
         }
         for c in j.get("criteria_results") or []
     ]
+    # D-110: 판정은 충족이어도 수행이 오류로 중단됐으면 끝까지 확인한 결과가 아니다 → '재확인 필요'
+    needs_recheck = code == "SUCCESS" and pr.get("status") == "error"
+    if needs_recheck:
+        title, explain = RECHECK_TEXT
+    # D-110: 실제로 다른 주소·페이지로 옮겨 갔는가(같은 페이지에서 필터만 바꾼 경우는 '시작 페이지')
+    start_key = outcome_judge._url_key(pr.get("start_url"))
+    moved = any((s.get("outcome") or {}).get("url_changed") or (s.get("outcome") or {}).get("action_effect") == "navigation"
+                or (s.get("url") and outcome_judge._url_key(s.get("url")) != start_key) for s in pr.get("steps") or []) or \
+        bool((pr.get("final_state") or {}).get("url")) and outcome_judge._url_key((pr.get("final_state") or {}).get("url")) != start_key
     return {
         "code": code,
         "title": title,
@@ -297,6 +309,8 @@ def build_verdict(judgement: dict | None, path_result: dict | None) -> dict:
         "method": j.get("verification_level"),
         "navigation_required": not zero_click,
         "zero_click_confirmed": zero_click and code == "SUCCESS",
+        "needs_recheck": needs_recheck,
+        "moved": moved,
     }
 
 
@@ -449,7 +463,7 @@ LOW_CHOICE_CLARITY = 40
 FINDING_ORIGIN = {
     "no_change": "site", "nav_failure": "site", "label_unclear": "site", "choice_crowded": "site", "clean_success": "site",
     "click_covered": "site", "popup_overlay": "site",
-    "click_failed": "agent", "backtrack": "agent", "repeat": "agent", "env_issue": "agent", "site_blocked": "agent",
+    "click_failed": "agent", "click_covered_auto": "agent", "backtrack": "agent", "repeat": "agent", "env_issue": "agent", "site_blocked": "agent",
     "task_unrunnable": "task",
     "policy_block": "method", "login_wall": "method", "new_window": "method", "zero_click": "method",
     "no_verdict": "method", "indeterminate": "method", "no_more_signals": "method",
@@ -539,7 +553,17 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
         names = ", ".join(element_ref(s.get("element_text")) for s in failed_clicks[:3])
         kinds = outcome_judge.click_error_kinds(path_result)
         step_nos = [s.get("step_no") for s in failed_clicks]
-        if "covered" in kinds:  # 겹친 요소가 클릭을 가로챘다는 브라우저 기록이 있을 때만 사이트 후보
+        same_dd = [s for s in failed_clicks if ((s.get("outcome") or {}).get("intercept") or {}).get("same_dropdown")]
+        if "covered" in kinds and same_dd:  # D-110: 같은 드롭다운 안의 요소가 가로챘다 → 자동화 도구의 한계일 가능성
+            who = ((same_dd[0].get("outcome") or {}).get("intercept") or {})
+            findings.append(_finding(
+                "같은 드롭다운 안의 요소가 클릭을 가로챘습니다(자동화 한계 가능성)",
+                f"{names} 클릭을 같은 드롭다운 안의 다른 요소({who.get('interceptor_text') or who.get('interceptor') or '이름 없는 요소'})가 가로챘고, "
+                "label·상위 요소로 다시 눌러도 실행되지 않았습니다.",
+                "드롭다운의 겉 상자와 안쪽 항목이 겹친 구조에서 자동화 도구가 흔히 겪는 일이라, 사람도 막힌다는 근거가 아닙니다.",
+                "사이트를 고칠 근거로 쓰지 말고, 사람이 같은 드롭다운을 직접 열어 확인하세요.",
+                "measured", "click_covered_auto", step_nos, el(same_dd[0])))
+        elif "covered" in kinds:  # 겹친 요소가 클릭을 가로챘다는 브라우저 기록이 있을 때만 사이트 후보
             findings.append(_finding(
                 "고른 요소 위에 다른 요소가 겹쳐 클릭되지 않았습니다",
                 f"{names} 클릭을 다른 요소가 가로챘습니다(브라우저 기록: intercepts pointer events).",
@@ -745,7 +769,8 @@ def build_summary(view: dict) -> dict:
                  else ("판정 불가: 페이지 글자만으로는 근거가 부족함" if v["code"] == "INDETERMINATE"
                        else "따로 판단한 기록 없음"),
                  "href": "#verdict-title"})
-    reached = {"SUCCESS": ("성공 기준 충족", "ok"), "FAILURE": ("성공 기준 미충족", "no"),
+    reached = {"SUCCESS": ("성공 기준 충족", "ok") if not v.get("needs_recheck") else ("재확인 필요(수행이 오류로 중단됨)", "warn"),
+               "FAILURE": ("성공 기준 미충족", "no"),
                "BLOCKED": (f"{v.get('title') or VERDICT_TEXT['BLOCKED'][0]} — 시험하지 못함", "warn")}.get(v["code"], ("알 수 없음", "muted"))
     if not v["navigation_required"]:
         reached = ("시작 페이지에서 확인됨(이동 없음)", "muted")

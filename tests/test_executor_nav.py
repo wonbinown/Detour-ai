@@ -183,17 +183,20 @@ def test_list_task_menu_names_only_is_held_then_items_allow_finish(tmp_path, bas
 def test_list_task_hidden_items_cannot_be_claimed(tmp_path, base):
     """목록이 아직 화면 기록에 없을 때 상품명을 지어내 인용하면 보류된다(관찰한 글자에 없는 문구)."""
     fake_items = ("finish", "list", [("추천 제품 목록", ["무선 청소기 A100", "공기청정기 P20"])])
-    r, _ = _run_ev(tmp_path, base, "event_list.html", [fake_items, fake_items])
-    assert r["status"] == "finished_failure" and [s["action"] for s in r["steps"]] == ["finish_held", "finish_held"]
-    assert "이번 화면 기록에 없습니다" in r["steps"][0]["outcome"]["held_reasons"][0]
+    r, _ = _run_ev(tmp_path, base, "event_list.html", [fake_items, fake_items, fake_items])
+    # D-110: 첫 완료(클릭 0번)는 탐색을 이어 가라고 한 번 보류하고(보류 한도에 세지 않음), 그다음 근거 부족 보류 두 번이면 멈춘다
+    assert r["status"] == "finished_failure" and [s["action"] for s in r["steps"]] == ["finish_held", "finish_held", "finish_held"]
+    assert any("이번 화면 기록에 없습니다" in x for x in r["steps"][1]["outcome"]["held_reasons"])
     assert "두 번 보류" in r["stop_reason"]
 
 
 def test_fact_task_on_start_page_finishes_without_moving(tmp_path, base):
     fact = ("finish", "fact", [("동시구매 혜택", ["가전 제품 2품목 이상 함께 구매하면 최대 60만 포인트를 적립해 드립니다."])])
-    r, seen = _run_ev(tmp_path, base, "event_fact.html", [fact], task="여러 제품을 함께 살 때의 혜택을 확인한다")
-    assert r["status"] == "success" and [s["action"] for s in r["steps"]] == ["finish_success"]
-    assert r["steps"][0]["finish_evidence"][0]["quotes"][0]["visible_now"] is True
+    r, seen = _run_ev(tmp_path, base, "event_fact.html", [fact, fact], task="여러 제품을 함께 살 때의 혜택을 확인한다")
+    # D-110: 클릭 0번 완료는 한 번 보류해 탐색을 권하고, 시작 페이지 문구가 정말 근거면 다시 선언해 끝난다(이동 없이)
+    assert r["status"] == "success" and [s["action"] for s in r["steps"]] == ["finish_held", "finish_success"]
+    assert "클릭 0번" in r["steps"][0]["outcome"]["held_reasons"][0]
+    assert r["steps"][1]["finish_evidence"][0]["quotes"][0]["visible_now"] is True
     assert "지금 화면에 보이는 본문 글자" in seen["prompts"][0] and "가전 제품 2품목 이상" in seen["prompts"][0]
 
 
@@ -331,3 +334,13 @@ def test_finish_held_is_not_a_route_stop():
     stops = diagnosis_view.route_stops(journey)
     assert len(stops) == 3 and not any("근거가 부족" in (s["hop"] or "") for s in stops)
     assert len(diagnosis_view.trail_stops(journey)) == 3
+
+
+
+# ── D-110: 가로챈 클릭은 label·부모로 다시 시도하고, 같은 드롭다운 안이면 기록한다 ──
+def test_intercepted_click_retries_on_parent_and_records_interceptor(tmp_path, base):
+    r, _ = _run_at(tmp_path, base, "dropdown.html", [("click", "지역 선택"), ("finish_failure",)], nav=True)
+    o = r["steps"][0]["outcome"]
+    rec = o.get("click_recovery") or {}
+    assert rec.get("kind") == "parent_click_when_covered" and rec.get("same_dropdown") is True
+    assert rec.get("interceptor", "").startswith("span") and o["action_effect"] == "dom_changed"

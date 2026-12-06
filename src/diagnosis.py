@@ -880,7 +880,9 @@ def task_outcome(project_root: Path, task: dict) -> dict:
         return {"kind": "missing"}
     view = result_view.build_result_view(run, lambda f: f)
     v = view["verdict"]
-    if not v["navigation_required"]:
+    if v.get("needs_recheck"):
+        kind = "recheck"  # D-110: 충족 판정이지만 수행이 오류로 중단됨
+    elif not v["navigation_required"]:
         kind = "no_navigation"
     else:
         kind = {"SUCCESS": "reached", "FAILURE": "not_reached", "BLOCKED": "blocked"}.get(v["code"], "undetermined")
@@ -891,22 +893,47 @@ def task_outcome(project_root: Path, task: dict) -> dict:
 
 KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단",
              "no_navigation": "시작 페이지에서 끝남", "undetermined": "판정 불가", "missing": "기록 없음",
-             "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제"}
-JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")
+             "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제",
+             "recheck": "재확인 필요"}
+JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined", "recheck")
 # 리포트 상단 집계(D-104): 저장된 독립 판정 결과로만 센다. '시작 페이지'는 첫 화면에 보였다는 뜻이 아니라, 시작한 페이지의 글자
 # (판정자는 페이지 전체 글자를 본다)에서 기준을 확인했다는 뜻이다. 클릭 0회라도 판정이 SUCCESS가 아니면 충족으로 세지 않는다.
 SUMMARY_TEXT = {"met_after_move": "다른 페이지에서 충족", "met_on_start": "시작 페이지에서 충족", "not_reached": "미충족",
-                "blocked": "로그인·안전 정책으로 멈춤", "start_unjudged": "시작 페이지에서 끝남(판정 없음)",
+                "blocked": "로그인·안전 정책으로 멈춤", "recheck": "재확인 필요", "start_unjudged": "시작 페이지에서 끝남(판정 없음)",
                 "undetermined": "성공 여부를 판단하지 못함", "missing": "기록 없음", "error": "수행 중 오류",
                 "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제"}
-SUMMARY_BAR = {"met_after_move": "ok", "met_on_start": "ok", "not_reached": "no", "blocked": "hold"}  # 나머지는 회색(판단·수행 안 됨)
+SUMMARY_BAR = {"met_after_move": "ok", "met_on_start": "ok", "not_reached": "no", "blocked": "hold", "recheck": "hold"}  # 나머지는 회색(판단·수행 안 됨)
 MET_BUCKETS = ("met_after_move", "met_on_start")
 
 
-def outcome_bucket(kind: str, verdict_code: str | None = None) -> str:
-    """과제 결과 → 상단 집계 칸. 충족 여부는 판정 코드(SUCCESS)로만 정한다."""
+MERGE_CODES = ("popup_overlay",)  # D-110: 사이트 전체에 걸린 같은 발견(첫 화면 팝업 등)은 과제마다 따로 쓰지 않는다
+
+
+def merge_same_findings(issues: list) -> list:
+    """같은 종류·같은 제목의 발견이 여러 과제에서 나오면 하나로 합치고 '과제 N개에서'를 붙인다."""
+    out, groups = [], {}
+    for f in issues:
+        if f.get("code") in MERGE_CODES:
+            key = (f.get("code"), f.get("title"))
+            if key in groups:
+                groups[key].append(f)
+                continue
+            groups[key] = [f]
+        out.append(f)
+    for group in groups.values():
+        if len(group) > 1:
+            first, tasks = group[0], list(dict.fromkeys(g["task_id"] for g in group))
+            first["evidence"] = f"과제 {len(tasks)}개에서 같은 팝업이 보였습니다. " + first["evidence"]
+            first["goal"] = ", ".join(dict.fromkeys(g["goal"] for g in group))
+            first["task_ids"] = tasks
+    return out
+
+
+def outcome_bucket(kind: str, verdict_code: str | None = None, moved: bool = True) -> str:
+    """과제 결과 → 상단 집계 칸. 충족 여부는 판정 코드(SUCCESS)로만 정한다.
+    D-110: '다른 페이지에서 충족'은 주소·페이지가 실제로 바뀌었을 때만. 같은 페이지에서 끝났으면 '시작 페이지에서 충족'."""
     if kind == "reached":
-        return "met_after_move"
+        return "met_after_move" if moved else "met_on_start"
     if kind == "no_navigation":
         return "met_on_start" if verdict_code == "SUCCESS" else "start_unjudged"
     return kind
@@ -952,7 +979,7 @@ def build_report(project_root: Path, diag: dict) -> dict:
         if t["status"] == "done":
             out = task_outcome(project_root, t)
             row["outcome"] = out
-            bucket = outcome_bucket(out["kind"], (out.get("verdict") or {}).get("code"))
+            bucket = outcome_bucket(out["kind"], (out.get("verdict") or {}).get("code"), (out.get("verdict") or {}).get("moved", True))
             row["kind_text"] = SUMMARY_TEXT[bucket]
             row["bucket"] = bucket
             counts[out["kind"]] += 1
@@ -969,6 +996,7 @@ def build_report(project_root: Path, diag: dict) -> dict:
                 (issues if f.get("origin", "site") == "site" else run_notes).append(item)
         rows.append(row)
 
+    issues = merge_same_findings(issues)
     seen, top = set(), []
     for f in sorted(issues, key=lambda f: (BASIS_ORDER.get(f["basis"], 9), f["task_id"])):
         key = (f["title"], f["task_id"])

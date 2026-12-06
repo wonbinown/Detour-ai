@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>채용 공고</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 20px; }
+  .select-box { position: relative; width: 220px; height: 40px; border: 1px solid #333; }
+  .select-box .sel-label { width: 100%; height: 100%; line-height: 40px; }
+  .select-box .cover { position: absolute; inset: 0; }
+</style></head>
+<body>
+  <h1>채용 공고</h1>
+  <div class="select-box">
+    <div role="button" class="sel-label">지역 선택</div>
+    <span class="cover"></span>
+  </div>
+  <ul id="list" hidden><li><a href="target.html">서울</a></li><li><a href="target.html">부산</a></li></ul>
+  <script>document.querySelector('.select-box').addEventListener('click', function () { document.getElementById('list').hidden = false; });</script>
+</body></html>

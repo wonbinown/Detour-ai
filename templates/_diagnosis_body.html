@@ -259,7 +259,7 @@
     {% endif %}
   </div>
   {% set c = rep.counts %}{% set decided = c.reached + c.not_reached + c.blocked + c.no_navigation %}
-  {% set undecided = c.undetermined + c.missing %}{% set unfinished = c.error + c.skipped + c.interrupted + c.rejected %}
+  {% set undecided = c.undetermined + c.missing + c.recheck %}{% set unfinished = c.error + c.skipped + c.interrupted + c.rejected %}
   {# 상태 계약(Phase 1): 수행이 끝났다 ≠ 판정 근거가 있다 ≠ 목표에 도달했다. 숫자·막대·칩·화면 낭독기 설명은 모두 rep.summary 하나에서(D-104) #}
   {% set sm = rep.summary %}
   <aside class="ac-side rp-score" aria-label="결과 요약">

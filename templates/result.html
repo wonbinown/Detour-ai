@@ -40,7 +40,7 @@
         <div>
           <p class="criterion-text">{{ c.text }}</p>
           {% if c.quote %}<blockquote class="quote" aria-label="판정자가 인용한 도착 화면 문구">{{ c.quote }}</blockquote>{% endif %}
-          {% if c.downgraded %}<p class="small">판정자가 인용한 문구가 화면 기록에 없어 ‘불확실’로 낮췄습니다.</p>{% endif %}
+          {% if c.problem_text %}<p class="small">{{ c.problem_text }}</p>{% endif %}
         </div>
       </li>
       {% endfor %}

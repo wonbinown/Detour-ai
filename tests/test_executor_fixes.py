@@ -138,7 +138,9 @@ class ExecutorFixBrowserTest(unittest.TestCase):
                                        headless=True, policy=NetworkPolicy.for_local_testing())
         self.assertEqual(r["status"], "success")
         step = r["steps"][0]
-        self.assertEqual(step["outcome"]["click_recovery"], {"kind": "direct_click_when_covered"})
+        rec = step["outcome"]["click_recovery"]  # D-110: 가로챈 요소도 함께 기록한다. 링크는 직접 실행
+        self.assertEqual(rec["kind"], "direct_click_when_covered")
+        self.assertIn("interceptor", rec)
         self.assertIn("download_target.html", r["steps"][1]["url"])
 
     def test_hung_page_is_cut_by_watchdog_with_record(self):
