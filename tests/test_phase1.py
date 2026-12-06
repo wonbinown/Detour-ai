@@ -98,19 +98,41 @@ class PagesTest(unittest.TestCase):
         d = completed_diagnosis(self.root, {"T-001": ("PA", "FAILURE", 2, None), "T-002": ("PB", "SUCCESS", 1, None),
                                             "T-003": ("PC", "SUCCESS", 0, None)})
         body = self.client.get(f"/d/{d['diagnosis_id']}").data.decode("utf-8")
-        self.assertIn("과제 3개 중 2개가 성공 기준을 충족했습니다", body)
+        headline = re.search(r'class="report-headline"[^>]*>(.*?)</p>', body, re.S).group(1)
+        self.assertEqual(re.sub(r"<[^>]+>", "", headline), "과제 3개 중 2개가 성공 기준을 충족했습니다")
         self.assertRegex(body, r'data-testid="summary-ratio"><b>2<small>/3</small></b>')
         self.assertIn('aria-label="과제 3개 중 성공 기준 충족 2개. 이동 후 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개"', body)
         chips = re.findall(r'data-bucket="(\w+)">([^<]+)</li>', body)
         self.assertEqual(chips, [("met_after_move", "이동 후 충족 1개"), ("met_on_start", "시작 페이지에서 충족 1개"),
                                  ("not_reached", "미충족 1개")])
         self.assertNotIn("1개 도달", body)  # 예전 문구(클릭한 과제만 센 숫자)가 남지 않는다
+        # D-105: 저장·공유 행동은 '리포트 저장 및 공유' 묶음 안에, 과제 줄은 [상태] 제목 → 요약(클릭·단계·도착한 곳)
+        self.assertIn('id="rp-actions-title">리포트 저장 및 공유</h2>', body)
+        actions = body[body.index('class="ac-acts rp-actions"'):body.index("</section>", body.index('class="ac-acts rp-actions"'))]
+        self.assertIn('data-testid="save-task-set"', actions)
+        self.assertIn("도착한 페이지: <b>end</b>", body)
+        self.assertIn("멈춘 페이지: <b>end</b>", body)
+        self.assertIn("확인한 페이지: <b>end</b>", body)
+
         for tid, flag in (("T-001", None), ("T-002", None), ("T-003", 'data-testid="no-navigation"')):
             page = self.client.get(f"/d/{d['diagnosis_id']}/t/{tid}")
             self.assertEqual(page.status_code, 200)
             if flag:
                 self.assertIn(flag, page.data.decode("utf-8"))
                 self.assertIn("시작 페이지에서 이미 목표 상태", page.data.decode("utf-8"))
+
+    def test_long_evidence_list_folds_after_four(self):
+        """D-105: 상세 카드의 근거 요소는 4개까지 보이고 나머지는 '더 보기'로 접는다(번호는 이어진다)."""
+        macros = web_app.app.jinja_env.get_template("_ui_audit_macros.html").module
+        item = {"basis": "measure", "fact": "명도 대비 부족", "why": "w", "fix": "f", "exceptions": "e", "nature_text": "규범",
+                "criteria": ["1.4.3"], "level": "AA", "nature": "norm", "method": "m", "rules": [], "cards": [],
+                "evidence": [{"text": f"요소{i}", "detail": "4.3:1", "mark": {"left": 1}} for i in range(1, 8)]}
+        with web_app.app.test_request_context():
+            html = str(macros.ua_detail(item))
+        self.assertIn("근거 요소 3개 더 보기", html)
+        shown, folded = html.split('class="ua-ev-more"')
+        self.assertEqual(shown.count("ua-el"), 4)
+        self.assertIn('<span class="ua-no">5</span>', folded)
 
     def test_runs_page_filters_and_pager_keep_conditions(self):
         from tests.test_diagnosis_flow import write_run

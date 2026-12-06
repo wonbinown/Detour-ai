@@ -21,10 +21,14 @@
   {% endfor %}
 {% endmacro %}
 
+{% macro ua_ev(e, n) %}<li>{% if e.mark %}<span class="ua-no">{{ n }}</span>{% endif %}<span class="ua-el" title="{{ e.text }}">{{ e.text|truncate(40, True, '…', 0) }}</span>{% if e.detail %} <span>{{ e.detail }}</span>{% endif %}{% if e.viewport == 'mobile' %} <span class="me-help">휴대폰 폭</span>{% elif e.viewport == 'reflow' %} <span class="me-help">320px 폭</span>{% endif %}</li>{% endmacro %}
+
 {% macro ua_detail(i, with_cards=True) %}
   <dl class="qx-detail">
     <dt>확인한 사실</dt><dd><span class="ua-tag ua-measured">{{ '자동 검사' if i.basis == 'axe' else '측정' }}</span> {{ i.fact }}
-      {% if i.evidence %}<ul class="ua-ev">{% for e in i.evidence %}<li>{% if e.mark %}<span class="ua-no">{{ loop.index }}</span>{% endif %}<span class="ua-el" title="{{ e.text }}">{{ e.text|truncate(40, True, '…', 0) }}</span>{% if e.detail %} <span>{{ e.detail }}</span>{% endif %}{% if e.viewport == 'mobile' %} <span class="me-help">휴대폰 폭</span>{% elif e.viewport == 'reflow' %} <span class="me-help">320px 폭</span>{% endif %}</li>{% endfor %}</ul>{% endif %}</dd>
+      {% if i.evidence %}<ul class="ua-ev">{% for e in i.evidence[:4] %}{{ ua_ev(e, loop.index) }}{% endfor %}</ul>
+      {% if i.evidence|length > 4 %}<details class="ua-ev-more"><summary>근거 요소 {{ i.evidence|length - 4 }}개 더 보기</summary>
+        <ul class="ua-ev">{% for e in i.evidence[4:] %}{{ ua_ev(e, loop.index + 4) }}{% endfor %}</ul></details>{% endif %}{% endif %}</dd>
     <dt>왜 문제인가</dt><dd>{{ i.why }}</dd>
     <dt>어떻게 고치나</dt><dd>{{ i.fix }}</dd>
     <dt>사람이 확인할 것</dt><dd><span class="ua-tag ua-human">사람 확인</span> {{ i.exceptions }}</dd>

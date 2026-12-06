@@ -1,0 +1,150 @@
+/* 진단 리포트 화면 정돈(D-105). ac.css·ui_audit.css 다음에 읽힌다. 마크업 계약(data-testid)은 그대로 두고 표현만 바꾼다.
+   글자 단계: 결론 제목 > 섹션 제목 > 하위 제목 > 본문 > 메타. 회색은 본문(--rp-body) > 보조(--ink-2) > 메타(--ink-3) 세 단계. */
+:root { --rp-body: #2B2E2C; --ink-3: #686D69; --rp-section: 64px; --rp-badge-h: 22px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rp-body: #D5DAD6; --ink-3: #8E9590; } }
+:root[data-theme="dark"] { --rp-body: #D5DAD6; --ink-3: #8E9590; }
+
+/* ── 머리말: 사이트 이름 + 메타(주소·시작·수행 시간)는 가장 옅은 회색, 작은 글자 ── */
+.diag-head { margin-bottom: 28px; }
+.diag-head .page-title { margin: 0 0 6px; font-size: 26px; }
+.diag-head .meta { gap: 2px 16px; font-size: 13px; color: var(--ink-3); }
+.diag-head .meta a { color: var(--ink-3); }
+.diag-head .meta a:hover { color: var(--ink); }
+
+/* ── 상단 요약: 왼쪽 결론, 오른쪽 점수 카드 ── */
+.report-head.rp-hero { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 32px 56px; padding-bottom: 40px; margin-bottom: 0; }
+.rp-hero-main { display: grid; gap: 14px; align-content: start; max-width: 40em; }
+.rp-hero .report-headline { font-size: clamp(28px, 3vw, 38px); line-height: 1.25; letter-spacing: -.04em; }
+.rp-keep { display: inline-block; }  /* 결론 문장은 '과제 N개 중 M개가' / '성공 기준을 충족했습니다'로 끊는다 */
+/* 한국어는 낱말 중간에서 줄을 바꾸지 않는다 */
+.rp-hero, .rp-actions, .rv-improve, .rp-tasks { word-break: keep-all; overflow-wrap: anywhere; }
+.rp-hero .rv-scope { margin: 0; font-size: 16px; line-height: 1.7; color: var(--rp-body); }
+.rp-hero .ac-lede { margin: 0; font-size: 16px; }
+.rp-note { margin: 0; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13.5px; line-height: 1.7; color: var(--ink-3); }
+.rp-retry { margin: 4px 0 0; }
+
+.rp-score { gap: 16px; padding: 24px 26px 22px; border-radius: 20px; align-self: start; }
+.rp-score .ac-ratio { margin: 0; gap: 12px; }
+.rp-score .ac-ratio b { font-size: 64px; }
+.rp-score .ac-ratio span { font-size: 14px; line-height: 1.35; color: var(--ink-2); font-weight: 600; }
+.rp-score .ac-bar { height: 8px; border-radius: 4px; }
+/* 칩 대신 막대 색과 같은 점을 붙인 범례: 숫자 읽기에 집중 */
+.rp-legend { display: grid; gap: 6px; margin: 0; }
+.rp-legend .chip { display: flex; align-items: center; gap: 8px; padding: 0; background: none; font-size: 14px; font-weight: 600; color: var(--rp-body); border-radius: 0; }
+.rp-legend .chip::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--mute-bg); box-shadow: inset 0 0 0 1px var(--rule); }
+.rp-legend .chip-sum-ok::before { background: var(--ok); box-shadow: none; }
+.rp-legend .chip-sum-no::before { background: var(--no); box-shadow: none; }
+.rp-legend .chip-sum-hold::before { background: var(--amber); box-shadow: none; }
+/* 세 지표는 한 줄, '다음에 할 일'은 구분선 아래 */
+.rp-score .rp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 2px 0 0; padding-top: 16px; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; }
+.rp-score .rp-stats > div { display: flex; flex-direction: column; padding: 0 12px; border-left: 1px solid var(--rule); }
+.rp-score .rp-stats > div:first-child { padding-left: 0; border-left: 0; }
+.rp-score .rp-stats dt { font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+.rp-score .rp-stats dd { margin: auto 0 0; padding-top: 6px; font: 700 24px/1.1 var(--sign); color: var(--ink); }
+.rp-score .rp-stats .sub { font-size: 12px; color: var(--ink-3); }
+.rp-score .rp-stats .contract-next { display: block; grid-column: 1 / -1; margin-top: 16px; padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--rule); }
+.rp-score .rp-stats .contract-next dd { margin: 4px 0 0; padding: 0; }
+.rp-score .rp-stats .contract-next dd { font: 600 15px/1.5 var(--body); }
+
+/* ── 리포트 저장 및 공유: 묶음 하나, 그 안에 주·보조·멈춤 행동 ── */
+.rp-actions { display: block; grid-column: 1 / -1; margin-top: 8px; padding: 22px 24px 24px; border: 1px solid var(--rule); border-radius: 20px; }
+.rp-actions-title { margin: 0 0 16px; font-size: 17px; font-weight: 680; letter-spacing: -.02em; }
+.rp-act-grid { display: flex; gap: 20px 28px; }
+.rp-act-grid > .rp-act { flex: 1 1 0; }
+.rp-act-grid > .rp-act-main { flex-grow: 1.5; }
+.rp-act { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.rp-act + .rp-act { padding-left: 28px; border-left: 1px solid var(--rule); }
+.rp-act-h { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 650; }
+.rp-act-help { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+.rp-act-do { margin: 6px 0 0; }
+.rp-state { display: inline-flex; align-items: center; height: var(--rp-badge-h); padding: 0 8px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); font-size: 12px; font-weight: 650; }
+.rp-share-row { display: flex; gap: 8px; margin-top: 6px; }
+.rp-share-url { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); font: 13px/1 var(--body); color: var(--rp-body); }
+.rp-share-url:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.rp-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 0; }
+/* 멈춤 행동: 채운 버튼과 겹치지 않게 빨간 글자 버튼(주 행동보다 약하게, 실수로 누르지 않게 떨어뜨림) */
+.btn-stop { min-height: 36px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--no) 45%, transparent); border-radius: 999px; background: transparent; color: var(--no); font: 650 14px/1 var(--body); cursor: pointer; }
+.btn-stop:hover { background: var(--no-bg); border-color: var(--no); }
+.btn-stop:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ── 섹션 간격과 제목 단계 ── */
+.rv-improve, .rv-details { margin: var(--rp-section) 0 0; }
+.rv-improve > .section-title, .rv-details > .section-title { margin: 0 0 10px; font-size: 24px; }
+.rv-improve .rv-lede { margin: 0 0 8px; max-width: 52em; font-size: 14px; color: var(--ink-2); }
+.rv-improve .rv-sub { margin: 32px 0 14px; font-size: 17px; font-weight: 650; }
+
+/* 뱃지 하나의 규격: 높이 22px, 12px 글자, 알약. 측정·사람 확인·문제 후보·AI 의견 모두 같은 크기 */
+.ua-tag, .qx-level, .issue .basis, .rp-badge { display: inline-flex; align-items: center; height: var(--rp-badge-h); padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap; vertical-align: 2px; }
+.ua-tag + .ua-tag { margin-left: 4px; }
+
+/* ── 개선할 부분: 왼쪽 화면은 따라오고(sticky), 오른쪽 카드는 읽기 좋은 폭 ── */
+.rv-improve .ua-pri { margin: 0; padding: 20px; border-radius: 20px; }
+.rv-improve .ua-pri .qx-body { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; }
+.rv-improve .ua-shots { position: sticky; top: 20px; }
+.rv-improve .qx-list { gap: 10px; }
+.rv-improve .qx-item { padding: 14px 16px; border-radius: 14px; }
+.rv-improve .qx-item:has(.qx-pick[aria-pressed="true"]) { border-color: var(--ink-2); }
+.rv-improve .qx-pick { line-height: 1.55; }
+.rv-improve .qx-pick b { font-weight: 650; }
+.rv-improve .qx-pick .qx-level { margin-right: 8px; }
+
+/* 상세 항목: 라벨 위·본문 아래로 쌓고 항목 사이를 넓힌다(좁은 2열 표가 길게 늘어지지 않게) */
+.qx-detail { display: block; margin: 16px 0 0; font-size: 14px; }
+.qx-detail dt { margin: 18px 0 6px; font-size: 12.5px; font-weight: 650; color: var(--ink-3); }
+.qx-detail dt:first-child { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--rule); }
+.qx-detail dd { margin: 0; line-height: 1.7; color: var(--rp-body); }
+.qx-detail dd > .ua-tag:first-child { margin-right: 6px; }
+.ua-ev { margin: 10px 0 0; gap: 6px; }
+.ua-ev li { gap: 4px 8px; line-height: 1.55; }
+.ua-ev-more { margin-top: 8px; font-size: 13px; }
+.ua-ev-more > summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.ua-guides { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); }
+
+/* ── 분석 결과 ── */
+.rv-details .rv-block { margin-bottom: 12px; padding: 0 22px; border-radius: 16px; }
+.rv-details .rv-block > summary { min-height: 56px; gap: 4px 12px; }
+.rv-details .rv-block > summary b { font-size: 16px; font-weight: 650; }
+.rv-details .rv-block > summary .me-help { font-size: 13px; color: var(--ink-3); }
+.rv-details .rv-flow { padding: 8px 22px 10px; }
+.rv-details .rv-h3 { margin: 14px 0 16px; font-size: 17px; font-weight: 650; }
+.rv-flow .run-notes { margin: 0 0 20px; }
+.rv-flow .run-notes .findings-group { margin: 0 0 4px; font-size: 14px; }
+.rv-flow .run-notes .small { margin: 0 0 12px; color: var(--ink-3); }
+
+/* 과제 목록: 회색 상자 대신 구분선 목록. [상태] 과제 제목 → 요약 → 경로 */
+.rp-tasks { display: block; border-top: 1px solid var(--rule); }
+.rp-tasks .result-row { border-bottom: 1px solid var(--rule); }
+.rp-tasks .result-row:last-child { border-bottom: 0; }
+.rp-tasks .result-row-link { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 22px 6px 24px; background: none; border: 0; border-radius: 12px; }
+.rp-tasks .result-row-link.is-link:hover { background: var(--sheet); }
+.rp-task-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0; }
+.rp-tasks .result-kind { grid-row: auto; flex: none; background: var(--mute-bg); color: var(--ink-2); font-weight: 650; }
+.rp-tasks .tone-ok .result-kind { background: var(--ok-bg); color: var(--ok); }
+.rp-tasks .tone-no .result-kind, .rp-tasks .tone-error .result-kind { background: var(--no-bg); color: var(--no); }
+.rp-tasks .tone-warn .result-kind { background: var(--amber-bg); color: var(--amber-ink); }
+.rp-tasks .result-goal { flex: 1 1 18em; min-width: 0; font-size: 16px; font-weight: 650; line-height: 1.5; }
+.rp-task-meta { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
+.rp-task-meta b { font-weight: 600; color: var(--ink-2); }
+.rp-tasks .route { margin: 18px 0 0; padding: 0 0 2px; }
+
+/* ── 좁은 화면 ── */
+@media (max-width: 960px) {
+  .rp-act-grid { flex-direction: column; }
+  .rp-act + .rp-act { padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--rule); }
+}
+@media (max-width: 860px) {
+  .report-head.rp-hero { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .rv-improve .ua-shots { position: static; }
+  .rv-improve .ua-pri .qx-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  :root { --rp-section: 48px; }
+  .rp-score { padding: 20px; }
+  .rp-score .rp-stats > div { padding: 0 8px; }
+  .rp-score .rp-stats dt { font-size: 11.5px; }
+  .rp-actions { padding: 18px 16px 20px; }
+  .rp-share-row { flex-direction: column; }
+  .rv-improve .ua-pri { padding: 14px; }
+  .rv-details .rv-block, .rv-details .rv-flow { padding-left: 14px; padding-right: 14px; }
+  .rp-tasks .result-row-link { padding: 18px 2px 20px; }
+}
