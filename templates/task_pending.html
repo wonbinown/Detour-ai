@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}과제 결과 준비 중 — DETOUR AI{% endblock %}
+{% block content %}
+{# D-111: 진단이 도는 동안에는 과제 결과 파일이 진단이 끝난 뒤 한꺼번에 올라온다. 오류 화면 대신 기다리면 된다는 안내 #}
+<section class="notice task-pending" role="status" data-testid="task-pending">
+  <h1 class="section-title">이 과제의 결과를 준비하고 있습니다</h1>
+  <p>과제 ‘{{ task.goal }}’ 수행은 끝났고, 결과 화면은 진단이 모두 끝나면 열립니다. 남은 과제가 끝날 때까지 잠시 기다려 주세요.</p>
+  <p><a class="btn solid sm" href="{{ url_for('diagnosis_page', diagnosis_id=diag.diagnosis_id) }}">진단 진행 화면으로 돌아가기</a></p>
+</section>
+{% endblock %}

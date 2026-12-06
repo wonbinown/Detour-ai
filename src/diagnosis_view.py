@@ -256,7 +256,12 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
             row["route"] = trail_stops(t.get("trail"))
             row["route_kind"] = "live"
         if t["status"] == "done":
-            row["detail_url"] = urls["task"](diag["diagnosis_id"], t["task_id"])
+            # D-111: 진단이 도는 중에는 과제 결과 파일이 아직 이 서버에 없을 수 있다(클라우드 수행은 진단이 끝난 뒤 한꺼번에 올림).
+            # 파일이 있을 때만 결과 링크를 걸고, 없으면 '진단이 끝나면 볼 수 있음'으로 안내한다
+            ready = diag.get("status") not in diagnosis.ACTIVE or \
+                (Path(project_root) / "data" / "path_runs" / (t.get("path_run_id") or "_") / "path_result.json").exists()
+            row["detail_url"] = urls["task"](diag["diagnosis_id"], t["task_id"]) if ready else None
+            row["result_pending"] = not ready
             out = diagnosis.task_outcome(project_root, t)
             if out["kind"] != "missing":
                 row["route"] = route_stops(out["journey"], out.get("arrival"))

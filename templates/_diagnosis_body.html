@@ -209,7 +209,8 @@
         <p class="run-task-status">{% if r.kind_text %}{{ r.kind_text }}{% else %}{{ r.status_text }}{% endif %}{% if r.phase_text %}. {{ r.phase_text }}{% if t.phase_at and t.status == 'running' %} <span class="sub" data-since-count="{{ t.phase_at }}"></span>{% endif %}{% endif %}{% if r.duration %} ({{ r.duration }}){% endif %}{% if t.error %}. {{ t.error }}{% endif %}{% if t.status == 'rejected' %}. {{ r.reasons|join(', ') }}{% endif %}</p>
         {% if r.live and not r.route and t.status == 'running' %}<p class="run-live">{{ r.live.step_no }}단계{% if r.live.title %} ‘{{ r.live.title }}’ 페이지에서{% endif %} {{ r.live.label }}</p>{% endif %}
         {{ route(r.route, r.route_kind) }}
-        {% if r.detail_url %}<a class="text-link" id="go-{{ t.task_id }}" href="{{ r.detail_url }}">과제 결과 보기</a>{% endif %}
+        {% if r.detail_url %}<a class="text-link" id="go-{{ t.task_id }}" href="{{ r.detail_url }}">과제 결과 보기</a>
+        {% elif r.result_pending %}<p class="small" data-testid="result-pending">진단이 모두 끝나면 이 과제의 결과를 볼 수 있습니다.</p>{% endif %}
       </div>
       {% if r.screenshot %}<img class="run-shot" src="{{ r.screenshot }}" alt="에이전트가 마지막으로 저장한 화면">{% endif %}
     </li>

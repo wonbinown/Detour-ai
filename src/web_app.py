@@ -1119,7 +1119,7 @@ def resume_diagnosis(diagnosis_id):
     return redirect(url_for("diagnosis_page", diagnosis_id=diagnosis_id), code=303)
 
 
-def _diag_task_or_404(diagnosis_id, task_id, write=True):
+def _diag_task_or_404(diagnosis_id, task_id, write=True, allow_pending=False):
     store, worker, diag = _load_diag_or_404(diagnosis_id, write=write)
     if not diagnosis.valid_task_id(task_id):
         abort(404)
@@ -1128,13 +1128,18 @@ def _diag_task_or_404(diagnosis_id, task_id, write=True):
         abort(404)
     run = result_view.load_run(PROJECT_ROOT, task.get("path_run_id") or "")
     if run is None:
+        # D-111: 클라우드 수행은 과제 결과 파일을 진단이 끝난 뒤 한꺼번에 올린다. 진단이 도는 중이면 '준비 중'으로 안내한다
+        if allow_pending and diag["status"] in diagnosis.ACTIVE:
+            return diag, task, None
         abort(404)
     return diag, task, run
 
 
 @app.route("/d/<diagnosis_id>/t/<task_id>")
 def diagnosis_task(diagnosis_id, task_id):
-    diag, task, run = _diag_task_or_404(diagnosis_id, task_id, write=False)
+    diag, task, run = _diag_task_or_404(diagnosis_id, task_id, write=False, allow_pending=True)
+    if run is None:
+        return render_template("task_pending.html", diag=diag, task=task)
     path_run_id = run["path_result"]["path_run_id"]
     run = {**run, "click_targets": result_view.load_click_targets(PROJECT_ROOT, run["path_result"])}
     view = result_view.build_result_view(
