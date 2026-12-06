@@ -154,9 +154,8 @@
         {% for r in v.rows %}{% set t = r.task %}
         <li id="why-{{ t.task_id }}" data-why-no="{{ loop.index }}"><span class="tr-no" aria-hidden="true">{{ loop.index }}</span>
           <div>
-            {% if r.evidence %}<p class="task-evidence">화면 근거: {% for e in r.evidence %}‘{{ e.text or '이름 없는 요소' }}’{% if not loop.last %}, {% endif %}{% endfor %}</p>
-            {% elif t.source == 'user' %}<p class="task-evidence">직접 적은 과제입니다.</p>
-            {% else %}<p class="task-evidence">첫 화면에서 위치를 짚을 수 있는 근거 요소가 기록되지 않았습니다.</p>{% endif %}
+            {% if r.evidence %}<p class="task-evidence">화면 근거: {% for e in r.evidence %}‘{{ e.text or '이름 없는 요소' }}’{% if e.left is none %} <span class="sub">(스크롤해야 보이는 곳)</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+            {% elif t.source == 'user' %}<p class="task-evidence">직접 적은 과제입니다.</p>{% endif %}
             {% if r.reason_help %}<ul class="task-reasons{% if r.rewritable or not r.editable %} is-block{% endif %}" data-testid="task-reasons">{% for h in r.reason_help %}
               <li><b class="tr-reason-title">{{ h.title }}</b>{% if h.why and (r.rewritable or not r.editable) %}<span class="tr-reason-why">{{ h.why }}</span>
                 {% if h.fix and r.rewritable %}<span class="tr-reason-fix">이렇게 고쳐 보세요: <s>{{ h.fix[0] }}</s> → <b>{{ h.fix[1] }}</b></span>{% endif %}{% endif %}</li>{% endfor %}
@@ -170,9 +169,9 @@
       {% if v.observation_url %}
       <figure class="start-shot tr-shot" data-evidence-stage>
         <div class="tr-stage"><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면">
-          {% for r in v.rows %}{% set no = loop.index %}{% for e in r.evidence %}<span class="tr-mark{{ ' near-top' if e.top < 4 }}" data-mark-task="{{ no }}" aria-hidden="true"
+          {% for r in v.rows %}{% set no = loop.index %}{% for e in r.evidence if e.left is not none %}<span class="tr-mark{{ ' near-top' if e.top < 4 }}" data-mark-task="{{ no }}" aria-hidden="true"
             style="left: {{ e.left }}%; top: {{ e.top }}%; width: {{ [e.width, 0.6]|max }}%; height: {{ [e.height, 0.6]|max }}%;"><b>{{ no }}</b></span>{% endfor %}{% endfor %}</div>
-        <figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %}: {{ d.start_title }}{% endif %}{% if v.rows|selectattr('evidence')|list %}. 번호는 위 과제 번호와 같습니다.{% endif %}</figcaption>
+        <figcaption>과제 후보를 찾은 첫 화면{% if d.start_title %}: {{ d.start_title }}{% endif %}{% if v.rows|map(attribute='evidence')|sum(start=[])|selectattr('left')|list %}. 번호는 위 과제 번호와 같습니다.{% endif %}</figcaption>
       </figure>
       {% endif %}
     </aside>
@@ -206,7 +205,7 @@
       <div class="run-task-body">
         <p class="run-task-goal">{{ t.goal }}</p>
         <p class="run-task-status">{% if r.kind_text %}{{ r.kind_text }}{% else %}{{ r.status_text }}{% endif %}{% if r.phase_text %}. {{ r.phase_text }}{% endif %}{% if r.duration %} ({{ r.duration }}){% endif %}{% if t.error %}. {{ t.error }}{% endif %}{% if t.status == 'rejected' %}. {{ r.reasons|join(', ') }}{% endif %}</p>
-        {% if r.live and not r.route %}<p class="run-live">{{ r.live.step_no }}단계 {{ r.live.title }}에서 {{ r.live.label }}</p>{% endif %}
+        {% if r.live and not r.route and t.status == 'running' %}<p class="run-live">{{ r.live.step_no }}단계 {{ r.live.title }}에서 {{ r.live.label }}</p>{% endif %}
         {{ route(r.route, r.route_kind) }}
         {% if r.detail_url %}<a class="text-link" id="go-{{ t.task_id }}" href="{{ r.detail_url }}">과제 결과 보기</a>{% endif %}
       </div>

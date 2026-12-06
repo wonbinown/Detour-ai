@@ -27,7 +27,7 @@ def load_evidence(root: Path, run_id: str | None) -> dict | None:
 
 
 def _name(e: dict) -> str:
-    return " ".join(str(e.get("text") or e.get("aria_label") or "").split())
+    return " ".join(str(e.get("text") or e.get("aria_label") or e.get("name_hint") or "").split())
 
 
 def _box(e: dict) -> list | None:
@@ -90,7 +90,9 @@ def check(evidence: dict) -> dict:
                            "관찰 기록에서 이 요소들의 보이는 글자와 aria-label이 비어 있습니다.",
                            "이름이 정말 없다면 화면 낭독기 사용자는 이 링크·버튼이 무엇을 하는지 들을 수 없습니다.",
                            "WCAG 2.2 4.1.2 이름·역할·값(A), 2.4.4 링크 목적(A)",
-                           "안의 이미지 대체 텍스트(alt)·aria-labelledby·title은 관찰 기록에 없어 확인하지 못했습니다. 그중 하나로 이름이 있으면 문제가 아닙니다.",
+                           ("안의 이미지 대체 텍스트(alt)와 title도 비어 있었습니다. aria-labelledby로 이름을 붙였는지는 확인하지 못했습니다."
+                            if any("name_hint" in e for e in nameless) else
+                            "안의 이미지 대체 텍스트(alt)·aria-labelledby·title은 관찰 기록에 없어 확인하지 못했습니다. 그중 하나로 이름이 있으면 문제가 아닙니다."),
                            "이름이 없다면 아이콘 버튼에 aria-label을 넣거나, 안의 이미지에 의미 있는 alt를 넣습니다.",
                            "사람 확인 필요", code))
     elif els:

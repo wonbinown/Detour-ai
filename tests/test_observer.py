@@ -84,6 +84,8 @@ class ObserverTestCase(unittest.TestCase):
             "input_type", "placeholder", "visible", "in_viewport",
             "bounding_box", "section_heading", "is_interactive",
             "link_behavior_hint",
+            "name_hint",  # D-107: 글자가 없을 때 안의 이미지 alt·title
+            "in_nav",  # D-107: 머리말·주 메뉴 안
         }
         self.assertGreater(len(data["elements"]), 0)
         for el in data["elements"]:

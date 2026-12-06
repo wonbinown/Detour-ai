@@ -281,6 +281,12 @@ _EXTRACTION_JS = r"""
         height: rect.height,
       },
       section_heading: findSectionHeading(el),
+      // D-107: 글자·aria-label이 없을 때 이름의 다른 출처(안의 이미지 alt, title, svg 제목)와 머리말·주 메뉴 안인지
+      name_hint: (!text && !el.getAttribute('aria-label') && (tag === 'a' || tag === 'button')) ? (function () {
+        const img = el.querySelector('img[alt]'), st = el.querySelector('svg title');
+        return collapseText((img && img.getAttribute('alt')) || el.getAttribute('title') || (st && st.textContent) || '') || null;
+      })() : null,
+      in_nav: !!el.closest('nav, header, [role=navigation], [role=menubar], [role=menu]'),
     };
   });
 }
@@ -665,6 +671,8 @@ def process_raw_elements(raw_elements: list) -> tuple:
                 "in_viewport": raw["in_viewport"],
                 "bounding_box": raw.get("bounding_box"),
                 "section_heading": raw.get("section_heading"),
+                "name_hint": raw.get("name_hint"),
+                "in_nav": bool(raw.get("in_nav")),
                 "is_interactive": True,
                 "link_behavior_hint": raw.get("link_behavior_hint"),
             }

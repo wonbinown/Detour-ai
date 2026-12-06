@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>대학 홈</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 20px; }
+  .drawer { position: fixed; inset: 0; background: #fff; z-index: 20; padding: 20px; display: none; }
+  .drawer.on { display: block; }
+  .modal { position: fixed; left: 50%; top: 80px; transform: translateX(-50%); width: 420px; height: 300px; background: #fff; border: 2px solid #333; z-index: 30; display: none; padding: 16px; }
+  .modal.on { display: block; }
+</style></head>
+<body>
+  <h1>대학 홈</h1>
+  <button type="button" id="open" aria-expanded="false" aria-controls="drawer" onclick="this.setAttribute('aria-expanded','true');document.getElementById('drawer').classList.add('on')">모바일메뉴열기</button>
+  <button type="button" onclick="document.getElementById('modal').classList.add('on')">학과 소개 보기</button>
+  <div class="drawer" id="drawer">
+    <button type="button" onclick="document.getElementById('drawer').classList.remove('on')">메뉴 닫기</button>
+    <nav><ul><li><a href="target.html">입학</a></li><li><a href="long.html">학사</a></li><li><a href="long.html">대학생활</a></li></ul></nav>
+  </div>
+  <div class="modal" id="modal" role="dialog" aria-label="학과 소개">
+    <p>컴퓨터공학과는 1990년에 세웠습니다.</p>
+    <button type="button" onclick="document.getElementById('modal').classList.remove('on')">닫기</button>
+  </div>
+</body></html>

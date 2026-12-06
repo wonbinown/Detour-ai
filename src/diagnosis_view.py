@@ -93,7 +93,9 @@ def _hop(action: str | None, label: str, effect: str | None) -> str | None:
 def route_stops(journey: list, arrival: dict | None = None) -> list:
     """노선도의 역 목록. journey: result_view.build_journey의 단계(제목·행동·효과).
     마지막 단계가 완료·실패 판단이 아니라 클릭이면(최대 단계·반복·시간 초과 등으로 끝난 실행), 판정자가 본
-    도착 화면을 종점 역으로 덧붙인다 — 종점 모양이 클릭한 역에 붙던 문제(R1 재검증)."""
+    도착 화면을 종점 역으로 덧붙인다 — 종점 모양이 클릭한 역에 붙던 문제(R1 재검증).
+    완료 보류(근거가 부족해 다시 확인한 내부 단계, D-104)는 이동이 아니라 역으로 그리지 않는다(D-107)."""
+    journey = [s for s in journey if s.get("action") != "finish_held"]
     stops = [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
               "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
               "effect": s.get("effect") if s.get("action") == "click" else None} for s in journey]
@@ -115,10 +117,11 @@ def with_route(view: dict) -> dict:
 
 
 def trail_stops(trail: list) -> list:
-    """수행 중 노선: 작업 스레드가 단계마다 쌓은 기록."""
+    """수행 중 노선: 작업 스레드가 단계마다 쌓은 기록(완료 보류 단계는 빼고)."""
+    trail = [s for s in trail or [] if s.get("action") != "finish_held"]
     return [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
              "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
-             "effect": s.get("effect") if s.get("action") == "click" else None} for s in trail or []]
+             "effect": s.get("effect") if s.get("action") == "click" else None} for s in trail]
 
 
 def _since(iso: str | None) -> str:
@@ -190,7 +193,8 @@ def observation_screenshot_exists(project_root: Path, run_id: str | None) -> boo
 
 
 def observation_boxes(project_root: Path, run_id: str | None) -> dict:
-    """관찰 기록의 요소 영역을 첫 화면 스크린샷 대비 %로(D-033 과제 근거 상자). 파일이 없거나 읽을 수 없으면 빈 dict."""
+    """관찰 기록의 요소·본문 글 영역을 첫 화면 스크린샷 대비 %로(D-033 과제 근거 상자). 파일이 없거나 읽을 수 없으면 빈 dict.
+    D-107: 본문 글(C-번호) 근거도 찾는다. 첫 화면 밖이면 위치(left 등)는 None이고 글자만 남긴다."""
     import json
     import struct
     if not run_id:
@@ -203,17 +207,21 @@ def observation_boxes(project_root: Path, run_id: str | None) -> dict:
         with open(d / "screenshot.png", "rb") as f:
             head = f.read(24)
         w, h = struct.unpack(">II", head[16:24])
-        elements = json.loads((d / "evidence.json").read_text(encoding="utf-8")).get("elements") or []
+        ev = json.loads((d / "evidence.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, struct.error):
         return {}
     out = {}
-    for e in elements:
-        b = e.get("bounding_box") or {}
-        if not e.get("element_id") or not b or not w or not h or not e.get("in_viewport"):
+    for e in (ev.get("elements") or []) + (ev.get("content_blocks") or []):
+        key = e.get("element_id") or e.get("content_id")
+        text = " ".join(str(e.get("text") or e.get("aria_label") or e.get("name_hint") or "").split())[:40]
+        if not key or not text:
             continue
-        out[e["element_id"]] = {"left": round(b["x"] / w * 100, 2), "top": round(b["y"] / h * 100, 2),
-                                "width": round(b["width"] / w * 100, 2), "height": round(b["height"] / h * 100, 2),
-                                "text": (e.get("text") or e.get("aria_label") or "")[:40]}
+        b = e.get("bounding_box") or {}
+        if b and w and h and e.get("in_viewport"):
+            out[key] = {"left": round(b["x"] / w * 100, 2), "top": round(b["y"] / h * 100, 2),
+                        "width": round(b["width"] / w * 100, 2), "height": round(b["height"] / h * 100, 2), "text": text}
+        else:
+            out[key] = {"left": None, "top": None, "width": None, "height": None, "text": text}
     return out
 
 

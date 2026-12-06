@@ -537,8 +537,9 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
     layer = [s for s in steps if s.get("popup")]  # D-106: 화면을 덮은 팝업(레이어)이 열려 있던 단계
     if layer:
         p0 = layer[0]["popup"]
-        closes = [s for s in steps if s.get("action") == "close_popup"
-                  or (s.get("popup") and (s.get("outcome") or {}).get("popup_closed"))]
+        # 닫기 단계: close_popup이 실제로 닫았거나, 닫기 후보를 눌러 닫은 단계만(D-107)
+        closes = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "popup_closed"
+                  or (s.get("action") == "click" and (s.get("outcome") or {}).get("popup_closed"))]
         nameless = not any((s["popup"].get("close_candidates") or 0) for s in layer)
         findings.append(_finding(
             "팝업이 화면을 가렸습니다",
@@ -709,7 +710,7 @@ def build_summary(view: dict) -> dict:
     다음 행동은 정해 둔 규칙으로 고른 추천이며, 화면 안 근거로 가는 링크를 붙인다."""
     v, ex, cause, b = view["verdict"], view["executor"], view.get("cause"), view["behavior"]
     first_signal = sorted(set(b["steps_of"]["no_effect"] + b["steps_of"]["backtracking"]
-                              + b["steps_of"]["repeated"] + b["steps_of"]["blocked"]))
+                              + b["steps_of"]["repeated"] + b["steps_of"]["blocked"] + b["steps_of"].get("popup", [])))
     rows = []
     finished = ex["status"] in EXECUTION_OK
     rows.append({"key": "run", "label": "수행", "tone": "ok" if finished else "warn",
@@ -810,6 +811,7 @@ def build_result_view(run: dict, screenshot_url) -> dict:
                 "backtracking": signal_steps["backtracking"],
                 "repeated": signal_steps["repeated"],
                 "blocked": signal_steps["blocked_by_policy"],
+                "popup": [st.get("step_no") for st in pr.get("steps") or [] if st.get("popup")],  # D-107: 화면을 덮은 팝업
             },
         },
         "heuristics": build_heuristics(friction, verdict, ne),

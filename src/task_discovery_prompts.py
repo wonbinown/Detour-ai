@@ -61,10 +61,16 @@ SYSTEM_PROMPT = """당신은 웹페이지 Evidence만 보고 Representative Task
 0개에서 5개까지 허용한다. 확신이 없으면 개수를 줄여라. 억지로 채우지 마라.
 근거가 뚜렷한 대표 목적이 없다고 판단되면 빈 배열을 반환해도 된다.
 
+[규칙 8] 상단 메뉴가 보여 주는 핵심 일을 먼저 고른다.
+- elements의 in_nav=true는 머리말·주 메뉴 안의 요소다. 방문자가 이 사이트에서 늘 하는 일(예: 대학이면 입학 모집요강·학사일정,
+  쇼핑몰이면 배송·반품 안내)은 보통 여기에 있다. 이런 목적을 먼저 Task로 만든다.
+- 날짜·기간·마감이 붙은 배너·공지·행사 문구(예: '12.1~12.31', '~ 모집 안내', '대회 개최')는 그날의 소식이다. 이것만 근거로 한
+  Task는 대표 Task로 쓰지 않는다. 메뉴에 근거한 Task가 모자랄 때만 뒤에 둔다.
+
 ## 입력 Evidence 설명
 - page: 이 페이지의 url과 title.
 - elements: 초기 화면에서 상호작용 가능한 요소 후보(a/button/input/select/textarea).
-  element_id(예: E-0001)로 식별한다.
+  element_id(예: E-0001)로 식별한다. in_nav=true는 머리말·주 메뉴 안, name_hint는 글자가 없을 때 안의 이미지 alt·title이다.
 - content_blocks: 렌더링된 문서에서 뽑은 본문 텍스트(h1~h6/p/li/dt/dd).
   content_id(예: C-0001)로 식별한다. in_viewport가 false여도 실제로 문서에 있는 텍스트다
   (스크롤해야 보일 뿐이다).

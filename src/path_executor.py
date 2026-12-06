@@ -519,9 +519,15 @@ _STEP_OBSERVE_JS = r"""
     if (s.position !== 'fixed' || s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0) continue;
     if (visArea(el.getBoundingClientRect()) >= vw * vh * 0.12) layerSet.add(el);
   }
+  // 펼친 메뉴·서랍(D-107): 펼침 상태(aria-expanded=true) 버튼이 연 층, 또는 메뉴 목록을 담은 층은 팝업이 아니다
+  const expanded = Array.from(document.querySelectorAll('[aria-expanded="true"]'));
+  const openedByToggle = (L) => expanded.some((c) => L.contains(c) || (c.getAttribute('aria-controls') || '').split(/\s+/)
+    .some((id) => { const t = id && document.getElementById(id); return !!t && (t === L || L.contains(t) || t.contains(L)); }));
+  const menuLike = (L) => !!L.querySelector('nav, [role=navigation], [role=menu], [role=menubar], [role=tree]') || L.matches('nav, [role=navigation], [role=menu]');
   const layers = [];
   for (const L of layerSet) {
     const r = L.getBoundingClientRect();
+    if (menuLike(L) || openedByToggle(L)) continue;
     const isDialog = L.matches('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]');
     const inside = elNodes.filter((n) => L.contains(n)).length + nameless.filter((n) => L.contains(n)).length;  // 이름 없는 아이콘 버튼만 있는 팝업도 센다
     if (!isDialog) {
@@ -1235,6 +1241,9 @@ def execute_path(
     system_prompt = SYSTEM_PROMPT + NAV_PROMPT if nav else SYSTEM_PROMPT
     extra_decisions = (SCROLL_FREE if step_mode == "separate" else 0) + (POPUP_FREE if nav else 0)
     popup_free = 0             # D-106: 단계 수에 세지 않은 팝업 닫기 수
+    agent_layers: set = set()  # D-107: 이 주소에서 에이전트가 클릭으로 연 층(메뉴·서랍)의 이름
+    layer_url = None
+    prev_popup_label = None
     counted_steps = 0          # 단계 수에 세는 결정(separate 모드의 무료 스크롤 제외)
     free_scrolls = 0
     recent_sigs: list = []     # 최근 결정 (주소, 행동, 요소)
@@ -1334,6 +1343,22 @@ def execute_path(
                     title = page.title()
                     valid_ids = {e["element_id"] for e in elements}
                     observed_counts.append(len(elements))
+                    opened_layer = None
+                    raw_popup = observation.get("popup") if nav else None
+                    if url != layer_url:
+                        agent_layers, layer_url = set(), url
+                    if raw_popup:
+                        last = steps_record[-1] if steps_record else None
+                        lo = (last or {}).get("outcome") or {}
+                        if raw_popup.get("label") in agent_layers or (
+                                last and last.get("action") == "click" and not lo.get("url_changed")
+                                and raw_popup.get("label") != prev_popup_label):
+                            agent_layers.add(raw_popup.get("label"))
+                            opened_layer, observation["popup"] = {"label": raw_popup.get("label")}, None
+                            for e in elements:
+                                e.pop("in_popup", None)
+                                e.pop("covered", None)
+                    prev_popup_label = raw_popup.get("label") if raw_popup else None
 
                     t0 = time.perf_counter()
                     screenshot_bytes = safe_screenshot(page)
@@ -1506,7 +1531,7 @@ def execute_path(
                                 outcome["click_recovery"] = recovery
                             if same_tab:
                                 outcome["opened_in_same_tab"] = True
-                            if popup_now and not observe_failure:
+                            if popup_now and not observe_failure and element_id in (popup_now.get("close_ids") or []):
                                 after_popup = after_observation.get("popup")
                                 popup_closed = not after_popup or after_popup.get("label") != popup_now.get("label") \
                                     or after_url != before_url
@@ -1573,6 +1598,7 @@ def execute_path(
                                       "covered_count": popup_now.get("covered_count") or 0,
                                       "close_candidates": len(popup_now.get("close_ids") or []),
                                       "dialog": bool(popup_now.get("dialog"))}} if popup_now else {}),
+                        **({"opened_layer": opened_layer} if opened_layer else {}),
                         "timing": _round_timing(
                             observe_ms, llm_ms, click_ms, settle_ms, screenshot_ms,
                             outcome_check_ms, total_ms,

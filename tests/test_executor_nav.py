@@ -290,3 +290,44 @@ def test_popup_finding_and_gateway_reads_image_names():
     assert "‘쿠폰 안내’ 팝업" in f["evidence"] and "1단계를 썼습니다" in f["evidence"] and "이름이 있는 닫기 버튼을 찾지 못했습니다" in f["evidence"]
     # 이미지 alt·title로만 이름이 있는 요소도 위험 문구 검사를 거친다
     assert not browser_safety.check_action("click", {"text": "", "aria_label": None, "name_hint": "바로 구매"}).allowed
+
+
+# ── D-107: 에이전트가 연 메뉴·창은 팝업이 아니다 / 닫기는 실제 닫기만 / 완료 보류는 경로 점이 아니다 ──
+def test_menu_opened_by_agent_is_not_a_popup(tmp_path, base):
+    """'모바일메뉴열기'로 연 전체 메뉴(닫기 버튼·메뉴 목록 있음)는 팝업 안내·기록에 들어가지 않는다."""
+    r, seen = _run_at(tmp_path, base, "menu.html", [("click", "모바일메뉴열기"), ("click", "입학"), ("finish_success",)], nav=True)
+    assert [s["action"] for s in r["steps"]] == ["click", "click", "finish_success"]
+    assert all("팝업이 열려 있음" not in p for p in seen["prompts"])
+    assert not any(s.get("popup") for s in r["steps"])
+    assert not any(e.get("covered") or e.get("in_popup") for e in _elements(seen["prompts"][1]))
+
+
+def test_window_opened_by_agent_click_is_recorded_but_not_announced(tmp_path, base):
+    """메뉴가 아닌 창이라도 같은 주소에서 에이전트 클릭 직후 나타났으면 '에이전트가 연 창'으로만 남긴다."""
+    r, seen = _run_at(tmp_path, base, "menu.html", [("click", "학과 소개 보기"), ("finish_failure",)], nav=True)
+    assert "팝업이 열려 있음" not in seen["prompts"][1]
+    assert r["steps"][1].get("opened_layer", {}).get("label") == "학과 소개" and "popup" not in r["steps"][1]
+
+
+def test_clicking_through_a_popup_is_not_counted_as_closing(tmp_path, base):
+    """처음부터 떠 있던 팝업 아래 링크를 눌러 페이지가 바뀐 것은 '팝업 닫기'가 아니다."""
+    from src import result_view
+
+    r, _ = _run_at(tmp_path, base, "popup.html", [("click", "편입학 모집요강"), ("finish_failure",)], nav=True)
+    o = r["steps"][0]["outcome"]
+    assert o["action_effect"] == "navigation" and not o.get("popup_closed") and o.get("clicked_covered")
+    v = {"code": "FAILURE", "navigation_required": True, "zero_click_confirmed": False}
+    f = next(x for x in result_view.build_findings({"steps": r["steps"]}, v, None, None) if x["code"] == "popup_overlay")
+    assert "단계를 썼습니다" not in f["evidence"]
+
+
+def test_finish_held_is_not_a_route_stop():
+    from src import diagnosis_view
+
+    journey = [{"title": "홈", "action": "click", "label": "‘공지’ 클릭", "effect": "navigation"},
+               {"title": "공지", "action": "finish_held", "label": "완료라고 판단했지만 근거가 부족해 계속 확인", "effect": "finish_held"},
+               {"title": "공지", "action": "scroll_down", "label": "아래로 스크롤", "effect": "scrolled"},
+               {"title": "공지", "action": "finish_success", "label": "여기서 목표를 이룰 수 있다고 판단", "effect": None}]
+    stops = diagnosis_view.route_stops(journey)
+    assert len(stops) == 3 and not any("근거가 부족" in (s["hop"] or "") for s in stops)
+    assert len(diagnosis_view.trail_stops(journey)) == 3

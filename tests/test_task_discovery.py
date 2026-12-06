@@ -130,7 +130,7 @@ class TaskDiscoveryTestCase(unittest.TestCase):
         self.assertEqual(
             set(trimmed["elements"][0].keys()),
             {"element_id", "tag", "role", "text", "aria_label", "href",
-             "section_heading", "in_viewport", "link_behavior_hint"},
+             "section_heading", "in_viewport", "link_behavior_hint", "name_hint", "in_nav"},  # D-107
         )
         self.assertEqual(
             set(trimmed["content_blocks"][0].keys()),

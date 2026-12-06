@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +67,8 @@ def trim_evidence(evidence: dict) -> dict:
                 "section_heading": e.get("section_heading"),
                 "in_viewport": e.get("in_viewport"),
                 "link_behavior_hint": e.get("link_behavior_hint"),
+                "name_hint": e.get("name_hint"),
+                "in_nav": e.get("in_nav"),
             }
             for e in elements
         ],
@@ -177,6 +180,8 @@ def generate_task_candidates(
             "LLM 출력이 스키마/근거 검증을 통과하지 못했습니다:\n- " + "\n- ".join(errors)
         )
 
+    candidates = rank_candidates(raw_result["task_candidates"], trimmed)
+
     if llm_call is call_llm_json:
         model_name = _current_model_name()
     else:
@@ -188,8 +193,29 @@ def generate_task_candidates(
         "method": "llm_single_pass_v0.1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "model": model_name,
-        "task_candidates": raw_result["task_candidates"],
+        "task_candidates": candidates,
     }
+
+
+# 날짜·기간 표시(그날의 소식인 배너·공지): 12.1, 12/31, 2026.12, 12월 1일, ~ 12, (월), D-3
+_DATED_RE = re.compile(r"\d{1,2}\s*[./]\s*\d{1,2}|\d{4}\s*[.\-/년]\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|~\s*\d|\([월화수목금토일]\)|D-\d+")
+
+
+def rank_candidates(candidates: list, trimmed: dict) -> list:
+    """D-107: 근거가 상단 메뉴(in_nav)에 있는 과제를 앞에, 근거가 모두 날짜·기간이 붙은 글(배너·공지)인 과제를 뒤에 둔다.
+    같은 칸 안에서는 AI가 낸 순서를 지킨다. task_id는 새 순서대로 다시 매긴다."""
+    by_id = {e["element_id"]: e for e in trimmed["elements"] if e.get("element_id")}
+    by_id.update({c["content_id"]: c for c in trimmed["content_blocks"] if c.get("content_id")})
+
+    def rank(c):
+        ev = [by_id.get(i) or {} for i in c.get("evidence_ids") or []]
+        if any(e.get("in_nav") for e in ev):
+            return 0
+        texts = [str(e.get("text") or "") for e in ev]
+        return 2 if texts and all(_DATED_RE.search(t) for t in texts) else 1
+
+    ordered = sorted(candidates, key=rank)
+    return [{**c, "task_id": f"T-{i:03d}"} for i, c in enumerate(ordered, start=1)]
 
 
 def _current_model_name() -> str:
