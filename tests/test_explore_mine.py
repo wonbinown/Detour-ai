@@ -28,7 +28,7 @@ class ExploreMineTest(PgLoginBase):
         self.assertIn('data-testid="explore-mine"', page)
         self.assertIn("kmooc.kr", page)
         self.assertIn("unregistered-site.example", page)
-        self.assertIn("과제 1개 중 도달 1", page)
+        self.assertIn("과제 1개 중 성공 기준 충족 1개", page)
         self.assertNotIn('data-testid="explore-mine"', other.get("/explore").get_data(as_text=True))  # 다른 방문자에게는 없다
 
         site = me.get("/explore/kmooc.kr").get_data(as_text=True)

@@ -62,7 +62,7 @@
         <td data-label="진단 시작"><a href="{{ url_for('diagnosis_page', diagnosis_id=d.diagnosis_id) }}">{{ d.created_at[:16].replace('T', ' ') }}</a></td>
         <td data-label="버전">v{{ d.task_set.version }}</td>
         <td data-label="상태">{{ {'preparing': '준비 중', 'ready': '과제 검토 대기', 'queued': '수행 대기', 'running': '수행 중', 'completed': '수행 끝남', 'interrupted': '중단됨', 'failed': '실패'}.get(d.status, d.status) }}</td>
-        <td data-label="판정·도달">{% if r.judged is not none %}판정 {{ r.judged }}개 중 도달 {{ r.reached }}개{% else %}<span class="sub">아직 없음</span>{% endif %}</td>
+        <td data-label="판단·충족">{% if r.judged is not none %}판단한 과제 {{ r.judged }}개 중 성공 기준 충족 {{ r.reached }}개{% else %}<span class="sub">아직 없음</span>{% endif %}</td>
         <td data-label="바꾼 점">{{ d.change_note or '' }}</td>
       </tr>
       {% endfor %}

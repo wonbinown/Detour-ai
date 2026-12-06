@@ -888,9 +888,38 @@ def task_outcome(project_root: Path, task: dict) -> dict:
 
 
 KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단",
-             "no_navigation": "이동 없이 가능", "undetermined": "판정 불가", "missing": "기록 없음",
+             "no_navigation": "시작 페이지에서 끝남", "undetermined": "판정 불가", "missing": "기록 없음",
              "error": "오류", "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제"}
 JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")
+# 리포트 상단 집계(D-104): 저장된 독립 판정 결과로만 센다. '시작 페이지'는 첫 화면에 보였다는 뜻이 아니라, 시작한 페이지의 글자
+# (판정자는 페이지 전체 글자를 본다)에서 기준을 확인했다는 뜻이다. 클릭 0회라도 판정이 SUCCESS가 아니면 충족으로 세지 않는다.
+SUMMARY_TEXT = {"met_after_move": "이동 후 충족", "met_on_start": "시작 페이지에서 충족", "not_reached": "미충족",
+                "blocked": "로그인·안전 정책으로 멈춤", "start_unjudged": "시작 페이지에서 끝남(판정 없음)",
+                "undetermined": "성공 여부를 판단하지 못함", "missing": "기록 없음", "error": "수행 중 오류",
+                "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제"}
+SUMMARY_BAR = {"met_after_move": "ok", "met_on_start": "ok", "not_reached": "no", "blocked": "hold"}  # 나머지는 회색(판단·수행 안 됨)
+MET_BUCKETS = ("met_after_move", "met_on_start")
+
+
+def outcome_bucket(kind: str, verdict_code: str | None = None) -> str:
+    """과제 결과 → 상단 집계 칸. 충족 여부는 판정 코드(SUCCESS)로만 정한다."""
+    if kind == "reached":
+        return "met_after_move"
+    if kind == "no_navigation":
+        return "met_on_start" if verdict_code == "SUCCESS" else "start_unjudged"
+    return kind
+
+
+def report_summary(buckets: dict) -> dict:
+    """상단 문구·숫자·막대·칩·화면 낭독기 설명이 함께 쓰는 집계 하나(D-104)."""
+    total = sum(buckets.values())
+    met = sum(buckets.get(k, 0) for k in MET_BUCKETS)
+    chips = [{"key": k, "label": SUMMARY_TEXT[k], "n": buckets[k], "tone": SUMMARY_BAR.get(k, "mute")}
+             for k in SUMMARY_TEXT if buckets.get(k)]
+    bar = {tone: sum(c["n"] for c in chips if c["tone"] == tone) for tone in ("ok", "no", "hold", "mute")}
+    detail = ", ".join(f"{c['label']} {c['n']}개" for c in chips)
+    aria = f"과제 {total}개 중 성공 기준 충족 {met}개" + (f". {detail}" if detail else "")
+    return {"total": total, "met": met, "chips": chips, "bar": bar, "aria": aria}
 STATUS_KIND = {"error": "error", "skipped_budget": "skipped", "interrupted": "interrupted", "running": "interrupted",
                "queued": "interrupted", "pending": "interrupted"}
 
@@ -908,18 +937,24 @@ def _dedup_notes(notes: list) -> list:
 def build_report(project_root: Path, diag: dict) -> dict:
     rows, issues, run_notes = [], [], []
     counts = {k: 0 for k in KIND_TEXT}
+    buckets = {k: 0 for k in SUMMARY_TEXT}
     reviewed = agreed = disagreed = 0
     for t in diag["tasks"]:
         row = {"task": t, "status_text": TASK_STATUS_TEXT.get(t["status"], t["status"]), "outcome": None}
         if t["status"] in STATUS_KIND and t.get("enabled", True):
             counts[STATUS_KIND[t["status"]]] += 1
+            buckets[STATUS_KIND[t["status"]]] += 1
         elif t["status"] == "rejected" and t.get("enabled"):
             counts["rejected"] += 1  # 사용자가 켰는데 수행 직전 검증에서 빠진 과제
+            buckets["rejected"] += 1
         if t["status"] == "done":
             out = task_outcome(project_root, t)
             row["outcome"] = out
-            row["kind_text"] = KIND_TEXT[out["kind"]]
+            bucket = outcome_bucket(out["kind"], (out.get("verdict") or {}).get("code"))
+            row["kind_text"] = SUMMARY_TEXT[bucket]
+            row["bucket"] = bucket
             counts[out["kind"]] += 1
+            buckets[bucket] += 1
             if out.get("review"):
                 reviewed += 1
                 agreed += out["review"]["choice"] == "agree"
@@ -940,12 +975,14 @@ def build_report(project_root: Path, diag: dict) -> dict:
         seen.add(key)
         top.append(f)
     judged = sum(counts[k] for k in JUDGED_KINDS)
+    summary = report_summary(buckets)
     return {
         "rows": rows,
         "counts": counts,
+        "summary": summary,
         "judged": judged,
         "attempted": sum(1 for t in diag["tasks"] if t["status"] in ("done", "error")),
-        "headline": _headline(counts, judged, diag),
+        "headline": _headline(counts, judged, diag, summary),
         "total": sum(counts.values()),
         "retryable": len(retryable_tasks(diag)),
         "top_issues": top[:3],
@@ -959,15 +996,17 @@ def build_report(project_root: Path, diag: dict) -> dict:
     }
 
 
-def _headline(counts: dict, judged: int, diag: dict) -> str:
+def _headline(counts: dict, judged: int, diag: dict, summary: dict | None = None) -> str:
     """결론 한 줄. 분모는 사용자가 수행하기로 고른 과제 전부(오류·건너뜀·중단 포함) — 일부만 수행하고
-    '전부 도달'처럼 보이지 않게 한다(R1 독립 검토). 분류별 수는 바로 아래 칩이 보여 준다."""
+    '전부 도달'처럼 보이지 않게 한다(R1 독립 검토). 분자는 독립 판정이 성공 기준 충족으로 본 과제(이동 후 + 시작 페이지, D-104).
+    분류별 수는 바로 아래 칩이 같은 집계로 보여 준다."""
     total = sum(counts.values())
     if total == 0:
         return "수행한 과제가 없습니다."
     if judged == 0:
         return f"과제 {total}개 중 판정까지 끝난 과제가 없습니다"
-    return f"과제 {total}개 중 {counts['reached']}개 도달"
+    met = summary["met"] if summary else counts["reached"]
+    return f"과제 {total}개 중 {met}개가 성공 기준을 충족했습니다"
 
 
 def home_summary(project_root: Path, diag: dict) -> dict:

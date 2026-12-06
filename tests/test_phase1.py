@@ -59,7 +59,7 @@ class SummaryTest(unittest.TestCase):
 
     def test_agent_self_report_is_not_goal_reached(self):
         rows = self.view(code="INDETERMINATE", status="success")
-        self.assertIn("끝까지 실행함", rows["run"]["value"])
+        self.assertIn("끝까지 수행함", rows["run"]["value"])
         self.assertIn("판정 불가", rows["judged"]["value"])
         self.assertEqual(rows["reached"]["value"], "알 수 없음")
         self.assertEqual(rows["next"]["href"], "#review")
@@ -78,7 +78,7 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("도중에 멈춤", self.view(code="NONE", status="error")["run"]["value"])
         self.assertIn("다시 수행", self.view(code="NONE", status="error")["next"]["value"])
         self.assertIn("시험하지 못함", self.view(code="BLOCKED")["reached"]["value"])
-        self.assertIn("이동 없이", self.view(nav=False)["reached"]["value"])
+        self.assertIn("시작 페이지에서 확인됨", self.view(nav=False)["reached"]["value"])
 
 
 class PagesTest(unittest.TestCase):
@@ -89,6 +89,28 @@ class PagesTest(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         self.client = web_app.app.test_client()
+
+    def test_report_summary_rerenders_stored_record(self):
+        """D-104 기존 기록 다시 열기: 저장된 실행·판정 파일(이동 후 성공 1, 클릭 0회 성공 1, 실패 1)을 새 화면으로 그린다.
+        상단 문구·숫자·막대 설명·칩이 같은 집계이고, 과제별 세부 내역(과제 페이지)은 그대로 열린다."""
+        import re
+
+        d = completed_diagnosis(self.root, {"T-001": ("PA", "FAILURE", 2, None), "T-002": ("PB", "SUCCESS", 1, None),
+                                            "T-003": ("PC", "SUCCESS", 0, None)})
+        body = self.client.get(f"/d/{d['diagnosis_id']}").data.decode("utf-8")
+        self.assertIn("과제 3개 중 2개가 성공 기준을 충족했습니다", body)
+        self.assertRegex(body, r'data-testid="summary-ratio"><b>2<small>/3</small></b>')
+        self.assertIn('aria-label="과제 3개 중 성공 기준 충족 2개. 이동 후 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개"', body)
+        chips = re.findall(r'data-bucket="(\w+)">([^<]+)</li>', body)
+        self.assertEqual(chips, [("met_after_move", "이동 후 충족 1개"), ("met_on_start", "시작 페이지에서 충족 1개"),
+                                 ("not_reached", "미충족 1개")])
+        self.assertNotIn("1개 도달", body)  # 예전 문구(클릭한 과제만 센 숫자)가 남지 않는다
+        for tid, flag in (("T-001", None), ("T-002", None), ("T-003", 'data-testid="no-navigation"')):
+            page = self.client.get(f"/d/{d['diagnosis_id']}/t/{tid}")
+            self.assertEqual(page.status_code, 200)
+            if flag:
+                self.assertIn(flag, page.data.decode("utf-8"))
+                self.assertIn("시작 페이지에서 이미 목표 상태", page.data.decode("utf-8"))
 
     def test_runs_page_filters_and_pager_keep_conditions(self):
         from tests.test_diagnosis_flow import write_run
@@ -134,7 +156,7 @@ class PagesTest(unittest.TestCase):
         d = completed_diagnosis(self.root, {"T-001": ("PA", "FAILURE", 2, None)})
         body = self.client.get(f"/d/{d['diagnosis_id']}/t/T-001").data.decode("utf-8")
         self.assertIn('data-testid="result-summary"', body)
-        for label in ("실행", "판정", "목표 도달", "관찰된 문제", "다음 행동"):
+        for label in ("수행", "성공 여부 판단", "결과", "관찰된 문제", "다음에 할 일"):
             self.assertIn(f"<dt>{label}</dt>", body)
         self.assertIn('data-step="step-1"', body)
         self.assertIn("explorer.js", body)

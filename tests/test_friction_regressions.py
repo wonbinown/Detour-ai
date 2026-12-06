@@ -130,7 +130,7 @@ class FrictionRegressionTest(unittest.TestCase):
         self.assertFalse(r["task_outcome"]["navigation_required"])
         self.assertEqual(r["overall"]["composite_status"], "withheld_no_navigation_required")
         self.assertIsNone(r["overall"]["estimated_ux_friction"])
-        self.assertIn("시작 화면에서 이미 목표 상태", r["summary"])
+        self.assertIn("시작 페이지에서 이미 목표 상태", r["summary"])
 
     def test_same_url_dom_change_is_not_backtracking(self):
         path = {"steps": [

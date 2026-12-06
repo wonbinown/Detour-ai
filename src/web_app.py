@@ -747,9 +747,10 @@ def _set_diagnoses(set_id: str) -> list:
     out = []
     for d in store.list(limit=100000):
         if (d.get("task_set") or {}).get("set_id") == set_id:
-            c = diagnosis.build_report(PROJECT_ROOT, d)["counts"] if d["status"] in ("completed", "interrupted") else None
+            rep = diagnosis.build_report(PROJECT_ROOT, d) if d["status"] in ("completed", "interrupted") else None
+            c = rep["counts"] if rep else None
             out.append({"d": d, "judged": sum(c[k] for k in ("reached", "not_reached", "blocked", "no_navigation")) if c else None,
-                        "reached": c["reached"] if c else None})
+                        "reached": rep["summary"]["met"] if rep else None})
     return sorted(out, key=lambda x: x["d"]["created_at"])
 
 
@@ -1397,13 +1398,16 @@ def _my_site_records(task_limit: int = 3) -> dict:
             for t in d.get("tasks") or []:
                 if t.get("status") != "done" or not t.get("path_run_id"):
                     continue
-                kind = diagnosis.task_outcome(PROJECT_ROOT, t)["kind"]
-                tasks.append({"goal": t.get("goal"), "kind": kind, "kind_text": diagnosis.KIND_TEXT.get(kind, kind),
+                out_t = diagnosis.task_outcome(PROJECT_ROOT, t)
+                kind = out_t["kind"]
+                bucket = diagnosis.outcome_bucket(kind, (out_t.get("verdict") or {}).get("code"))
+                tasks.append({"goal": t.get("goal"), "kind": kind, "bucket": bucket,
+                              "kind_text": diagnosis.SUMMARY_TEXT.get(bucket, diagnosis.KIND_TEXT.get(kind, kind)),
                               "url": url_for("diagnosis_task", diagnosis_id=d["diagnosis_id"], task_id=t["task_id"])})
             rows.append({"diagnosis_id": d["diagnosis_id"], "date": (d.get("created_at") or "")[:10], "status": d.get("status"),
                          "status_text": diagnosis_view.STATUS_TEXT.get(d.get("status"), d.get("status")),
                          "public": access.is_community(d), "tasks": tasks, "done": len(tasks),
-                         "reached": sum(1 for x in tasks if x["kind"] == "reached"),
+                         "reached": sum(1 for x in tasks if x["bucket"] in diagnosis.MET_BUCKETS),
                          "url": url_for("diagnosis_page", diagnosis_id=d["diagnosis_id"])})
         latest = next((r for r in rows if r["done"]), rows[0])
         out[key] = {"count": len(diags), "latest": latest, "rows": rows, "card_tasks": latest["tasks"][:task_limit],

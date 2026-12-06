@@ -12,6 +12,11 @@
 .chip-kind-reached { background: var(--ok-bg); color: var(--ok); }
 .chip-kind-not_reached { background: var(--no-bg); color: var(--no); }
 .chip-kind-blocked { background: var(--amber-bg); color: var(--amber-ink); }
+/* 리포트 상단 집계 칩(D-104): 막대와 같은 색 */
+.chip-sum-ok { background: var(--ok-bg); color: var(--ok); }
+.chip-sum-no { background: var(--no-bg); color: var(--no); }
+.chip-sum-hold { background: var(--amber-bg); color: var(--amber-ink); }
+.chip-sum-mute { background: var(--mute-bg); color: var(--ink-2); }
 .chip-kind-no_navigation, .chip-kind-undetermined, .chip-kind-missing, .chip-kind-rejected { background: var(--mute-bg); color: var(--ink-2); }
 .chip-kind-error { background: var(--no-bg); color: var(--no); }
 .chip-kind-skipped, .chip-kind-interrupted { background: var(--amber-bg); color: var(--amber-ink); }

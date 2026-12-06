@@ -246,30 +246,27 @@
     <p class="ac-lede">먼저 볼 문제: <a href="{{ f0.url }}">{{ f0.title }}</a> <span class="sub">과제: {{ f0.goal }}</span></p>
     {% endif %}
     {% if rep.judged %}
-  <p class="small">도달 여부는 과제를 수행한 에이전트가 아니라, 성공 기준을 따로 받은 판정자가 정했습니다.
-    판정 검수 {{ rep.reviewed }}/{{ rep.judged }}{% if rep.reviewed %}, 판정과 같음 {{ rep.agreed }}건, 다름 {{ rep.disagreed }}건{% endif %}.</p>
+  <p class="small">성공 여부는 과제를 수행한 AI가 아니라, 성공 기준을 따로 받은 다른 AI가 도착한 페이지의 글자를 보고 정했습니다.
+    사람이 확인한 과제는 {{ rep.judged }}개 중 {{ rep.reviewed }}개입니다{% if rep.reviewed %}(AI 판정과 같음 {{ rep.agreed }}개, 다름 {{ rep.disagreed }}개){% endif %}.</p>
     {% endif %}
   </div>
   <aside class="ac-side" aria-label="결과 요약">
     {% set c = rep.counts %}{% set decided = c.reached + c.not_reached + c.blocked + c.no_navigation %}
   {% set undecided = c.undetermined + c.missing %}{% set unfinished = c.error + c.skipped + c.interrupted + c.rejected %}
-  {# 상태 계약(Phase 1): 수행이 끝났다 ≠ 판정 근거가 있다 ≠ 목표에 도달했다 #}
-  {% set total = decided + undecided + unfinished %}
-    <p class="ac-ratio"><b>{{ c.reached }}<small>/{{ total }}</small></b><span>목표 도달<br>과제</span></p>
-    <div class="ac-bar" role="img" aria-label="도달 {{ c.reached + c.no_navigation }}, 도달하지 못함 {{ c.not_reached }}, 안전 정책 중단 {{ c.blocked }}, 판정 불가·미완료 {{ undecided + unfinished }}">
-      {%- if c.reached + c.no_navigation %}<span class="k-ok" style="flex:{{ c.reached + c.no_navigation }}"></span>{% endif %}
-      {%- if c.not_reached %}<span class="k-no" style="flex:{{ c.not_reached }}"></span>{% endif %}
-      {%- if c.blocked %}<span class="k-hold" style="flex:{{ c.blocked }}"></span>{% endif %}
-      {%- if undecided + unfinished %}<span class="k-mute" style="flex:{{ undecided + unfinished }}"></span>{% endif %}</div>
-    <ul class="kind-chips" data-enter>
-    {% for kind, n in rep.counts.items() if n %}<li class="chip chip-kind-{{ kind }}">{{ kind_text[kind] }} {{ n }}</li>{% endfor %}
+  {# 상태 계약(Phase 1): 수행이 끝났다 ≠ 판정 근거가 있다 ≠ 목표에 도달했다. 숫자·막대·칩·화면 낭독기 설명은 모두 rep.summary 하나에서(D-104) #}
+  {% set sm = rep.summary %}
+    <p class="ac-ratio" data-testid="summary-ratio"><b>{{ sm.met }}<small>/{{ sm.total }}</small></b><span>성공 기준<br>충족</span></p>
+    <div class="ac-bar" role="img" aria-label="{{ sm.aria }}" data-testid="summary-bar">
+      {%- for tone in ['ok', 'no', 'hold', 'mute'] if sm.bar[tone] %}<span class="k-{{ tone }}" style="flex:{{ sm.bar[tone] }}"></span>{% endfor %}</div>
+    <ul class="kind-chips" data-enter data-testid="summary-chips" aria-label="과제 결과 내역">
+    {% for ch in sm.chips %}<li class="chip chip-sum-{{ ch.tone }}" data-bucket="{{ ch.key }}">{{ ch.label }} {{ ch.n }}개</li>{% endfor %}
   </ul>
     <dl class="contract" data-testid="report-contract">
-    <div><dt>수행이 끝난 과제</dt><dd>{{ decided + undecided }}개{% if unfinished %} <span class="sub">수행하지 못한 과제 {{ unfinished }}개</span>{% endif %}</dd></div>
-    <div><dt>판정 근거 확보</dt><dd>{{ decided }}개{% if undecided %} <span class="sub">판정 불가 {{ undecided }}개</span>{% endif %}</dd></div>
-    <div><dt>목표 도달</dt><dd>{{ c.reached }}개</dd></div>
+    <div><dt>끝까지 수행한 과제</dt><dd>{{ decided + undecided }}개{% if unfinished %} <span class="sub">수행하지 못한 과제 {{ unfinished }}개</span>{% endif %}</dd></div>
+    <div><dt>성공 여부를 판단한 과제</dt><dd>{{ decided }}개{% if undecided %} <span class="sub">판단하지 못한 과제 {{ undecided }}개</span>{% endif %}</dd></div>
+    <div><dt>성공 기준 충족</dt><dd>{{ sm.met }}개</dd></div>
     {% set first_undecided = (rep.rows|selectattr('outcome')|selectattr('outcome.kind', 'in', ['undetermined', 'missing'])|list|first) %}
-    <div class="contract-next"><dt>다음 행동</dt><dd>
+    <div class="contract-next"><dt>다음에 할 일</dt><dd>
       {%- if first_undecided and first_undecided.detail_url %}<a href="{{ first_undecided.detail_url }}#review">판정 불가 과제의 도착 화면을 보고 검수하기</a>
       {%- elif unfinished and rep.retryable and d.status == 'interrupted' %}위의 "남은 과제 이어서 수행"으로 이어서 진행하기
       {%- elif unfinished and rep.retryable %}아래 "다시 수행"으로 수행하지 못한 과제를 다시 돌리기
@@ -360,8 +357,8 @@
     <button class="btn line sm" type="submit">같은 주소로 새로 진단</button>
   </form>
   {% endif %}
-  {% elif rep.counts.reached + rep.counts.no_navigation < rep.judged %}
-  <p class="empty-state">도달하지 못한 과제가 있지만, 기록에서 원인을 짚을 신호는 나오지 않았습니다. 과제별 결과에서 지나간 길을 확인하세요.</p>
+  {% elif rep.summary.met < rep.judged %}
+  <p class="empty-state">성공 기준을 충족하지 못한 과제가 있지만, 기록만으로는 원인을 짚기 어렵습니다. 아래 과제별 결과에서 AI가 어디까지 갔는지 확인해 보세요.</p>
   {% else %}
   <p class="empty-state">기록에서 걸림돌 신호가 나오지 않았습니다. 에이전트 한 번의 실행이므로 사람에게도 쉽다고 단정할 수는 없습니다.</p>
   {% endif %}

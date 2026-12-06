@@ -39,6 +39,9 @@ def scripted(plan):
         if step[0] == "click":
             eid = next(e["element_id"] for e in _elements(user_prompt) if (e.get("text") or "").strip() == step[1])
             return {"action": "click", "element_id": eid, "reason": "시험"}
+        if step[0] == "finish_success":  # D-104: 완료에는 화면 문구 근거가 필요하다
+            return {"action": "finish_success", "element_id": None, "reason": "시험", "evidence": [
+                {"target": "모집요강", "kind": "fact", "quotes": ["2026학년도 편입학 모집 인원은 120명이며 원서 접수는 1월 5일부터입니다."]}]}
         return {"action": step[0], "element_id": None, "reason": "시험"}
     fn.seen = seen
     return fn
@@ -133,3 +136,87 @@ def test_feature_flags_reach_sandbox():
     for k in ("DETOUR_DIAGNOSIS_NAV", "DETOUR_DIAGNOSIS_STEP_MODE", "DETOUR_DIAGNOSIS_VISUAL", "DETOUR_DIAGNOSIS_UI_AUDIT",
               "DETOUR_DIAGNOSIS_DETAILED"):
         assert cloud_runner.PASS_ENV.match(k), k
+
+
+# ── D-104 완료 근거 ─────────────────────────────────────────────────────
+
+def evidence_llm(plan):
+    """plan: ('click', 글자) | ('finish', kind, [인용]) | ('finish_failure',). 받은 프롬프트를 모아 둔다."""
+    seen = {"prompts": []}
+    it = iter(plan)
+
+    def fn(system_prompt, user_prompt, schema):
+        seen["prompts"].append(user_prompt)
+        step = next(it, ("finish_failure",))
+        if step[0] == "click":
+            eid = next(e["element_id"] for e in _elements(user_prompt) if (e.get("text") or "").strip() == step[1])
+            return {"action": "click", "element_id": eid, "reason": "시험", "evidence": []}
+        if step[0] == "finish":
+            return {"action": "finish_success", "element_id": None, "reason": "시험",
+                    "evidence": [{"target": t, "kind": step[1], "quotes": q} for t, q in step[2]]}
+        return {"action": step[0], "element_id": None, "reason": "시험", "evidence": []}
+    fn.seen = seen
+    return fn
+
+
+def _run_ev(tmp_path, base, page, plan, task="연말 행사의 추천 제품과 특가 상품을 찾아본다"):
+    llm = evidence_llm(plan)
+    r = path_executor.execute_path(tmp_path, "PR_EV", {"task_method": "constrained", "task_id": "T-001", "task": task,
+                                                       "start_url": f"{base}/{page}", "source_observation_run_id": "RUN-EV"},
+                                   llm_call=llm, nav=True)
+    return r, llm.seen
+
+
+def test_list_task_menu_names_only_is_held_then_items_allow_finish(tmp_path, base):
+    menu_only = ("finish", "list", [("추천 제품 목록", ["행사 추천제품"]), ("특가 상품 목록", ["스페셜 특가"])])
+    items = ("finish", "list", [("추천 제품 목록", ["무선 청소기 A100", "공기청정기 P20"]), ("특가 상품 목록", ["노트북 L15 특가", "모니터 M27 특가"])])
+    r, seen = _run_ev(tmp_path, base, "event_list.html", [menu_only, ("click", "행사 추천제품"), ("click", "스페셜 특가"), items])
+    acts = [s["action"] for s in r["steps"]]
+    assert acts == ["finish_held", "click", "click", "finish_success"] and r["status"] == "success"
+    held = r["steps"][0]["outcome"]
+    assert held["action_effect"] == "finish_held" and any("실제 항목 문구" in x for x in held["held_reasons"])
+    assert "직전 완료 선언은 근거가 부족해 보류됐습니다" in seen["prompts"][1]
+    ev = r["steps"][-1]["finish_evidence"]
+    assert all(t["ok"] for t in ev) and not any(q["label_only"] for t in ev for q in t["quotes"])
+
+
+def test_list_task_hidden_items_cannot_be_claimed(tmp_path, base):
+    """목록이 아직 화면 기록에 없을 때 상품명을 지어내 인용하면 보류된다(관찰한 글자에 없는 문구)."""
+    fake_items = ("finish", "list", [("추천 제품 목록", ["무선 청소기 A100", "공기청정기 P20"])])
+    r, _ = _run_ev(tmp_path, base, "event_list.html", [fake_items, fake_items])
+    assert r["status"] == "finished_failure" and [s["action"] for s in r["steps"]] == ["finish_held", "finish_held"]
+    assert "이번 화면 기록에 없습니다" in r["steps"][0]["outcome"]["held_reasons"][0]
+    assert "두 번 보류" in r["stop_reason"]
+
+
+def test_fact_task_on_start_page_finishes_without_moving(tmp_path, base):
+    fact = ("finish", "fact", [("동시구매 혜택", ["가전 제품 2품목 이상 함께 구매하면 최대 60만 포인트를 적립해 드립니다."])])
+    r, seen = _run_ev(tmp_path, base, "event_fact.html", [fact], task="여러 제품을 함께 살 때의 혜택을 확인한다")
+    assert r["status"] == "success" and [s["action"] for s in r["steps"]] == ["finish_success"]
+    assert r["steps"][0]["finish_evidence"][0]["quotes"][0]["visible_now"] is True
+    assert "지금 화면에 보이는 본문 글자" in seen["prompts"][0] and "가전 제품 2품목 이상" in seen["prompts"][0]
+
+
+def test_fact_task_heading_only_is_held(tmp_path, base):
+    head_only = ("finish", "fact", [("동시구매 혜택", ["동시구매 혜택"])])
+    r, _ = _run_ev(tmp_path, base, "event_fact.html", [head_only, ("finish_failure",)], task="여러 제품을 함께 살 때의 혜택을 확인한다")
+    assert r["steps"][0]["action"] == "finish_held" and r["status"] == "finished_failure"
+
+
+def test_judge_sees_final_viewport_text_first(tmp_path, base):
+    items = ("finish", "list", [("추천 제품 목록", ["무선 청소기 A100", "공기청정기 P20"])])
+    r, _ = _run_ev(tmp_path, base, "event_list.html", [("click", "행사 추천제품"), items])
+    text = r["final_state"]["visible_text_excerpt"]
+    assert text.startswith("[마지막 화면에 보이던 글자]") and "무선 청소기 A100" in text.split("[페이지 전체 글자]")[0]
+
+
+def test_check_finish_evidence_unit():
+    obs = {"elements": [{"text": "행사 추천제품", "nav_like": True, "in_viewport": True}],
+           "headings": ["스페셜 특가"], "content": [{"text": "무선 청소기 A100", "in_viewport": False}, {"text": "공기청정기 P20", "in_viewport": False}]}
+    ok, probs, rec = path_executor.check_finish_evidence(
+        {"evidence": [{"target": "추천", "kind": "list", "quotes": ["무선 청소기 A100", "공기청정기 P20"]}]}, obs)
+    assert ok and rec[0]["quotes"][0]["visible_now"] is False, "스크롤해야 보이는 글자인지 기록한다"
+    ok, probs, _ = path_executor.check_finish_evidence({"evidence": [{"target": "추천", "kind": "list", "quotes": ["행사 추천제품", "스페셜 특가"]}]}, obs)
+    assert not ok
+    ok, probs, _ = path_executor.check_finish_evidence({"evidence": []}, obs)
+    assert not ok and "적지 않았습니다" in probs[0]

@@ -97,6 +97,7 @@ class ScriptedEngine:
         if behaviour == "raise":
             raise RuntimeError("boom")
         verdict, clicks, dead = {"SUCCESS": ("SUCCESS", 1, False), "ZERO": ("SUCCESS", 0, False),
+                                 "ZERO_INDET": ("INDETERMINATE", 0, False), "BLOCKED": ("BLOCKED", 1, False),
                                  "FAILURE": ("FAILURE", 2, True)}[behaviour]
         write_run(self.root, path_run_id, verdict, clicks, dead)
         set_phase("judge")
@@ -265,7 +266,51 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(r["counts"]["reached"], 1)
         self.assertEqual(r["counts"]["not_reached"], 1)
         self.assertEqual(r["counts"]["no_navigation"], 1)
-        self.assertEqual(r["headline"], "과제 3개 중 1개 도달")  # 분류별 수는 칩이 보여 준다(중복 제거, D-023)
+        # D-104: 시작 페이지에서 독립 판정이 SUCCESS로 본 과제도 성공 기준 충족이다(클릭 수가 아니라 판정 결과로 센다)
+        self.assertEqual(r["headline"], "과제 3개 중 2개가 성공 기준을 충족했습니다")
+
+    def test_shared_record_shape_summary_is_one_aggregation(self):
+        """공유 기록 재현(D-104, 2026-12-05 삼성 리포트와 같은 모양): 이동 후 충족 1 · 시작 페이지에서 충족 1 · 미충족 1.
+        상단 문구·숫자·막대·칩·화면 낭독기 설명·과제별 표시가 모두 같은 집계에서 나온다."""
+        diag = self.run_all({"T-001": "FAILURE", "T-002": "SUCCESS", "T-004": "ZERO"})
+        r = diagnosis.build_report(self.root, diag)
+        sm = r["summary"]
+        self.assertEqual((sm["total"], sm["met"]), (3, 2))
+        self.assertEqual(r["headline"], "과제 3개 중 2개가 성공 기준을 충족했습니다")
+        self.assertEqual([(c["label"], c["n"]) for c in sm["chips"]],
+                         [("이동 후 충족", 1), ("시작 페이지에서 충족", 1), ("미충족", 1)])
+        self.assertEqual(sm["bar"], {"ok": 2, "no": 1, "hold": 0, "mute": 0})
+        self.assertEqual(sm["aria"], "과제 3개 중 성공 기준 충족 2개. 이동 후 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개")
+        by = {row["task"]["task_id"]: row for row in r["rows"]}
+        self.assertEqual((by["T-001"]["kind_text"], by["T-002"]["kind_text"], by["T-004"]["kind_text"]),
+                         ("미충족", "이동 후 충족", "시작 페이지에서 충족"))
+        # 세부 기록은 그대로: 원래 분류(kind) 수와 판정 코드
+        self.assertEqual((r["counts"]["reached"], r["counts"]["not_reached"], r["counts"]["no_navigation"]), (1, 1, 1))
+
+    def test_summary_keeps_undetermined_blocked_and_error_apart(self):
+        """판정 불가·안전 정책 중단·수행 오류는 충족으로도 미충족으로도 세지 않는다. 클릭 0회라도 판정이 없으면 충족이 아니다."""
+        diag = self.run_all({"T-001": "ZERO_INDET", "T-002": "FAILURE", "T-004": "raise"})
+        r = diagnosis.build_report(self.root, diag)
+        sm = r["summary"]
+        self.assertEqual((sm["total"], sm["met"]), (3, 0))
+        keys = {c["key"]: (c["n"], c["tone"]) for c in sm["chips"]}
+        self.assertEqual(keys, {"undetermined": (1, "mute"), "not_reached": (1, "no"), "error": (1, "mute")})
+        self.assertEqual(sm["bar"], {"ok": 0, "no": 1, "hold": 0, "mute": 2})
+        self.assertEqual(r["headline"], "과제 3개 중 0개가 성공 기준을 충족했습니다")
+        # 로그인·안전 정책 중단은 노란 칸으로 따로 센다(충족·미충족 어느 쪽도 아님)
+        b = diagnosis.report_summary({"blocked": 1, "met_after_move": 1})
+        self.assertEqual((b["met"], b["bar"]["hold"], b["chips"][-1]["label"]), (1, 1, "로그인·안전 정책으로 멈춤"))
+
+    def test_outcome_bucket_needs_success_verdict_for_start_page(self):
+        self.assertEqual(diagnosis.outcome_bucket("no_navigation", "SUCCESS"), "met_on_start")
+        self.assertEqual(diagnosis.outcome_bucket("no_navigation", "NONE"), "start_unjudged")
+        self.assertEqual(diagnosis.outcome_bucket("no_navigation", None), "start_unjudged")
+        self.assertEqual(diagnosis.outcome_bucket("reached", "SUCCESS"), "met_after_move")
+        for k in ("not_reached", "blocked", "undetermined", "missing", "error", "skipped", "interrupted", "rejected"):
+            self.assertEqual(diagnosis.outcome_bucket(k, "FAILURE"), k)
+            self.assertIn(k, diagnosis.SUMMARY_TEXT)
+        sm = diagnosis.report_summary({"start_unjudged": 1, "met_on_start": 0})
+        self.assertEqual((sm["total"], sm["met"], sm["bar"]["mute"]), (1, 0, 1))
 
     def test_top_issues_order_measured_first(self):  # AC-5
         diag = self.run_all({"T-001": "SUCCESS", "T-002": "FAILURE", "T-004": "ZERO"})

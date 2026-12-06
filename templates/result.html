@@ -26,9 +26,9 @@
     <p class="verdict-title" id="verdict-title">{{ v.title }}</p>
     <p class="verdict-explain">{{ v.explain }}</p>
     {% if not v.navigation_required %}
-    <p class="verdict-flag" data-testid="no-navigation">{% if v.zero_click_confirmed %}시작 화면에서 이미 목표 상태였습니다(클릭 0회).{% else %}에이전트가 클릭 없이 시작 화면에서 완료를 선언했습니다(독립 확인 전).{% endif %} 길찾기를 시험한 결과가 아니므로 마찰 점수를 내지 않았습니다.</p>
+    <p class="verdict-flag" data-testid="no-navigation">{% if v.zero_click_confirmed %}시작 페이지에서 이미 목표 상태였습니다(이동 없이 확인, 클릭 0회).{% else %}AI가 다른 곳으로 이동하지 않고 시작 페이지에서 끝냈습니다(성공 여부는 아직 따로 확인하지 않음).{% endif %} 다른 페이지로 찾아가는 길을 시험한 것이 아니어서 이동이 얼마나 어려웠는지는 점수로 내지 않았습니다.</p>
     {% endif %}
-    <p class="verdict-sub">에이전트 자기 판정: {{ r.executor.status_text }}</p>
+    <p class="verdict-sub">과제를 수행한 AI 스스로는 ‘{{ r.executor.status_text }}’ — 성공 여부는 위처럼 따로 판단합니다.</p>
   </div>
   {% if v.criteria %}
   <div class="criteria-wrap">

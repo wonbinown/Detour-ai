@@ -22,10 +22,10 @@ FAKE_MODELS = {"fake-deterministic"}
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 VERDICT_TEXT = {
-    "SUCCESS": ("목표 도달", "독립 판정자가 도착 화면의 글자 기록에서 성공 기준을 확인했습니다."),
-    "FAILURE": ("도달하지 못함", "도착 화면에서 성공 기준을 확인하지 못했습니다."),
+    "SUCCESS": ("목표 도달", "성공 기준을 따로 받은 AI가 도착한 페이지의 글자에서 기준을 확인했습니다."),
+    "FAILURE": ("도달하지 못함", "도착한 페이지의 글자에서 성공 기준을 찾지 못했습니다. 아래 ‘지나간 길’에서 AI가 어디까지 갔는지 볼 수 있습니다."),
     "BLOCKED": ("안전 정책으로 중단", "로그인·결제·제출처럼 이 서비스가 하지 않는 행동이 필요해 멈췄습니다."),
-    "INDETERMINATE": ("판정 불가", "화면 근거만으로는 성공 여부를 정할 수 없었습니다."),
+    "INDETERMINATE": ("판정 불가", "페이지 글자만으로는 성공했는지 판단할 근거가 부족했습니다. 사이트가 잘못됐다는 뜻은 아닙니다."),
 }
 # BLOCKED는 멈춘 이유를 나눠 쓴다(D-043): 정책이 클릭을 막음 / 도착 화면이 로그인 화면.
 BLOCKED_TEXT = {
@@ -73,8 +73,10 @@ EFFECT_TEXT = {
     "scroll_end": "더 움직이지 않음",
     "went_back": "이전 페이지로",
     "no_history": "돌아갈 기록 없음",
+    "finish_held": "근거가 부족해 완료 보류",
 }
-NAV_LABEL = {"scroll_down": "아래로 스크롤", "scroll_up": "위로 스크롤", "go_back": "이전 페이지로 돌아감"}  # D-102
+NAV_LABEL = {"scroll_down": "아래로 스크롤", "scroll_up": "위로 스크롤", "go_back": "이전 페이지로 돌아감",  # D-102
+             "finish_held": "완료라고 판단했지만 근거가 부족해 계속 확인"}  # D-104
 
 # 과제 선택 화면의 검증 사유(task_validator 코드 → 사용자 문구)
 VALIDATION_TEXT = {
@@ -476,15 +478,15 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
 
     if not verdict["navigation_required"]:
         if verdict["zero_click_confirmed"]:
-            title = "목표가 시작 화면에 이미 있습니다"
-            evidence = "에이전트가 한 번도 클릭하지 않고 완료를 선언했고, 독립 판정도 시작 화면에서 성공 기준을 확인했습니다."
+            title = "찾던 내용이 시작 페이지에 이미 있습니다"
+            evidence = "AI가 다른 곳으로 이동하지 않고 끝냈고, 성공 여부를 따로 판단한 AI도 시작 페이지의 글자에서 성공 기준을 확인했습니다."
         else:
-            title = "에이전트가 시작 화면에서 바로 완료를 선언했습니다"
-            evidence = "에이전트가 한 번도 클릭하지 않고 완료를 선언했습니다. 독립 판정 기록이 없어 확인되지 않았습니다."
+            title = "AI가 시작 페이지에서 바로 끝냈습니다"
+            evidence = "AI가 다른 곳으로 이동하지 않고 끝냈습니다. 성공 여부를 따로 판단한 기록이 없어 아직 확인되지 않았습니다."
         findings.append(_finding(
             title, evidence,
-            "시작 화면에서 바로 목표를 이룰 수 있다는 뜻일 수 있지만, 길찾기를 시험한 결과는 아닙니다.",
-            "사이트의 첫 화면 주소로 다시 분석하면, 사용자가 이 화면까지 찾아오는 길을 평가할 수 있습니다.",
+            "시작 페이지 안에 답이 있다는 뜻입니다. 다만 다른 페이지로 찾아가는 길을 시험한 결과는 아닙니다.",
+            "사이트의 첫 화면 주소로 다시 진단하면, 사용자가 이 페이지까지 찾아오는 길도 함께 볼 수 있습니다.",
             "method", "zero_click"))
         return findings
 
@@ -687,20 +689,21 @@ def build_summary(view: dict) -> dict:
                               + b["steps_of"]["repeated"] + b["steps_of"]["blocked"]))
     rows = []
     finished = ex["status"] in EXECUTION_OK
-    rows.append({"key": "run", "label": "실행", "tone": "ok" if finished else "warn",
-                 "value": (f"끝까지 실행함 (에이전트 자기 판단: {ex['status_text']})" if finished
+    rows.append({"key": "run", "label": "수행", "tone": "ok" if finished else "warn",
+                 "value": (f"끝까지 수행함 (수행한 AI 스스로는 ‘{ex['status_text']}’)" if finished
                            else f"도중에 멈춤: {ex['status_text']}" if ex["status_text"] else "실행 종료 상태 기록 없음(이전 버전 실행)"),
                  "href": "#journey-title"})
     judged = v["code"] in ("SUCCESS", "FAILURE", "BLOCKED")
-    rows.append({"key": "judged", "label": "판정", "tone": "ok" if judged else "warn",
-                 "value": "판정 근거 확보" if judged else ("판정 불가: 화면 근거가 부족함" if v["code"] == "INDETERMINATE"
-                                                    else "독립 판정 기록 없음"),
+    rows.append({"key": "judged", "label": "성공 여부 판단", "tone": "ok" if judged else "warn",
+                 "value": "다른 AI가 페이지 글자를 보고 판단함" if judged
+                 else ("판정 불가: 페이지 글자만으로는 근거가 부족함" if v["code"] == "INDETERMINATE"
+                       else "따로 판단한 기록 없음"),
                  "href": "#verdict-title"})
-    reached = {"SUCCESS": ("목표 도달", "ok"), "FAILURE": ("도달하지 못함", "no"),
+    reached = {"SUCCESS": ("성공 기준 충족", "ok"), "FAILURE": ("성공 기준 미충족", "no"),
                "BLOCKED": (f"{v.get('title') or VERDICT_TEXT['BLOCKED'][0]} — 시험하지 못함", "warn")}.get(v["code"], ("알 수 없음", "muted"))
     if not v["navigation_required"]:
-        reached = ("이동 없이 시작 화면에서 가능", "muted")
-    rows.append({"key": "reached", "label": "목표 도달", "tone": reached[1], "value": reached[0], "href": "#verdict-title"})
+        reached = ("시작 페이지에서 확인됨(이동 없음)", "muted")
+    rows.append({"key": "reached", "label": "결과", "tone": reached[1], "value": reached[0], "href": "#verdict-title"})
     rows.append({"key": "observed", "label": "관찰된 문제", "tone": "no" if first_signal else "muted",
                  "value": (f"걸림돌 신호가 있는 단계 {len(first_signal)}개" if first_signal else "기록된 걸림돌 신호 없음"),
                  "href": f"#step-{first_signal[0]}" if first_signal else "#behavior-title"})
@@ -709,7 +712,7 @@ def build_summary(view: dict) -> dict:
         rows.append({"key": "cause", "label": "추정 원인", "tone": "warn",
                      "value": f"{CAUSE_KIND_TEXT[kind]}: {cause['title']} (규칙 기반, 확신도 {cause['confidence']})",
                      "href": "#findings-title", "kind": kind})
-    rows.append({"key": "next", "label": "다음 행동", "tone": "attention", **_next_action(v, ex, cause, first_signal)})
+    rows.append({"key": "next", "label": "다음에 할 일", "tone": "attention", **_next_action(v, ex, cause, first_signal)})
     return {"rows": rows, "finished": finished, "judged": judged}
 
 
@@ -882,7 +885,7 @@ def run_states(run: dict, verdict: dict | None = None) -> dict:
     elif kind == "reached":
         met = _first(criteria, "yes")
         if not verdict["navigation_required"]:
-            summary = "시작 화면에서 이미 목표 상태였습니다(클릭 0회)."
+            summary = "시작 페이지에서 이미 목표 상태였습니다(이동 없이 확인, 클릭 0회)."
         else:
             summary = f"성공 기준 ‘{met}’을 도착 화면에서 확인했습니다." if met else "독립 판정에서 도달을 확인했습니다. 판정 근거 확인 필요."
     elif kind == "not_reached":
@@ -904,7 +907,7 @@ def run_states(run: dict, verdict: dict | None = None) -> dict:
 
 # /runs 결과 필터: 판정 코드와 실행 종료 상태를 사용자가 고르는 말로 묶는다. 실행 오류는 판정과 별개 축이다.
 RESULT_FILTERS = {"reached": "목표 도달", "not_reached": "도달하지 못함", "blocked": "로그인·안전 정책으로 중단",
-                  "undetermined": "판정 불가·판정 없음", "no_navigation": "이동 없이 가능", "error": "실행 오류"}
+                  "undetermined": "판정 불가·판정 없음", "no_navigation": "시작 페이지에서 끝남", "error": "실행 오류"}
 RUNS_PER_PAGE = 20
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 

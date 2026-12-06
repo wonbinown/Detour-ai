@@ -191,7 +191,13 @@ def respond(system_prompt: str, user_prompt: str, schema: dict) -> dict:
     if "task_candidates" in props:
         return _discover_tasks(user_prompt)
     if "action" in props:
-        return _decide_step(user_prompt)
+        d = _decide_step(user_prompt)
+        if "evidence" in props:  # D-104: 완료할 때 화면 본문에서 가장 긴 문구를 근거로 붙인다(내용은 의미 없음)
+            m = re.search(r"지금 화면에 보이는 본문 글자: (.*)", user_prompt)
+            lines = sorted([t.strip() for t in (m.group(1).split(" | ") if m else []) if t.strip() and t.strip() != "없음"], key=len, reverse=True)
+            d["evidence"] = ([{"target": "[FAKE] 과제 대상", "kind": "fact", "quotes": lines[:1]}]
+                             if d["action"] == "finish_success" and lines else [])
+        return d
     if "success_criteria" in props:
         return _success_criteria(user_prompt)
     if "criteria" in props:

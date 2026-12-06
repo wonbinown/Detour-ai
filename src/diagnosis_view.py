@@ -28,7 +28,7 @@ STAGES = [("observe", "첫 화면 관찰"), ("discover", "과제 후보 찾기")
 
 VALIDATION_TEXT = {
     **result_view.VALIDATION_TEXT,
-    "likely_met_on_start_page": "시작 화면에서 이미 이룰 수 있어 보입니다. 켜면 길찾기 평가가 되지 않을 수 있습니다",
+    "likely_met_on_start_page": "시작 페이지에 이미 답이 있어 보입니다. 켜면 다른 페이지로 찾아가는 길은 평가되지 않을 수 있습니다",
     "criteria_from_validator": "과제 세트에서 고친 과제라 성공 기준이 없습니다. 진단을 시작할 때 새로 만듭니다(이 과제만 이전 버전과 같은 조건이 아님)",
 }
 

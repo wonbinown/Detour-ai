@@ -75,6 +75,18 @@ NAV_PROMPT = """
 - "scroll_end"(더 움직이지 않음)·"no_history"(돌아갈 기록 없음) 결과가 나왔다면 같은 행동을 되풀이하지 마라.
 - 같은 두 페이지 사이를 오가거나, 이미 시도한 요소를 다시 고르면 실행이 멈춘다. "이 주소에서 이미 시도한 요소"는 피하고
   아직 시도하지 않은 근거 있는 후보를 고르거나 finish_failure를 선택하라.
+
+## 완료 근거(evidence) — finish_success를 고를 때 반드시 채운다
+- 과제가 확인하라고 한 대상마다 하나씩 {"target": 대상, "kind": "list" 또는 "fact", "quotes": [화면 문구]}를 적는다.
+- quotes는 아래 "본문 글자" 또는 clickable_elements에 실제로 있는 문구를 한 글자도 바꾸지 않고 옮긴다.
+- "list": 상품·글·항목 목록을 찾아보거나 둘러보는 과제. 메뉴·탭·제목 이름(예: '추천 제품', '특가')만으로는 안 된다.
+  목록 안의 실제 항목 이름(상품명, 글 제목 등)을 2개 이상 인용한다. 항목이 아직 안 보이면 그 메뉴를 누르거나 그 영역으로
+  scroll_down 한 뒤 다시 판단한다.
+- "fact": 정보·조건·혜택·안내를 확인하는 과제. 대상과 내용을 설명하는 구체적인 문구(예: 조건·금액·기간이 들어간 문장)가
+  이미 보이면 그 문구 하나로 완료할 수 있다. 일부러 스크롤하거나 클릭할 필요는 없다.
+- 확인하지 못한 것을 확인했다고 적지 마라. 근거 문구를 찾을 수 없으면 계속 탐색하거나 finish_failure를 고른다.
+- 근거가 부족하면 완료가 보류되고, 두 번 보류되면 실행이 멈춘다.
+- click·scroll·go_back·finish_failure일 때 evidence는 빈 배열 []로 둔다.
 """
 
 # 프롬프트에 넣는 페이지 텍스트 한 칸의 최대 길이. 긴 텍스트로 지시를 숨기는 것을 줄이고
@@ -112,6 +124,7 @@ def build_step_user_prompt(
     headings: list,
     prior_steps: list,
     nav: bool = False,
+    content: list | None = None,
 ) -> str:
     lines = [
         f"목표 Task: {task}",
@@ -124,6 +137,13 @@ def build_step_user_prompt(
         lines.append("현재 페이지의 주요 제목(본문 근거, 참고용): " + " / ".join(_clip(h) for h in headings))
     else:
         lines.append("현재 페이지의 주요 제목(본문 근거, 참고용): 없음")
+    if nav and content is not None:  # D-104: 본문 글자(지금 화면 안 / 스크롤해야 보임)
+        from .screen_privacy import redact_text
+
+        now = [redact_text(c["text"]) for c in content if c.get("in_viewport")]
+        later = [redact_text(c["text"]) for c in content if not c.get("in_viewport")]
+        lines.append("지금 화면에 보이는 본문 글자: " + (" | ".join(_clip(t) for t in now) if now else "없음"))
+        lines.append("스크롤해야 보이는 본문 글자(일부): " + (" | ".join(_clip(t) for t in later) if later else "없음"))
     lines.append("PAGE_DATA>>>")
 
     if prior_steps:
@@ -153,6 +173,10 @@ def build_step_user_prompt(
                         if s.get("action") == "click" and s.get("url") == url})
         if tried:
             lines.append("이 주소에서 이미 시도한 요소(다시 고르지 말 것): " + ", ".join(_clip(t) for t in tried))
+        held = (prior_steps[-1].get("outcome") or {}) if prior_steps else {}
+        if held.get("action_effect") == "finish_held":
+            lines.append("직전 완료 선언은 근거가 부족해 보류됐습니다: " + "; ".join(held.get("held_reasons") or [])
+                         + ". 관련 메뉴를 누르거나 그 영역으로 스크롤해 실제 항목을 확인한 뒤 다시 판단하라. 확인할 수 없으면 finish_failure.")
         if prior_steps and (prior_steps[-1].get("outcome") or {}).get("action_effect") in ("scrolled", "scroll_end", "went_back", "no_history"):
             o = prior_steps[-1]["outcome"]
             lines.append(f"직전 {prior_steps[-1]['action']}의 결과: {o['action_effect']}"

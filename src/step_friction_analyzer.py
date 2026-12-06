@@ -725,11 +725,11 @@ def build_summary(
     parts.append(OUTCOME_SENTENCE.get(executor_status or "", f"실행 상태: {executor_status}."))
 
     if overall.get("composite_status") == "withheld_no_navigation_required":
-        state = ("시작 화면에서 이미 목표 상태였다(클릭 0회, 독립 판정 확인)." if judge_verdict == "SUCCESS"
-                 else "에이전트가 클릭 없이 시작 화면에서 완료를 선언했다(독립 확인 전).")
+        state = ("시작 페이지에서 이미 목표 상태였다(클릭 0회, 독립 판정 확인)." if judge_verdict == "SUCCESS"
+                 else "에이전트가 클릭 없이 시작 페이지에서 완료를 선언했다(독립 확인 전).")
         parts.append(
             f"{state} 이동이 없었으므로 경로 마찰은 측정하지 않았다. "
-            "탐색 과제로 쓰려면 시작 화면에서 바로 보이지 않는 목표를 골라야 한다."
+            "탐색 과제로 쓰려면 시작 페이지에 없는 목표를 골라야 한다."
         )
         return " ".join(parts)
 

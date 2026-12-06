@@ -96,7 +96,7 @@ class ResultViewTest(unittest.TestCase):
         _write_run(self.root, "20261029T000000Z_zero", clicks=0)
         body = self.client.get("/runs/20261029T000000Z_zero").data.decode("utf-8")
         self.assertIn('data-testid="no-navigation"', body)
-        self.assertIn("시작 화면에서 이미 목표 상태", body)
+        self.assertIn("시작 페이지에서 이미 목표 상태", body)
         self.assertNotIn("big-score", body)
 
     def test_unknown_or_unsafe_run_id_is_404(self):
@@ -115,7 +115,7 @@ class FindingsTest(unittest.TestCase):
     def test_zero_click_gives_only_method_note(self):
         f = result_view.build_findings({"steps": []}, self._verdict(nav=False), None, {"steps": []})
         self.assertEqual([x["basis"] for x in f], ["method"])
-        self.assertIn("시작 화면에 이미", f[0]["title"])
+        self.assertIn("시작 페이지에 이미", f[0]["title"])
 
     def test_dead_click_and_backtracking_are_measured_from_steps(self):
         click = lambda no, url, text, effect: {"step_no": no, "url": url, "action": "click",  # noqa: E731

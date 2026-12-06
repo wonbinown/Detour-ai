@@ -50,7 +50,7 @@
   <div class="xv-sec-head"><h2 id="xp-mine-h">내 진단 {{ mine.count }}건 <span class="xv-pill">나만 보임</span></h2></div>
   <ul class="xp-reports">{% for r in mine.rows %}
     <li class="xp-report">
-      <div class="xp-report-head"><p class="xp-meta">실행일 {{ r.date }} · {{ r.status_text }}{% if r.done %} · 과제 {{ r.done }}개 중 도달 {{ r.reached }}{% endif %} · {{ '공개함' if r.public else '비공개' }}</p></div>
+      <div class="xp-report-head"><p class="xp-meta">실행일 {{ r.date }} · {{ r.status_text }}{% if r.done %} · 과제 {{ r.done }}개 중 성공 기준 충족 {{ r.reached }}개{% endif %} · {{ '공개함' if r.public else '비공개' }}</p></div>
       {% if r.tasks %}<ul class="xp-report-tasks">{% for t in r.tasks %}<li><a class="xp-task" href="{{ t.url }}"><span class="xp-task-goal">{{ t.goal }}</span><span class="xp-verdict kind-{{ t.kind }}">{{ t.kind_text }}</span></a></li>{% endfor %}</ul>
       {% else %}<p class="me-help">아직 수행을 마친 과제가 없습니다.</p>{% endif %}
       <div class="xp-report-acts"><a class="me-btn" href="{{ r.url }}">진단 리포트</a>

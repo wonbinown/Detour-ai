@@ -114,7 +114,7 @@
 <section class="xv-mine" aria-labelledby="xp-mine-h" data-testid="explore-mine">
   <div class="xv-sec-head"><h2 id="xp-mine-h">내가 진단한 사이트 <span class="xv-n">{{ mine|length }}</span></h2><p>나에게만 보입니다. 리포트 아래 ‘커뮤니티’에서 공개하면 다른 사람도 볼 수 있습니다.</p></div>
   <ul class="xv-mine-list">{% for key, m in mine.items() %}<li><a href="{{ url_for('explore_site', host=key) }}"><b>{{ m.host }}</b>
-    <span>진단 {{ m.count }}건 · 최근 {{ m.latest.date }} · {% if m.latest.done %}과제 {{ m.latest.done }}개 중 도달 {{ m.latest.reached }}{% else %}{{ m.latest.status_text }}{% endif %}{% if m.latest.public %} · 공개함{% endif %}</span></a></li>{% endfor %}</ul>
+    <span>진단 {{ m.count }}건 · 최근 {{ m.latest.date }} · {% if m.latest.done %}과제 {{ m.latest.done }}개 중 성공 기준 충족 {{ m.latest.reached }}개{% else %}{{ m.latest.status_text }}{% endif %}{% if m.latest.public %} · 공개함{% endif %}</span></a></li>{% endfor %}</ul>
 </section>
 {% endif %}
 

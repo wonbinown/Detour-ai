@@ -162,7 +162,7 @@ class DiagnosisE2ETest(unittest.TestCase):
             rows = page.locator("[data-testid=task-results] .result-row")
             self.assertEqual(rows.count(), 3)
             self.assertGreaterEqual(page.locator("[data-testid=task-results] .tag", has_text="직접 작성").count(), 2)
-            self.assertIn("검수 0/3", page.inner_text("[data-testid=report]"))
+            self.assertIn("사람이 확인한 과제는 3개 중 0개", page.inner_text("[data-testid=report]"))
             self.shot(page, "13_report")
 
             # 5. 먼저 볼 문제 → 해당 과제 상세의 발견 항목으로 이동
@@ -184,7 +184,7 @@ class DiagnosisE2ETest(unittest.TestCase):
             self.shot(page, "14_task_review")
             page.click(".pager a.btn.solid")
             page.wait_for_selector("[data-testid=report]")
-            self.assertIn("검수 1/3", page.inner_text("[data-testid=report]"))
+            self.assertIn("사람이 확인한 과제는 3개 중 1개", page.inner_text("[data-testid=report]"))
 
             # 7. 홈 목록에 결과 요약과 검수 집계가 보인다
             page.click(".sidebar .appnav a[href='/diagnoses']")  # D-042: 사이드바 '진단'은 작업 공간 안의 진단 화면

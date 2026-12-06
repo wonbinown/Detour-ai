@@ -97,8 +97,69 @@ def nav_step_mode() -> str:
     return "separate" if os.environ.get("DETOUR_DIAGNOSIS_STEP_MODE", "").strip().lower() == "separate" else "shared"
 
 
+EVIDENCE_SCHEMA = {"type": "array", "items": {"type": "object", "properties": {
+    "target": {"type": "string"}, "kind": {"type": "string", "enum": ["list", "fact"]},
+    "quotes": {"type": "array", "items": {"type": "string"}}}, "required": ["target", "kind", "quotes"]}}
+FINISH_HOLD_LIMIT = 2          # 근거 부족으로 완료를 보류한 횟수가 이만큼이면 '미충족'으로 끝낸다(기존 단계·시간 한도 안)
+
+
 def decision_schema(actions) -> dict:
-    return {**STEP_DECISION_SCHEMA, "properties": {**STEP_DECISION_SCHEMA["properties"], "action": {"type": "string", "enum": list(actions)}}}
+    """탐색 확장(D-102) 결정 스키마. D-104: 완료를 선언할 때 확인한 대상별 화면 문구(evidence)를 함께 받는다."""
+    return {**STEP_DECISION_SCHEMA,
+            "properties": {**STEP_DECISION_SCHEMA["properties"], "action": {"type": "string", "enum": list(actions)},
+                           "evidence": EVIDENCE_SCHEMA},
+            "required": STEP_DECISION_SCHEMA["required"] + ["evidence"]}
+
+
+def _norm_text(s) -> str:
+    return re.sub(r"\s+", "", str(s or "")).lower()
+
+
+def check_finish_evidence(decision: dict, observation: dict, title: str = "") -> tuple:
+    """완료 선언의 근거를 화면 기록과 대조한다(D-104). 돌려주는 값: (통과 여부, 보류 이유 목록, 대상별 기록).
+    - 인용은 이번 단계에 관찰한 글자(요소 이름·본문 블록·제목)에 있어야 한다. 화면 안인지 스크롤해야 보이는지도 남긴다.
+    - list(목록을 찾아보는 과제): 메뉴·탭·페이지 안 이동 링크·제목이 아닌 항목 문구가 2개 이상 있어야 한다.
+    - fact(정보를 확인하는 과제): 메뉴·탭 이름이나 짧은 제목이 아닌 10자 이상 구체 문구가 하나 있으면 된다.
+    클릭 수·스크롤 여부는 조건이 아니다. 사이트별 문구는 쓰지 않는다."""
+    elements = observation.get("elements") or []
+    content = observation.get("content") or []
+    headings = observation.get("headings") or []
+    nav_labels = {_norm_text(e.get("text") or e.get("aria_label")) for e in elements if e.get("nav_like")}
+    heading_texts = {_norm_text(h) for h in headings} | {_norm_text(c["text"]) for c in content if c.get("heading")}
+    pool = []  # (정규화 글자, 화면 안 여부)
+    for e in elements:
+        for v in (e.get("text"), e.get("aria_label"), e.get("name_hint")):
+            if v:
+                pool.append((_norm_text(v), bool(e.get("in_viewport"))))
+    pool += [(_norm_text(c["text"]), bool(c.get("in_viewport"))) for c in content]
+    pool += [(_norm_text(h), True) for h in headings] + [(_norm_text(title), True)]
+    items = [i for i in (decision.get("evidence") or []) if isinstance(i, dict)]
+    problems, record = [], []
+    if not items:
+        return False, ["완료 근거(확인한 대상과 화면 문구)를 적지 않았습니다"], []
+    for it in items:
+        target, kind = str(it.get("target") or "").strip()[:60] or "대상", it.get("kind")
+        quotes = [str(q).strip() for q in it.get("quotes") or [] if str(q).strip()]
+        found = []
+        for q in dict.fromkeys(quotes):
+            nq = _norm_text(q)
+            hits = [vis for txt, vis in pool if nq and len(nq) >= 2 and nq in txt]
+            if not hits:
+                problems.append(f"'{q[:40]}'는 이번 화면 기록에 없습니다")
+                continue
+            label = nq in nav_labels or (nq in heading_texts and (kind == "list" or len(nq) <= 15))
+            found.append({"quote": q[:100], "visible_now": any(hits), "label_only": label})
+        content_q = [f for f in found if not f["label_only"]]
+        if kind == "list":
+            ok = len({_norm_text(f["quote"]) for f in content_q}) >= 2
+            if not ok:
+                problems.append(f"'{target}': 메뉴·탭·제목 이름이 아닌 실제 항목 문구(예: 항목 이름) 2개 이상이 필요합니다")
+        else:
+            ok = any(len(_norm_text(f["quote"])) >= 10 for f in content_q)
+            if not ok:
+                problems.append(f"'{target}': 메뉴·제목 이름이 아닌 구체적인 내용 문구가 필요합니다")
+        record.append({"target": target, "kind": kind if kind in ("list", "fact") else "fact", "ok": ok, "quotes": found})
+    return not problems and all(r["ok"] for r in record), problems, record
 
 # 실제 DOM 요소와 이번 Step의 element_id를 1:1로 연결하기 위한 임시 속성 이름.
 # 매 Step 관찰 시작 시 이전 값은 지우고 새로 부여한다 — 서버로 전송되지 않고
@@ -290,9 +351,16 @@ _STEP_OBSERVE_JS = r"""
     const elementId = 'E-' + String(counter).padStart(4, '0');
     el.setAttribute(ATTR, elementId);
 
+    // D-104: 메뉴·탭·페이지 안 이동 링크인지(완료 근거로 이름만 인용하는 것을 막을 때 쓴다)
+    const roleAttr = (el.getAttribute('role') || '').toLowerCase();
+    const hrefAttr = tag === 'a' ? (el.getAttribute('href') || '').trim().toLowerCase() : '';
+    const navLike = !!el.closest('nav, header, [role=navigation], [role=tablist], [role=menubar], [role=menu]')
+      || ['tab', 'menuitem'].includes(roleAttr) || hrefAttr.startsWith('javascript:') || (hrefAttr.startsWith('#') && hrefAttr.length <= 40);
+
     elements.push({
       element_id: elementId,
       tag: tag,
+      nav_like: navLike,
       role: estimateRole(tag, inputType, el.getAttribute('role')),
       text: text,
       aria_label: ariaLabel,
@@ -318,9 +386,31 @@ _STEP_OBSERVE_JS = r"""
     if (t) headings.push(t.slice(0, 120));
   }
 
+  // D-104: 본문 글자 블록. 글자를 직접 가진 요소의 글자(최대 100자), 지금 화면 안(in_viewport)인지 함께 남긴다.
+  // 화면 안 블록을 먼저(최대 80개), 그다음 스크롤해야 보이는 블록(최대 60개). 입력칸 값은 읽지 않는다.
+  const content = [];
+  const seenText = new Set();
+  const inView = [], below = [];
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(), k = 0; n && k < 20000; n = walker.nextNode(), k++) {
+    if (n.textContent.replace(/\s+/g, '').length < 2) continue;
+    const el = n.parentElement;
+    if (!el) continue;
+    const t0 = el.tagName.toLowerCase();
+    if (['script', 'style', 'noscript', 'textarea', 'select', 'option', 'input'].includes(t0)) continue;
+    if (!isVisible(el)) continue;
+    const t = collapseText(el.innerText || n.textContent).slice(0, 100);
+    if (t.length < 2 || seenText.has(t)) continue;
+    seenText.add(t);
+    const r = el.getBoundingClientRect();
+    const item = { text: t, in_viewport: inViewport(r), heading: /^h[1-6]$/.test(t0) };
+    (item.in_viewport ? inView : below).push(item);
+    if (inView.length >= 80 && below.length >= 60) break;
+  }
+  content.push(...inView.slice(0, 80), ...below.slice(0, 60));
   // 자동화 차단 화면 감지용 본문 앞부분(D-064). 기록·프롬프트에는 넣지 않는다.
   const textHead = collapseText(document.body ? (document.body.innerText || '').slice(0, 2000) : '');
-  return { elements: elements, headings: headings, text_head: textHead };
+  return { elements: elements, headings: headings, content: content, text_head: textHead };
 }
 """
 
@@ -355,10 +445,24 @@ def safe_screenshot(page) -> bytes:
 _FINAL_STATE_JS = r"""
 () => {
   const text = (document.body ? document.body.innerText : '') || '';
+  // D-104: 마지막 화면(스크롤한 위치)에 보이던 글자. 페이지 전체 글자 앞에 붙여, 아래로 스크롤해 닿은 내용도 판정자가 보게 한다
+  const seen = new Set(), vis = [];
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(), k = 0; n && k < 20000; n = walker.nextNode(), k++) {
+    const el = n.parentElement;
+    if (!el || n.textContent.replace(/\s+/g, '').length < 2) continue;
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'SELECT', 'OPTION'].includes(el.tagName)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || r.bottom < 0 || r.top > innerHeight) continue;
+    const t = (el.innerText || n.textContent).replace(/\s+/g, ' ').trim();
+    if (t && !seen.has(t)) { seen.add(t); vis.push(t); }
+  }
+  const viewportText = vis.join('\n');
   const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
     .map((h) => (h.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 20);
   return {
     text: text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(),
+    viewport_text: viewportText.slice(0, 2500),
     headings: headings,
     has_password_input: !!document.querySelector('input[type="password"]'),
   };
@@ -366,7 +470,7 @@ _FINAL_STATE_JS = r"""
 """
 
 
-def capture_final_state(page, run_dir: Path, project_root: Path) -> dict:
+def capture_final_state(page, run_dir: Path, project_root: Path, viewport_first: bool = False) -> dict:
     """Judge용 최종 상태(URL·제목·보이는 본문 텍스트 일부·스크린샷). 실패해도 실행 결과를
     망치지 않도록 예외를 삼키고 captured=False로 남긴다(Judge는 이 경우 INDETERMINATE)."""
     try:
@@ -374,6 +478,8 @@ def capture_final_state(page, run_dir: Path, project_root: Path) -> dict:
         shot = run_dir / "final.png"
         shot.write_bytes(safe_screenshot(page))
         text = data.get("text") or ""
+        if viewport_first and data.get("viewport_text"):  # D-104: 마지막 화면 글자를 앞에(같은 페이지의 실제 글자만)
+            text = "[마지막 화면에 보이던 글자]\n" + data["viewport_text"] + "\n[페이지 전체 글자]\n" + text
         return {
             "captured": True,
             "url": browser_safety.redact_url(page.url),
@@ -897,6 +1003,7 @@ def execute_path(
     free_scrolls = 0
     recent_sigs: list = []     # 최근 결정 (주소, 행동, 요소)
     step_urls: list = []       # 단계마다 관찰한 주소(왕복 감지)
+    finish_holds = 0           # D-104: 근거 부족으로 완료를 보류한 횟수
     back_stack: list = []      # 실행기가 직접 옮겨 간 주소의 이전 주소. 비어 있으면 뒤로 가지 않는다(시작 전 about:blank로 나가지 않게)
 
     started_at = datetime.now(timezone.utc).isoformat()
@@ -1006,6 +1113,7 @@ def execute_path(
                             "title": title,
                             "elements": elements,
                             "headings": headings,
+                            **({"content": observation.get("content") or []} if nav else {}),
                         },
                     )
 
@@ -1019,7 +1127,8 @@ def execute_path(
                         break
 
                     user_prompt = build_step_user_prompt(
-                        task_info["task"], url, title, elements, headings, prior_steps_for_prompt, nav=nav
+                        task_info["task"], url, title, elements, headings, prior_steps_for_prompt, nav=nav,
+                        content=observation.get("content") if nav else None,
                     )
 
                     t0 = time.perf_counter()
@@ -1072,8 +1181,8 @@ def execute_path(
                         # D-102: 클릭은 최근 4단계 안의 같은 선택도 반복으로 본다. 스크롤·뒤로 가기는 실행 뒤 효과로 판단한다
                         if action == "click" and signature in recent_sigs[-RECENT_WINDOW:]:
                             repeated = True
-                        if action in NAV_ACTIONS:
-                            repeated = False  # 연속 스크롤은 정상이다. 효과 없는 되풀이는 실행 뒤 _nav_stuck이 판단한다
+                        if action in NAV_ACTIONS or action == "finish_success":
+                            repeated = False  # 연속 스크롤은 정상이다. 효과 없는 되풀이는 실행 뒤 _nav_stuck이 판단한다. 완료는 근거 검사로 다룬다
                         step_urls.append(url)
                         if len(step_urls) >= 4 and step_urls[-1] == step_urls[-3] and step_urls[-2] == step_urls[-4] \
                                 and step_urls[-1] != step_urls[-2]:
@@ -1169,6 +1278,15 @@ def execute_path(
                             outcome["click_error_kind"] = click_error_kind(click_error)
                             outcome["click_error_text"] = (str(click_error).splitlines() or [""])[0][:200]
 
+                    finish_record, held = None, False
+                    if nav and action == "finish_success":
+                        ok, hold_reasons, finish_record = check_finish_evidence(decision, observation, title)
+                        if not ok:  # D-104: 근거가 부족하면 완료를 보류하고 이어서 확인하게 한다(이 단계는 한 단계로 센다)
+                            held, finish_holds = True, finish_holds + 1
+                            action = "finish_held"
+                            fp = _dom_fingerprint(elements)
+                            outcome = _build_action_outcome(url, url, title, title, fp, fp, popup_occurred=False, click_error=False)
+                            outcome.update(action_effect="finish_held", held_reasons=hold_reasons[:4])
                     if action in NAV_ACTIONS and loop_reason is None:
                         t0 = time.perf_counter()
                         outcome, after_shot, after_missing = _run_nav_action(page, action, url, title, elements, run_dir, step_no,
@@ -1182,7 +1300,7 @@ def execute_path(
                     total_ms = (time.perf_counter() - step_start) * 1000
                     if action == "click" and click_error is not None:
                         after_missing = "클릭이 실행되지 않았습니다"
-                    elif (action != "click" and action not in NAV_ACTIONS) or repeated or not (gate is None or gate.allowed):
+                    elif (action != "click" and action not in NAV_ACTIONS) or repeated or not (gate is None or gate.allowed):  # 보류도 화면을 바꾸지 않는다
                         after_missing = after_missing or "이 단계에서는 화면을 바꾸는 행동을 하지 않았습니다"
 
                     step_entry = {
@@ -1198,6 +1316,7 @@ def execute_path(
                         "after_missing_reason": None if after_shot else after_missing,
                         "repeated_action_detected": repeated,
                         "outcome": outcome,
+                        **({"finish_evidence": finish_record} if finish_record is not None else {}),
                         "timing": _round_timing(
                             observe_ms, llm_ms, click_ms, settle_ms, screenshot_ms,
                             outcome_check_ms, total_ms,
@@ -1209,6 +1328,11 @@ def execute_path(
 
                     if action == "finish_success":
                         status, success, stop_reason = "success", True, reason
+                        break
+                    if held and finish_holds >= FINISH_HOLD_LIMIT:
+                        status, success = "finished_failure", False
+                        stop_reason = ("완료를 선언했지만 확인한 근거가 부족해 두 번 보류했고, 더 확인하지 못해 멈췄습니다: "
+                                       + "; ".join((outcome or {}).get("held_reasons") or []))
                         break
                     if action == "finish_failure":
                         status, success, stop_reason = "finished_failure", False, reason
@@ -1227,7 +1351,7 @@ def execute_path(
                             status, success = "repeated_action_detected", False
                             stop_reason = f"step {step_no}: {nav_stop}. 같은 행동을 되풀이하지 않도록 멈췄습니다."
                             break
-                        if action in ("scroll_down", "scroll_up") and step_mode == "separate" and free_scrolls < SCROLL_FREE:
+                        if action in ("scroll_down", "scroll_up") and step_mode == "separate" and free_scrolls < SCROLL_FREE:  # 보류는 한 단계로 센다
                             free_scrolls += 1
                         else:
                             counted_steps += 1
@@ -1255,7 +1379,7 @@ def execute_path(
             if watchdog.fired:
                 final_state = {"captured": False, "error": "감시 타이머가 멈춘 브라우저를 끝내 도착 화면을 저장하지 못했습니다"}
             else:
-                final_state = capture_final_state(page, run_dir, project_root)
+                final_state = capture_final_state(page, run_dir, project_root, viewport_first=nav)
         except Exception:
             if not watchdog.fired:
                 raise
