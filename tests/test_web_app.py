@@ -450,10 +450,10 @@ class WebAppTestCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode("utf-8")
         # 지표 이름은 사용자 문구(한국어)로, 점수는 접힌 '마찰 지표' 한 곳에만 표시한다(독립 검토 2026-10-29).
-        for label in ("찾기 쉬움", "이름의 명확성", "주변 선택지와의 구분", "시각적 구분", "이동 부담"):
+        for label in ("찾기 쉬움", "이름의 명확성", "주변 선택지와의 구분", "시각적 구분", "이동 쉬움"):  # D-109: 모든 지표를 높을수록 쉬움으로
             self.assertIn(label, body)
-        self.assertIn("종합 마찰 추정", body)
-        self.assertIn('<span class="big-score">24</span>', body)
+        self.assertIn("종합 쉬움 추정", body)
+        self.assertIn('<span class="big-score">76</span>', body)
         self.assertNotIn("Estimated UX Ease", body)  # Ease는 Friction의 보수(100-x)라 중복 표시하지 않는다
         self.assertIn("heuristic_v0.1", body)
 
