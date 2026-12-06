@@ -14,7 +14,7 @@
   <p class="small">{{ r.site }}{% if r.mock %} <span class="tag tag-mock">MOCK 실행, 가짜 결과</span>{% endif %}</p>
   <h1 class="page-title goal">{{ r.goal }}</h1>
   <p class="meta">
-    <span>{{ r.started_at }} UTC</span><span>{{ r.duration_s }}초</span><span>모델 {{ r.model }}</span>
+    <span>{{ r.started_at_kst or r.started_at }}</span><span>{{ r.duration_s }}초</span>
     <a href="{{ r.start_url }}" rel="noopener noreferrer" target="_blank">시작 주소</a>
   </p>
 </header>
@@ -213,7 +213,7 @@
             <p class="gl-attr">{{ c.attribution }}</p>
           </details>
           {% else %}
-          <p class="gl-none" data-testid="no-guideline">관련 지침 없음. {{ g.none_reason }}</p>
+          {# D-109: 내용이 빈 '관련 지침 없음' 줄은 보이지 않는다 #}
           {% endfor %}
         </dd></div>
         {% endif %}
@@ -226,7 +226,7 @@
   </ol>
   {% endfor %}
   {% if r.findings | selectattr('guidelines') | list %}
-  <p class="small" data-testid="guideline-method">관련 공식 지침은 DETOUR UX 지식 자료 v0.1(WCAG 2.2·W3C COGA·GOV.UK·KRDS 원문)에서 BM25 검색으로 후보를 찾고,
+  <p class="small" data-testid="guideline-method">관련 공식 지침은 DETOUR UX 지식 자료 v0.1(WCAG 2.2·W3C COGA·GOV.UK·KRDS 원문)에서 이 발견과 맞는 후보를 찾아,
     지침의 적용 범위와 요소 종류가 맞는 것만 붙였습니다. ‘관련 지침 · 증거 부족’은 이 실행이 그 지침을 판단할 증거를 다 모으지 못했다는 뜻이며, 어떤 항목도 위반 판정이 아닙니다.</p>
   {% endif %}
   <p class="basis-legend"><span><span class="basis">측정</span>실행 기록에서 직접 센 사실</span><span><span class="basis">추정</span>계산 규칙이나 LLM의 판단</span><span><span class="basis">평가 방법</span>결과를 해석할 때의 주의점</span></p>
@@ -243,14 +243,14 @@
   {% if h %}
   <details class="heuristics" data-testid="heuristics">
     <summary>마찰 지표 <span class="sub">검증되지 않은 추정값</span></summary>
-    <p class="small">사람을 대상으로 검증한 값이 아니며, 가중치는 임의로 정했습니다(계산 방식 {{ h.version }}). 단계별 지표는 높을수록 쉽다는 뜻입니다.</p>
+    <p class="small">사람을 대상으로 검증한 값이 아니며, 가중치는 임의로 정했습니다. 모든 지표는 높을수록 쉽다는 뜻입니다.</p>
     {% if h.withheld %}
     <p class="incomplete">{{ h.withheld }}</p>
     {% elif h.friction is not none %}
-    <p class="composite"><span class="small">종합 마찰 추정(낮을수록 마찰이 적음)</span><span class="big-score">{{ h.friction }}</span></p>
+    <p class="composite"><span class="small">종합 쉬움 추정(높을수록 쉬움)</span><span class="big-score">{{ (100 - h.friction)|round|int }}</span></p>
     {% endif %}
     {% if h.navigation_effort is not none %}
-    <p class="small strong">이동 부담 {{ h.navigation_effort }} <span class="sub">행동 기록으로 계산, 높을수록 부담이 적음</span></p>
+    <p class="small strong">이동 쉬움 {{ h.navigation_effort }} <span class="sub">행동 기록으로 계산, 높을수록 쉬움</span></p>
     {% endif %}
     {% for s in h.per_step %}
     <div class="step-reasons">
@@ -271,6 +271,9 @@
     <summary>실행 기록</summary>
     <dl class="kv">
       <div><dt>실행 ID</dt><dd><code>{{ r.path_run_id }}</code></dd></div>
+      <div><dt>모델</dt><dd><code>{{ r.model }}</code></dd></div>
+      {% if r.started_at %}<div><dt>시작 시각(UTC)</dt><dd>{{ r.started_at }}</dd></div>{% endif %}
+      {% if h and h.version %}<div><dt>마찰 지표 계산 방식</dt><dd><code>{{ h.version }}</code></dd></div>{% endif %}
       <div><dt>판정 코드</dt><dd><code>{{ v.code }}</code>{% if v.method %} <code>{{ v.method }}</code>{% endif %}</dd></div>
       <div><dt>에이전트 상태</dt><dd><code>{{ r.executor.status }}</code></dd></div>
       {% if r.cause %}<div><dt>원인 분류 코드</dt><dd><code>{{ r.cause.code }}</code></dd></div>{% endif %}

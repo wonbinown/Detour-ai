@@ -11,7 +11,6 @@
       <a id="diag-url" href="{{ d.url }}" title="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.url }}</a>
       <span>{{ v.created }} 시작</span>
       {% if v.duration %}<span>수행 <span{% if v.duration_seconds is not none %} data-elapsed="{{ v.duration_seconds }}"{% endif %}>{{ v.duration }}</span></span>{% endif %}
-      {% if d.llm_calls %}<span>LLM 호출 {{ d.llm_calls }}회</span>{% endif %}
       {% if project_id %}<a href="{{ url_for('project_detail', project_id=project_id) }}" data-testid="diagnosis-project-link">이 사이트의 프로젝트</a>{% endif %}
     </p>
   </div>
@@ -29,7 +28,7 @@
       {% if s.state == 'now' %}<span class="sr">(진행 중)</span>{% elif s.state == 'done' %}<span class="sr">(완료)</span>{% endif %}</li>
     {% endfor %}
   </ol>
-  <p class="small">보통 30초에서 1분 걸립니다. 이 화면을 닫아도 준비는 계속되고, 진단 목록에서 다시 열 수 있습니다.</p>
+  <p class="small">보통 1~2분 걸립니다. 이 화면을 닫아도 준비는 계속되고, 진단 목록에서 다시 열 수 있습니다.</p>
   {% if v.observation_url %}
   <figure class="start-shot"><img src="{{ v.observation_url }}" alt="{{ d.site }} 첫 화면"><figcaption>관찰한 첫 화면</figcaption></figure>
   {% endif %}
@@ -208,7 +207,7 @@
       <div class="run-task-body">
         <p class="run-task-goal">{{ t.goal }}</p>
         <p class="run-task-status">{% if r.kind_text %}{{ r.kind_text }}{% else %}{{ r.status_text }}{% endif %}{% if r.phase_text %}. {{ r.phase_text }}{% if t.phase_at and t.status == 'running' %} <span class="sub" data-since-count="{{ t.phase_at }}"></span>{% endif %}{% endif %}{% if r.duration %} ({{ r.duration }}){% endif %}{% if t.error %}. {{ t.error }}{% endif %}{% if t.status == 'rejected' %}. {{ r.reasons|join(', ') }}{% endif %}</p>
-        {% if r.live and not r.route and t.status == 'running' %}<p class="run-live">{{ r.live.step_no }}단계 {{ r.live.title }}에서 {{ r.live.label }}</p>{% endif %}
+        {% if r.live and not r.route and t.status == 'running' %}<p class="run-live">{{ r.live.step_no }}단계{% if r.live.title %} ‘{{ r.live.title }}’ 페이지에서{% endif %} {{ r.live.label }}</p>{% endif %}
         {{ route(r.route, r.route_kind) }}
         {% if r.detail_url %}<a class="text-link" id="go-{{ t.task_id }}" href="{{ r.detail_url }}">과제 결과 보기</a>{% endif %}
       </div>
@@ -271,9 +270,13 @@
     {% for ch in sm.chips %}<li class="chip chip-sum-{{ ch.tone }}" data-bucket="{{ ch.key }}">{{ ch.label }} {{ ch.n }}개</li>{% endfor %}
     </ul>
     <dl class="contract rp-stats" data-testid="report-contract">
+      {% if unfinished or undecided %}
       <div><dt>끝까지 수행한 과제</dt><dd>{{ decided + undecided }}개{% if unfinished %} <span class="sub">수행하지 못한 과제 {{ unfinished }}개</span>{% endif %}</dd></div>
       <div><dt>성공 여부를 판단한 과제</dt><dd>{{ decided }}개{% if undecided %} <span class="sub">판단하지 못한 과제 {{ undecided }}개</span>{% endif %}</dd></div>
       <div><dt>성공 기준 충족</dt><dd>{{ sm.met }}개</dd></div>
+      {% else %}{# D-109: 세 숫자가 모두 전체 과제 수와 같으면 위 2/3과 겹치므로 한 줄로 #}
+      <div class="rp-all"><dt class="sr">수행과 판단</dt><dd>과제 {{ sm.total }}개 모두 끝까지 수행했고 성공 여부를 판단했습니다.</dd></div>
+      {% endif %}
       {% set first_undecided = (rep.rows|selectattr('outcome')|selectattr('outcome.kind', 'in', ['undetermined', 'missing'])|list|first) %}
       <div class="contract-next"><dt>다음에 할 일</dt><dd>
         {%- if first_undecided and first_undecided.detail_url %}<a href="{{ first_undecided.detail_url }}#review">판정 불가 과제의 도착 화면을 보고 검수하기</a>
@@ -474,6 +477,14 @@
     <p class="me-help">자동 검사를 통과해도 접근성 기준 전체를 지킨다는 뜻은 아닙니다. 어떤 항목도 위반 판정이나 법적 판단이 아닙니다. AI 탐색 결과는 에이전트 한 번의 실행이며 실제 사용자 시험을 대신하지 않습니다.</p>
   </details>
   {% endif %}
+  {# D-109: 개발·운영용 정보(AI 호출 수, 검사 도구 이름 등)는 여기에만 둔다 #}
+  <details class="rv-block" data-testid="report-runlog"><summary><b>실행 기록</b></summary>
+    <dl class="kv">
+      <div><dt>진단 ID</dt><dd><code>{{ d.diagnosis_id }}</code></dd></div>
+      {% if d.llm_calls %}<div><dt>AI 호출</dt><dd>{{ d.llm_calls }}회</dd></div>{% endif %}
+      {% if ua %}<div><dt>자동 접근성 검사</dt><dd>axe-core {{ ua.meta.axe_version }}</dd></div>{% endif %}
+    </dl>
+  </details>
 </section>
 {% if q and not ua %}{% with shot_url = v.observation_url %}{% include "_quick_ux.html" %}{% endwith %}{% endif %}
 

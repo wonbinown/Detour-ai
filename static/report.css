@@ -44,6 +44,8 @@
 .rp-score .rp-stats .sub { font-size: 12px; color: var(--ink-3); }
 .rp-score .rp-stats .contract-next { display: block; grid-column: 1 / -1; margin-top: 16px; padding: 14px 0 0; border-left: 0; border-top: 1px solid var(--rule); }
 .rp-score .rp-stats .contract-next dd { margin: 4px 0 0; padding: 0; }
+.rp-score .rp-stats .rp-all { grid-column: 1 / -1; padding: 0; border-left: 0; }
+.rp-score .rp-stats .rp-all dd { margin: 0; padding: 0; font: 500 14px/1.6 var(--body); color: var(--rp-body); }
 .rp-score .rp-stats .contract-next dd { font: 600 15px/1.5 var(--body); }
 
 /* ── 리포트 저장 및 공유: 묶음 하나, 그 안에 주·보조·멈춤 행동 ── */

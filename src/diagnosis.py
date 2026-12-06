@@ -895,7 +895,7 @@ KIND_TEXT = {"reached": "목표 도달", "not_reached": "도달하지 못함", "
 JUDGED_KINDS = ("reached", "not_reached", "blocked", "no_navigation", "undetermined")
 # 리포트 상단 집계(D-104): 저장된 독립 판정 결과로만 센다. '시작 페이지'는 첫 화면에 보였다는 뜻이 아니라, 시작한 페이지의 글자
 # (판정자는 페이지 전체 글자를 본다)에서 기준을 확인했다는 뜻이다. 클릭 0회라도 판정이 SUCCESS가 아니면 충족으로 세지 않는다.
-SUMMARY_TEXT = {"met_after_move": "이동 후 충족", "met_on_start": "시작 페이지에서 충족", "not_reached": "미충족",
+SUMMARY_TEXT = {"met_after_move": "다른 페이지에서 충족", "met_on_start": "시작 페이지에서 충족", "not_reached": "미충족",
                 "blocked": "로그인·안전 정책으로 멈춤", "start_unjudged": "시작 페이지에서 끝남(판정 없음)",
                 "undetermined": "성공 여부를 판단하지 못함", "missing": "기록 없음", "error": "수행 중 오류",
                 "skipped": "비용 상한으로 건너뜀", "interrupted": "중단됨", "rejected": "AI가 수행할 수 없는 과제"}

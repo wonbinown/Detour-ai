@@ -96,7 +96,7 @@ def route_stops(journey: list, arrival: dict | None = None) -> list:
     도착 화면을 종점 역으로 덧붙인다 — 종점 모양이 클릭한 역에 붙던 문제(R1 재검증).
     완료 보류(근거가 부족해 다시 확인한 내부 단계, D-104)는 이동이 아니라 역으로 그리지 않는다(D-107)."""
     journey = [s for s in journey if s.get("action") != "finish_held"]
-    stops = [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
+    stops = [{"title": result_view.element_name(result_view._clean_title(s.get("title")), "제목 없는 화면"),
               "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
               "effect": s.get("effect") if s.get("action") == "click" else None} for s in journey]
     last = journey[-1] if journey else {}
@@ -119,7 +119,7 @@ def with_route(view: dict) -> dict:
 def trail_stops(trail: list) -> list:
     """수행 중 노선: 작업 스레드가 단계마다 쌓은 기록(완료 보류 단계는 빼고)."""
     trail = [s for s in trail or [] if s.get("action") != "finish_held"]
-    return [{"title": result_view.element_name(s.get("title"), "제목 없는 화면"),
+    return [{"title": result_view.element_name(result_view._clean_title(s.get("title")), "제목 없는 화면"),
              "hop": _hop(s.get("action"), s.get("label") or "", s.get("effect")),
              "effect": s.get("effect") if s.get("action") == "click" else None} for s in trail]
 
@@ -243,7 +243,7 @@ def task_rows(project_root: Path, diag: dict, urls) -> list:
             "human_ok": any((REASON_HELP.get(c) or {}).get("human") for c in v.get("issues") or []),
             "user_written": t.get("source") == "user",
             "phase_text": diagnosis.PHASE_TEXT.get(t.get("phase") or "", ""),
-            "live": t.get("live"),
+            "live": ({**t["live"], "title": result_view._clean_title(t["live"].get("title"))} if t.get("live") else None),
             "screenshot": None,
             "detail_url": None,
             "duration": duration_text(t.get("started_at"), t.get("finished_at")),
@@ -316,7 +316,7 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
             r["detail_url"] = urls["task"](diag["diagnosis_id"], r["task"]["task_id"]) if out and out["kind"] != "missing" else None
             r["review_text"] = (out or {}).get("review", {}).get("text", "") if out and out.get("review") else ""
         for f in report["top_issues"] + report.get("run_notes", []):
-            f["url"] = urls["task"](diag["diagnosis_id"], f["task_id"]) + "#findings"
+            f["url"] = urls["task"](diag["diagnosis_id"], f["task_id"]) + (f"#finding-{f['no']}" if f.get("no") else "#findings")
         view["report"] = report
     return view
 

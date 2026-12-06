@@ -431,7 +431,7 @@ _STEP_OBSERVE_JS = r"""
     if (!reachable(el, rect)) continue;
     const tag = el.tagName.toLowerCase();
     const text = (tag === 'img' || tag === 'svg') ? '' : collapseText(el.innerText);
-    if (text.length > 120) continue;
+    if (text.length > 40 || /[\w.-]+=[\w,.-]+/.test(text)) continue;  // D-109: 버튼 이름은 짧다. 코드 조각이 든 큰 틀은 버튼이 아니다
     const ariaLabel = el.getAttribute('aria-label');
     let nameHint = null;
     if (!text && !ariaLabel) {

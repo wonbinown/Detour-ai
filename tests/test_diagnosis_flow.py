@@ -270,7 +270,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(r["headline"], "과제 3개 중 2개가 성공 기준을 충족했습니다")
 
     def test_shared_record_shape_summary_is_one_aggregation(self):
-        """공유 기록 재현(D-104, 2026-12-05 삼성 리포트와 같은 모양): 이동 후 충족 1 · 시작 페이지에서 충족 1 · 미충족 1.
+        """공유 기록 재현(D-104, 2026-12-05 삼성 리포트와 같은 모양): 다른 페이지에서 충족 1 · 시작 페이지에서 충족 1 · 미충족 1.
         상단 문구·숫자·막대·칩·화면 낭독기 설명·과제별 표시가 모두 같은 집계에서 나온다."""
         diag = self.run_all({"T-001": "FAILURE", "T-002": "SUCCESS", "T-004": "ZERO"})
         r = diagnosis.build_report(self.root, diag)
@@ -278,12 +278,12 @@ class ReportTest(unittest.TestCase):
         self.assertEqual((sm["total"], sm["met"]), (3, 2))
         self.assertEqual(r["headline"], "과제 3개 중 2개가 성공 기준을 충족했습니다")
         self.assertEqual([(c["label"], c["n"]) for c in sm["chips"]],
-                         [("이동 후 충족", 1), ("시작 페이지에서 충족", 1), ("미충족", 1)])
+                         [("다른 페이지에서 충족", 1), ("시작 페이지에서 충족", 1), ("미충족", 1)])
         self.assertEqual(sm["bar"], {"ok": 2, "no": 1, "hold": 0, "mute": 0})
-        self.assertEqual(sm["aria"], "과제 3개 중 성공 기준 충족 2개. 이동 후 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개")
+        self.assertEqual(sm["aria"], "과제 3개 중 성공 기준 충족 2개. 다른 페이지에서 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개")
         by = {row["task"]["task_id"]: row for row in r["rows"]}
         self.assertEqual((by["T-001"]["kind_text"], by["T-002"]["kind_text"], by["T-004"]["kind_text"]),
-                         ("미충족", "이동 후 충족", "시작 페이지에서 충족"))
+                         ("미충족", "다른 페이지에서 충족", "시작 페이지에서 충족"))
         # 세부 기록은 그대로: 원래 분류(kind) 수와 판정 코드
         self.assertEqual((r["counts"]["reached"], r["counts"]["not_reached"], r["counts"]["no_navigation"]), (1, 1, 1))
 

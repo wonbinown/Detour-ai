@@ -111,8 +111,28 @@ def _load_json(path: Path) -> dict | None:
         return None
 
 
+def _clean_title(t) -> str:
+    from . import text_tidy
+
+    return text_tidy.title(t)
+
+
 def site_label(url: str | None) -> str:
     return urlparse(url or "").netloc or (url or "")
+
+
+def kst_text(iso: str | None) -> str:
+    """저장 시각(UTC ISO) → '12월 6일 11:45'(한국 시간, D-109). 읽지 못하면 빈 문자열."""
+    from datetime import datetime, timedelta, timezone
+
+    try:
+        t = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return ""
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    k = t.astimezone(timezone(timedelta(hours=9)))
+    return f"{k.month}월 {k.day}일 {k.hour:02d}:{k.minute:02d}"
 
 
 def is_mock(path_result: dict) -> bool:
@@ -205,7 +225,9 @@ NAME_MAX_CHARS = 24
 def element_name(text: str | None, fallback: str = "이름 없는 요소") -> str:
     """사용자 문장에 넣을 요소 이름. 비어 있으면 대체어, 길면 자른다.
     실측: 빈 라벨('‘’ 주변에…')과 카드 전체 본문이 들어간 수백 자 라벨이 제목에 그대로 노출됐다."""
-    name = " ".join((text or "").split())
+    from . import text_tidy
+
+    name = text_tidy.label(text)  # D-109: 붙은 한글·영문 띄우기, 코드 조각 지우기
     if not name:
         return fallback
     return name if len(name) <= NAME_MAX_CHARS else name[:NAME_MAX_CHARS].rstrip() + "…"
@@ -321,7 +343,7 @@ def build_journey(path_result: dict, screenshot_url, targets: dict | None = None
         effect = outcome.get("action_effect")
         steps.append({
             "no": s.get("step_no"),
-            "title": s.get("title") or site_label(s.get("url")),
+            "title": _clean_title(s.get("title")) or site_label(s.get("url")),
             "url": s.get("url"),
             "action": action or "none",
             "label": label,
@@ -787,6 +809,7 @@ def build_result_view(run: dict, screenshot_url) -> dict:
         "model": pr.get("model"),
         "mock": is_mock(pr),
         "started_at": (pr.get("started_at") or "")[:16].replace("T", " "),
+        "started_at_kst": kst_text(pr.get("started_at")),
         "duration_s": round((pr.get("total_duration_ms") or 0) / 1000),
         "verdict": verdict,
         "cause": cause,

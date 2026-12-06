@@ -641,8 +641,10 @@ TAG_TEXT = {"table": "표", "ul": "목록", "ol": "목록", "li": "목록 항목
 
 def _ev(n: dict, detail: str = "", viewport: str = "desktop") -> dict:
     tag = (n.get("tag") or "").lower()
+    from . import text_tidy
+
     kind = TAG_TEXT.get(tag) or tag
-    return {"text": (n.get("text") or "").strip() or (f"(글자 없는 {kind} 요소)" if kind else "(글자 없는 요소)"), "tag": n.get("tag") or "", "sel": n.get("sel") or "",
+    return {"text": text_tidy.label(n.get("text")) or (f"(글자 없는 {kind} 요소)" if kind else "(글자 없는 요소)"), "tag": n.get("tag") or "", "sel": n.get("sel") or "",
             "box": n.get("box") if n.get("in_view") else None, "detail": detail, "viewport": viewport}
 
 
@@ -755,9 +757,9 @@ def _measure_items(raw: dict) -> list:
     if not _ok(m):
         why = (m or {}).get("error") or "실행하지 않음"
         for i in ("READ-CLIPPED", "READ-OVERLAP", "READ-SMALL-TEXT", "READ-LINE-LENGTH", "NAV-ANCHOR-MISSING", "RESP-META-VIEWPORT"):
-            out.append(_item(i, "not_checked", f"화면 측정을 실행하지 못했습니다({why}).", method="DOM 측정"))
+            out.append(_item(i, "not_checked", f"화면 측정을 실행하지 못했습니다({why}).", method="페이지 코드 측정"))
         return out
-    meth = "DOM·계산된 스타일 측정(PC 1280px)"
+    meth = "페이지 코드·스타일 측정(PC 1280px)"
     # 잘린 글자: 말줄임·줄 수 제한은 의도한 디자인일 수 있어 확인 필요, 표시 없이 잘린 것만 문제 후보
     clipped = (m.get("clipped") or {}).get("items") or []
     hard = [c for c in clipped if c.get("kind") == "hidden"]
@@ -822,20 +824,20 @@ def _measure_items(raw: dict) -> list:
         # 방식은 대개 스크립트로 동작한다). 그래서 문제 후보가 아니라 '사람 확인 필요'로 둔다(실사이트 확인 2026-12-05)
         out.append(_item("NAV-ANCHOR-MISSING", "needs_review", f"#이름으로 페이지 안을 가리키지만 그 이름의 요소가 없는 링크 {len(a['missing'])}개를 찾았습니다. "
                          "스크립트가 처리하는 링크인지 직접 눌러 확인이 필요합니다.",
-                         [_ev(x, f"주소 {x['href']}") for x in a["missing"][:8]], len(a["missing"]), method="DOM 측정(링크 주소와 문서 안 id 대조)"))
+                         [_ev(x, f"주소 {x['href']}") for x in a["missing"][:8]], len(a["missing"]), method="페이지 코드 측정(링크 주소와 문서 안 id 대조)"))
     else:
-        out.append(_item("NAV-ANCHOR-MISSING", "pass", "페이지 안 링크(#이름)가 가리키는 요소가 모두 있습니다.", method="DOM 측정(링크 주소와 문서 안 id 대조)"))
+        out.append(_item("NAV-ANCHOR-MISSING", "pass", "페이지 안 링크(#이름)가 가리키는 요소가 모두 있습니다.", method="페이지 코드 측정(링크 주소와 문서 안 id 대조)"))
 
     doc = m.get("doc") or {}
     if doc.get("meta_viewport") is None:
         out.append(_item("RESP-META-VIEWPORT", "candidate",
                          "head에 meta viewport 설정이 없습니다. 휴대폰 브라우저는 이 경우 PC 폭으로 그린 뒤 축소해 보여 줍니다.",
-                         method="DOM 측정(meta 요소 확인)"))
+                         method="페이지 코드 측정(meta 요소 확인)"))
     elif "width=device-width" not in doc["meta_viewport"].replace(" ", "").lower():
         out.append(_item("RESP-META-VIEWPORT", "needs_review", f"meta viewport가 ‘{doc['meta_viewport']}’입니다(width=device-width가 없음).",
-                         method="DOM 측정(meta 요소 확인)"))
+                         method="페이지 코드 측정(meta 요소 확인)"))
     else:
-        out.append(_item("RESP-META-VIEWPORT", "pass", f"meta viewport가 있습니다: ‘{doc['meta_viewport']}’", method="DOM 측정(meta 요소 확인)"))
+        out.append(_item("RESP-META-VIEWPORT", "pass", f"meta viewport가 있습니다: ‘{doc['meta_viewport']}’", method="페이지 코드 측정(meta 요소 확인)"))
     return out
 
 

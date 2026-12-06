@@ -44,7 +44,9 @@
     });
     stops.forEach(function (s, k) { s.classList.toggle("is-selected", k === i); });
     var label = (legs[i].querySelector(".leg-no") || {}).textContent || "";
-    if (pos) pos.textContent = (label === "도착" ? "도착 화면" : (i + 1) + "단계") + " / 전체 " + legs.length;
+    // D-109: 도착 화면은 단계가 아니다('1단계 / 전체 6'과 '단계 5'가 어긋나던 문제)
+    var stepTotal = legs.filter(function (l) { return ((l.querySelector(".leg-no") || {}).textContent || "") !== "도착"; }).length;
+    if (pos) pos.textContent = label === "도착" ? "도착 화면" : (i + 1) + "단계 / 전체 " + stepTotal + "단계";
     nav.querySelector("[data-prev]").disabled = i === 0;
     nav.querySelector("[data-next]").disabled = i === legs.length - 1;
     if (fromUser && history.replaceState) history.replaceState(null, "", "#" + legs[i].id);

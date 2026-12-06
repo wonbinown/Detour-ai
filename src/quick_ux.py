@@ -27,7 +27,9 @@ def load_evidence(root: Path, run_id: str | None) -> dict | None:
 
 
 def _name(e: dict) -> str:
-    return " ".join(str(e.get("text") or e.get("aria_label") or e.get("name_hint") or "").split())
+    from . import text_tidy
+
+    return text_tidy.label(e.get("text") or e.get("aria_label") or e.get("name_hint") or "")  # D-109: 보여 줄 이름 다듬기
 
 
 def _box(e: dict) -> list | None:
@@ -105,9 +107,12 @@ def check(evidence: dict) -> dict:
         code = ""
         if g0:  # 이 페이지의 실제 영역 제목으로만 예시를 만든다
             sec = " ".join(str(g0["section_heading"]).split())[:30]
+            from . import text_tidy
+
+            better = text_tidy.dedupe_words(f"{sec} {_name(g0)}")  # D-109: ‘DMU 공지 공지사항 더보기’ → ‘DMU 공지사항 더보기’
             code = (f'<!-- 지금 -->\n<a href="{g0.get("href") or "..."}">{_name(g0)}</a>\n\n'
-                    f'<!-- 바꾼다면: 어느 영역의 무엇인지 글자로(‘{sec}’ 영역) -->\n<a href="{g0.get("href") or "..."}">{sec} {_name(g0)}</a>\n'
-                    f'<!-- 글자를 바꿀 수 없다면 -->\n<a href="{g0.get("href") or "..."}" aria-label="{sec} {_name(g0)}">{_name(g0)}</a>')
+                    f'<!-- 바꾼다면: 어느 영역의 무엇인지 글자로(‘{sec}’ 영역) -->\n<a href="{g0.get("href") or "..."}">{better}</a>\n'
+                    f'<!-- 글자를 바꿀 수 없다면 -->\n<a href="{g0.get("href") or "..."}" aria-label="{better}">{_name(g0)}</a>')
         findings.append(_f("generic", "보통", f"‘{'’, ‘'.join(texts[:3])}’처럼 목적이 드러나지 않는 이름 {len(generic)}개",
                            [_ev(e) for e in generic[:MAX_EVIDENCE]],
                            f"링크·버튼 {len(generic)}개의 이름이 일반적인 말({', '.join(texts[:5])})입니다.",

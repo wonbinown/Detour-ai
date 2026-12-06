@@ -101,9 +101,9 @@ class PagesTest(unittest.TestCase):
         headline = re.search(r'class="report-headline"[^>]*>(.*?)</p>', body, re.S).group(1)
         self.assertEqual(re.sub(r"<[^>]+>", "", headline), "과제 3개 중 2개가 성공 기준을 충족했습니다")
         self.assertRegex(body, r'data-testid="summary-ratio"><b>2<small>/3</small></b>')
-        self.assertIn('aria-label="과제 3개 중 성공 기준 충족 2개. 이동 후 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개"', body)
+        self.assertIn('aria-label="과제 3개 중 성공 기준 충족 2개. 다른 페이지에서 충족 1개, 시작 페이지에서 충족 1개, 미충족 1개"', body)
         chips = re.findall(r'data-bucket="(\w+)">([^<]+)</li>', body)
-        self.assertEqual(chips, [("met_after_move", "이동 후 충족 1개"), ("met_on_start", "시작 페이지에서 충족 1개"),
+        self.assertEqual(chips, [("met_after_move", "다른 페이지에서 충족 1개"), ("met_on_start", "시작 페이지에서 충족 1개"),
                                  ("not_reached", "미충족 1개")])
         self.assertNotIn("1개 도달", body)  # 예전 문구(클릭한 과제만 센 숫자)가 남지 않는다
         # D-105: 저장·공유 행동은 '리포트 저장 및 공유' 묶음 안에, 과제 줄은 [상태] 제목 → 요약(클릭·단계·도착한 곳)
