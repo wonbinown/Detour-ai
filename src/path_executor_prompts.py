@@ -71,7 +71,10 @@ NAV_PROMPT = """
   clickable_elements의 in_viewport=false인 요소는 지금 화면 밖에 있다. 목표와 관련된 내용이 화면 아래에 있을 것 같거나
   본문을 더 봐야 판단할 수 있을 때만 쓴다. 다음 Step에서 화면을 다시 관찰해 준다.
 - "go_back": 브라우저의 이전 페이지로 돌아간다. 잘못 들어온 페이지라는 근거가 있을 때만 쓴다.
-- 세 행동 모두 element_id는 null이다.
+- "close_popup": 화면을 덮은 팝업(레이어)을 닫는다. "팝업이 열려 있음" 안내가 있을 때만 쓴다. 실행기가 팝업 안의 닫기 버튼을
+  누르고, 닫기 버튼이 없으면 Esc 키를 누른다. 닫기 후보를 직접 click해도 된다. 팝업 안에 과제 목표가 있으면 닫지 말고 그 안의 요소를 써라.
+  covered=true인 요소는 팝업에 가려 사용자가 바로 누를 수 없다 — 과제와 관계없는 팝업이면 먼저 닫아라.
+- 이 행동들은 모두 element_id가 null이다.
 - "scroll_end"(더 움직이지 않음)·"no_history"(돌아갈 기록 없음) 결과가 나왔다면 같은 행동을 되풀이하지 마라.
 - 같은 두 페이지 사이를 오가거나, 이미 시도한 요소를 다시 고르면 실행이 멈춘다. "이 주소에서 이미 시도한 요소"는 피하고
   아직 시도하지 않은 근거 있는 후보를 고르거나 finish_failure를 선택하라.
@@ -101,7 +104,8 @@ def _clip(value):
 
 
 def _prompt_elements(elements: list) -> list:
-    keep = ("element_id", "tag", "role", "text", "aria_label", "name_hint", "placeholder", "href", "in_viewport")
+    keep = ("element_id", "tag", "role", "text", "aria_label", "name_hint", "placeholder", "href", "in_viewport",
+            "in_popup", "covered")  # D-106: 팝업 안 / 팝업에 가림(값이 참일 때만 있다)
     return [{k: _clip(e.get(k)) for k in keep if k in e} for e in elements]
 
 
@@ -125,6 +129,7 @@ def build_step_user_prompt(
     prior_steps: list,
     nav: bool = False,
     content: list | None = None,
+    popup: dict | None = None,
 ) -> str:
     lines = [
         f"목표 Task: {task}",
@@ -181,6 +186,13 @@ def build_step_user_prompt(
             o = prior_steps[-1]["outcome"]
             lines.append(f"직전 {prior_steps[-1]['action']}의 결과: {o['action_effect']}"
                          + (f" (scrollY {o.get('scroll_y_before')} → {o.get('scroll_y_after')})" if "scroll_y_after" in o else ""))
+    if nav and popup:  # D-106: 화면을 덮은 팝업
+        from .screen_privacy import redact_text
+        ids = popup.get("close_ids") or []
+        lines.append(f"팝업이 열려 있음: ‘{_clip(redact_text(popup.get('label') or '이름 없는 팝업'))}’. "
+                     + ("팝업 밖 요소 중 covered=true인 것은 팝업에 가려 사용자가 바로 누를 수 없다. " if popup.get("blocks_page") else "")
+                     + (f"닫기 후보: {', '.join(ids)}. " if ids else "이름 있는 닫기 버튼은 찾지 못했다(close_popup을 고르면 Esc 키를 누른다). ")
+                     + "과제와 관계없는 팝업이면 close_popup으로 닫고, 팝업 안에 목표가 있으면 그 안의 요소를 써라.")
     lines.append("현재 페이지의 clickable_elements(JSON):")
     lines.append("<<<PAGE_DATA")
     lines.append(json.dumps(_prompt_elements(elements), ensure_ascii=False, indent=2))

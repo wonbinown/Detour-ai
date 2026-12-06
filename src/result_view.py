@@ -74,9 +74,13 @@ EFFECT_TEXT = {
     "went_back": "이전 페이지로",
     "no_history": "돌아갈 기록 없음",
     "finish_held": "근거가 부족해 완료 보류",
+    "popup_closed": "팝업 닫음",  # D-106
+    "popup_still_open": "팝업이 닫히지 않음",
+    "no_popup": "닫을 팝업 없음",
 }
 NAV_LABEL = {"scroll_down": "아래로 스크롤", "scroll_up": "위로 스크롤", "go_back": "이전 페이지로 돌아감",  # D-102
-             "finish_held": "완료라고 판단했지만 근거가 부족해 계속 확인"}  # D-104
+             "finish_held": "완료라고 판단했지만 근거가 부족해 계속 확인",  # D-104
+             "close_popup": "화면을 덮은 팝업 닫기"}  # D-106
 
 # 과제 선택 화면의 검증 사유(task_validator 코드 → 사용자 문구)
 VALIDATION_TEXT = {
@@ -422,7 +426,7 @@ LOW_CHOICE_CLARITY = 40
 # 에이전트의 탐색 행동(되돌아옴·반복)과 자동화 클릭 실패는 사이트 문제의 근거가 아니다(CLAUDE.md 원칙 4).
 FINDING_ORIGIN = {
     "no_change": "site", "nav_failure": "site", "label_unclear": "site", "choice_crowded": "site", "clean_success": "site",
-    "click_covered": "site",
+    "click_covered": "site", "popup_overlay": "site",
     "click_failed": "agent", "backtrack": "agent", "repeat": "agent", "env_issue": "agent", "site_blocked": "agent",
     "task_unrunnable": "task",
     "policy_block": "method", "login_wall": "method", "new_window": "method", "zero_click": "method",
@@ -530,12 +534,31 @@ def build_findings(path_result: dict, verdict: dict, cause: dict | None, frictio
                 "에이전트 실행의 실패이며, 사람도 같은 곳에서 막힌다는 근거가 아닙니다.",
                 "사이트를 고칠 근거로 쓰지 마세요. 같은 과제를 다시 실행하거나 사람 테스트로 확인하세요.",
                 "measured", "click_failed", step_nos, el(failed_clicks[0])))
-    popups = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "popup_blocked"]
+    layer = [s for s in steps if s.get("popup")]  # D-106: 화면을 덮은 팝업(레이어)이 열려 있던 단계
+    if layer:
+        p0 = layer[0]["popup"]
+        closes = [s for s in steps if s.get("action") == "close_popup"
+                  or (s.get("popup") and (s.get("outcome") or {}).get("popup_closed"))]
+        nameless = not any((s["popup"].get("close_candidates") or 0) for s in layer)
+        findings.append(_finding(
+            "팝업이 화면을 가렸습니다",
+            f"{len(layer)}개 단계에서 ‘{p0.get('label') or '이름 없는 팝업'}’ 팝업이 열려 있었습니다"
+            + (f"(팝업 밖 요소 {p0.get('covered_count')}개가 가려짐)" if p0.get("covered_count") else "") + "."
+            + (f" AI가 팝업을 닫는 데 {len(closes)}단계를 썼습니다." if closes else "")
+            + (" 팝업 안에서 이름이 있는 닫기 버튼을 찾지 못했습니다." if nameless else ""),
+            "사용자도 원하는 내용을 보기 전에 팝업부터 닫아야 합니다. 닫기 버튼에 이름이 없으면 화면 낭독기 사용자는 무엇을 눌러야 하는지 알기 어렵습니다.",
+            "과제와 관계없는 팝업은 첫 방문에 바로 띄우지 말고, 닫기 버튼에는 ‘닫기’ 같은 이름(aria-label)을 붙이세요.",
+            "measured", "popup_overlay", [s.get("step_no") for s in layer], None))
+    popups = [s for s in steps if (s.get("outcome") or {}).get("action_effect") == "popup_blocked"
+              or (s.get("outcome") or {}).get("opened_in_same_tab")]
     if popups:
+        same_tab = all((s.get("outcome") or {}).get("opened_in_same_tab") for s in popups)
         findings.append(_finding(
             "새 창으로 열리는 링크가 있었습니다",
-            f"{', '.join(element_ref(s.get('element_text')) for s in popups[:3])} 클릭이 새 탭·팝업을 열려고 했습니다.",
-            "이 서비스는 같은 탭만 따라가므로 그 너머는 평가하지 못했습니다. 새 창은 사람에게도 흐름을 끊을 수 있습니다.",
+            f"{', '.join(element_ref(s.get('element_text')) for s in popups[:3])} 클릭이 새 탭·팝업을 열려고 했습니다."
+            + (" 평가를 이어가려고 같은 탭에서 열었습니다." if same_tab else ""),
+            ("새 창은 사람에게도 흐름을 끊을 수 있습니다." if same_tab else
+             "이 서비스는 같은 탭만 따라가므로 그 너머는 평가하지 못했습니다. 새 창은 사람에게도 흐름을 끊을 수 있습니다."),
             "중요한 경로라면 같은 탭에서 열리게 하거나, 새 창으로 열린다는 표시를 붙이세요.",
             "method", "new_window", [s.get("step_no") for s in popups], el(popups[0])))
     if ne["backtracking_count"]:

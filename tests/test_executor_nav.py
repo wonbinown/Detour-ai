@@ -220,3 +220,73 @@ def test_check_finish_evidence_unit():
     assert not ok
     ok, probs, _ = path_executor.check_finish_evidence({"evidence": []}, obs)
     assert not ok and "적지 않았습니다" in probs[0]
+
+
+# ── D-106: 화면을 덮은 팝업·이름 없는 닫기 버튼·새 탭 링크 ──
+def _run_at(tmp_path, base, page, plan, **kw):
+    llm = scripted(plan)
+    r = path_executor.execute_path(tmp_path, "PR_POP", {"task_method": "constrained", "task_id": "T-001", "task": "편입학 모집요강을 찾는다",
+                                    "start_url": f"{base}/{page}", "source_observation_run_id": "RUN-POP"},
+                                   llm_call=llm, **kw)
+    return r, llm.seen
+
+
+def test_popup_is_announced_and_closing_it_is_not_counted(tmp_path, base):
+    """팝업이 있으면 AI가 알고(이름·닫기 후보·가려진 요소), close_popup으로 닫으면 단계 수에 세지 않는다.
+    max_steps=2: 닫기(무료) → 클릭(1) → 완료. 닫기를 세면 클릭 뒤 상한에 걸려 멈춘다."""
+    r, seen = _run_at(tmp_path, base, "popup.html", [("close_popup",), ("click", "편입학 모집요강"), ("finish_success",)],
+                      nav=True, max_steps=2)
+    assert [s["action"] for s in r["steps"]] == ["close_popup", "click", "finish_success"] and r["status"] == "success"
+    first = seen["prompts"][0]
+    assert "팝업이 열려 있음: ‘신규 회원 쿠폰 안내’" in first and "covered=true" in first
+    els = _elements(first)
+    assert any(e.get("covered") and e.get("text") == "편입학 모집요강" for e in els), "팝업 밑 링크는 가려졌다고 표시한다"
+    icon = next(e for e in els if e.get("in_popup") and "아이콘" in (e.get("name_hint") or ""))
+    assert "오른쪽 위" in icon["name_hint"], "이름 없는 X 버튼도 후보로 보인다"
+    o = r["steps"][0]["outcome"]
+    assert o["action_effect"] == "popup_closed" and "아이콘" in o["closed_with"]
+    assert r["steps"][0]["popup"]["label"] == "신규 회원 쿠폰 안내" and r["steps"][0]["popup"]["blocks_page"]
+    assert "팝업이 열려 있음" not in seen["prompts"][1], "닫은 뒤에는 팝업 안내가 없다"
+    assert "close_popup" in seen["schemas"][0]["properties"]["action"]["enum"]
+
+
+def test_close_popup_presses_escape_when_no_close_button(tmp_path, base):
+    r, seen = _run_at(tmp_path, base, "popup_esc.html", [("close_popup",), ("finish_failure",)], nav=True)
+    assert "팝업이 열려 있음: ‘점검 안내’" in seen["prompts"][0]
+    o = r["steps"][0]["outcome"]
+    assert o["action_effect"] == "popup_closed" and o["closed_with"] == "Esc 키"
+
+
+def test_no_popup_means_no_notice_and_close_does_nothing(tmp_path, base):
+    """팝업이 없는 페이지(고정 머리말·긴 본문)에서는 팝업이라고 하지 않는다. 닫기를 고르면 아무것도 하지 않고 한 단계로 센다."""
+    r, seen = _run_at(tmp_path, base, "long.html", [("close_popup",), ("finish_failure",)], nav=True)
+    assert "팝업이 열려 있음" not in seen["prompts"][0]
+    assert not any(e.get("covered") or e.get("in_popup") for e in _elements(seen["prompts"][0]))
+    assert r["steps"][0]["outcome"]["action_effect"] == "no_popup" and "popup" not in r["steps"][0]
+
+
+def test_new_tab_link_opens_in_same_tab(tmp_path, base):
+    r, _ = _run_at(tmp_path, base, "newtab.html", [("click", "편입학 모집요강"), ("finish_success",)], nav=True)
+    o = r["steps"][0]["outcome"]
+    assert o["action_effect"] == "navigation" and o.get("opened_in_same_tab") and o["after_url"].endswith("/target.html")
+    assert r["status"] == "success"
+
+
+def test_new_tab_link_without_nav_keeps_old_behavior(tmp_path, base):
+    r, _ = _run_at(tmp_path, base, "newtab.html", [("click", "편입학 모집요강"), ("finish_failure",)], nav=False)
+    assert r["steps"][0]["outcome"]["action_effect"] == "popup_blocked"
+
+
+def test_popup_finding_and_gateway_reads_image_names():
+    from src import browser_safety, result_view
+
+    steps = [{"step_no": 1, "url": "u", "action": "close_popup", "element_text": None,
+              "outcome": {"action_effect": "popup_closed"},
+              "popup": {"label": "쿠폰 안내", "blocks_page": True, "covered_count": 3, "close_candidates": 0, "dialog": True}},
+             {"step_no": 2, "url": "u", "action": "finish_failure", "element_text": None, "outcome": None}]
+    v = {"code": "FAILURE", "navigation_required": True, "zero_click_confirmed": False}
+    f = next(x for x in result_view.build_findings({"steps": steps}, v, None, None) if x["code"] == "popup_overlay")
+    assert f["origin"] == "site" and f["basis"] == "measured"
+    assert "‘쿠폰 안내’ 팝업" in f["evidence"] and "1단계를 썼습니다" in f["evidence"] and "이름이 있는 닫기 버튼을 찾지 못했습니다" in f["evidence"]
+    # 이미지 alt·title로만 이름이 있는 요소도 위험 문구 검사를 거친다
+    assert not browser_safety.check_action("click", {"text": "", "aria_label": None, "name_hint": "바로 구매"}).allowed

@@ -420,7 +420,7 @@ def check_action(action: str, element: dict | None) -> ActionDecision:
     if element is None:
         return ActionDecision(False, "unknown_target")
 
-    label = " ".join(filter(None, [element.get("text"), element.get("aria_label")]))
+    label = " ".join(filter(None, [element.get("text"), element.get("aria_label"), element.get("name_hint")]))  # D-106: 이미지 alt·title도
     if label and _RISKY_LABEL_RE.search(_label_head(label, element.get("href"))):
         if action == "hover":
             return ActionDecision(True, "hover_on_risky_label_allowed")

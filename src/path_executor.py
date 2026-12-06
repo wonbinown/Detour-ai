@@ -81,10 +81,11 @@ RETRY_BACKOFF_SECONDS = 2
 VALID_ACTIONS = ("click", "finish_success", "finish_failure")
 # 탐색 행동 확장(UXA-04, Phase 6, D-102). 기능 플래그 DETOUR_DIAGNOSIS_NAV(기본 꺼짐)일 때만 쓴다. 모두 읽기 전용이다:
 # 스크롤은 창 안에서 움직이기만 하고, 뒤로 가기는 브라우저 기록을 따라가며 네트워크 가드·주소 정책을 그대로 거친다.
-NAV_ACTIONS = ("scroll_down", "scroll_up", "go_back")
+NAV_ACTIONS = ("scroll_down", "scroll_up", "go_back", "close_popup")  # close_popup: D-106
 SCROLL_FRACTION = 0.8          # 한 번에 창 높이의 80%
 SCROLL_FREE = 4                # step_mode='separate'일 때 단계 수에 세지 않는 스크롤 횟수(전체 결정 수 상한 = max_steps + 4)
 RECENT_WINDOW = 4              # 같은 (주소, 행동, 요소)가 이 단계 안에 다시 나오면 반복으로 본다
+POPUP_FREE = 2                 # D-106: 팝업을 실제로 닫은 행동은 이만큼까지 단계 수에 세지 않는다(전체 결정 수 상한 = max_steps + 2)
 
 
 def nav_enabled() -> bool:
@@ -290,12 +291,31 @@ _STEP_OBSERVE_JS = r"""
     return tag;
   }
 
+  // D-106: 아이콘만 있는 닫기 버튼의 이름 후보(클래스 이름·svg 제목). '×' 한 글자도 닫기로 읽는다.
+  const CLOSE_CLASS_RE = /(^|[\s_-])(close|closer|btn[-_]?close|ico[-_]?close|icon[-_]?close|dismiss|x[-_]?btn|btn[-_]?x)([\s_-]|$)|닫기/i;
+  const X_TEXT_RE = /^[×✕✖╳xX]$/;
+  function classOf(n) {
+    return (n && n.getAttribute && n.getAttribute('class')) || '';
+  }
+  function closeHint(el) {
+    const t = el.querySelector && el.querySelector('svg title');
+    if (t && collapseText(t.textContent)) return collapseText(t.textContent).slice(0, 40);
+    if (CLOSE_CLASS_RE.test(classOf(el) + ' ' + classOf(el.firstElementChild))) return '닫기(아이콘)';
+    return null;
+  }
+  function controlLabel(el) {
+    const l = (el.labels && el.labels[0]) || el.closest('label');
+    return l ? (collapseText(l.innerText).slice(0, 80) || null) : null;
+  }
+
   // 이전 Step에서 남아있을 수 있는 임시 속성을 지운다(같은 페이지를 다시
   // 관찰할 때 element_id가 이전 Step과 겹치지 않게 하기 위함).
   document.querySelectorAll('[' + ATTR + ']').forEach((el) => el.removeAttribute(ATTR));
 
   const nodes = Array.from(document.querySelectorAll('a, button, input, select, textarea'));
   const elements = [];
+  const elNodes = [];  // elements와 같은 순서의 실제 노드(팝업 안·가려짐 판단용)
+  const nameless = []; // D-106: 이름 없는 링크·버튼(팝업 안에 있으면 아이콘 닫기 버튼일 수 있어 따로 둔다)
   let counter = 0;
 
   for (const el of nodes) {
@@ -324,11 +344,16 @@ _STEP_OBSERVE_JS = r"""
     if (!text && !ariaLabel) {
       const img = (tag === 'a' || tag === 'button') ? el.querySelector('img[alt]') : null;
       nameHint = collapseText((img && img.getAttribute('alt')) || el.getAttribute('title') || '') || null;
+      if (!nameHint && (tag === 'a' || tag === 'button')) nameHint = closeHint(el);  // D-106
+      if (!nameHint && tag === 'input' && ['checkbox', 'radio'].includes(inputType)) nameHint = controlLabel(el);
+    } else if (text && !ariaLabel && X_TEXT_RE.test(text)) {
+      nameHint = '닫기(× 표시)';
     }
     const placeholder = (tag === 'input' || tag === 'textarea') ? (collapseText(el.getAttribute('placeholder') || '') || null) : null;
 
     if ((tag === 'a' || tag === 'button') && !text && !ariaLabel && !nameHint) {
-      continue; // 이름 없는 링크/버튼은 Gemini가 판단할 근거가 없다
+      nameless.push(el);
+      continue; // 이름 없는 링크/버튼은 판단할 근거가 없다(팝업 안이면 아래에서 아이콘 버튼으로 다시 본다)
     }
 
     const rect = el.getBoundingClientRect();
@@ -357,6 +382,7 @@ _STEP_OBSERVE_JS = r"""
     const navLike = !!el.closest('nav, header, [role=navigation], [role=tablist], [role=menubar], [role=menu]')
       || ['tab', 'menuitem'].includes(roleAttr) || hrefAttr.startsWith('javascript:') || (hrefAttr.startsWith('#') && hrefAttr.length <= 40);
 
+    elNodes.push(el);
     elements.push({
       element_id: elementId,
       tag: tag,
@@ -372,6 +398,71 @@ _STEP_OBSERVE_JS = r"""
       bounding_box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       is_submit: isSubmit,
       form_method: formMethod,
+    });
+  }
+
+  // D-106: a·button이 아닌데 누를 수 있는 요소(역할 지정·onclick·손가락 커서인 div·span·img 등). 기존 요소 번호가 바뀌지 않게 뒤에 붙인다.
+  // 링크·버튼 안의 조각, 링크·버튼을 담은 큰 틀, 화면 절반 이상인 틀, 긴 글 묶음은 빼고, 최대 80개.
+  const NATIVE_SEL = 'a, button, input, select, textarea';
+  const taken = new Set(elNodes);
+  const extraNodes = [];
+  const queued = new Set();
+  const consider = (el) => { if (!queued.has(el) && !taken.has(el)) { queued.add(el); extraNodes.push(el); } };
+  document.querySelectorAll('[role=button], [role=tab], [role=menuitem], [role=link], [role=checkbox], [role=switch], [role=option], [onclick], summary').forEach(consider);
+  const pointerScan = document.querySelectorAll('div, span, li, img, i, svg, em, strong, p, dt, dd, figure');
+  for (let i = 0; i < pointerScan.length && i < 6000; i++) {
+    const el = pointerScan[i];
+    if (queued.has(el) || taken.has(el)) continue;
+    let cs;
+    try { cs = window.getComputedStyle(el); } catch (e) { continue; }
+    if (cs.cursor !== 'pointer') continue;
+    const par = el.parentElement;
+    if (par && window.getComputedStyle(par).cursor === 'pointer') continue;  // 커서는 물려받는다: 가장 바깥 요소 하나만
+    consider(el);
+  }
+  const viewArea = window.innerWidth * window.innerHeight;
+  let extraCount = 0;
+  for (const el of extraNodes) {
+    if (extraCount >= 80) break;
+    if (el.closest(NATIVE_SEL) || el.querySelector(NATIVE_SEL)) continue;
+    if (el.getAttribute('aria-disabled') === 'true' || !isVisible(el)) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width * rect.height > viewArea * 0.5) continue;
+    if (!reachable(el, rect)) continue;
+    const tag = el.tagName.toLowerCase();
+    const text = (tag === 'img' || tag === 'svg') ? '' : collapseText(el.innerText);
+    if (text.length > 120) continue;
+    const ariaLabel = el.getAttribute('aria-label');
+    let nameHint = null;
+    if (!text && !ariaLabel) {
+      const img = tag === 'img' ? el : el.querySelector('img[alt]');
+      nameHint = collapseText((img && img.getAttribute('alt')) || el.getAttribute('title') || '') || closeHint(el);
+    } else if (text && !ariaLabel && X_TEXT_RE.test(text)) {
+      nameHint = '닫기(× 표시)';
+    }
+    if (!text && !ariaLabel && !nameHint) continue;
+    counter += 1;
+    extraCount += 1;
+    const elementId = 'E-' + String(counter).padStart(4, '0');
+    el.setAttribute(ATTR, elementId);
+    const roleAttr = (el.getAttribute('role') || '').toLowerCase();
+    elNodes.push(el);
+    elements.push({
+      element_id: elementId,
+      tag: tag,
+      nav_like: !!el.closest('nav, header, [role=navigation], [role=tablist], [role=menubar], [role=menu]') || ['tab', 'menuitem'].includes(roleAttr),
+      role: roleAttr || 'button',
+      text: text,
+      aria_label: ariaLabel,
+      name_hint: nameHint,
+      placeholder: null,
+      href: null,
+      visible: true,
+      in_viewport: inViewport(rect),
+      bounding_box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      is_submit: false,
+      form_method: null,
+      scripted: true,
     });
   }
 
@@ -410,7 +501,103 @@ _STEP_OBSERVE_JS = r"""
   content.push(...inView.slice(0, 80), ...below.slice(0, 60));
   // 자동화 차단 화면 감지용 본문 앞부분(D-064). 기록·프롬프트에는 넣지 않는다.
   const textHead = collapseText(document.body ? (document.body.innerText || '').slice(0, 2000) : '');
-  return { elements: elements, headings: headings, content: content, text_head: textHead };
+
+  // D-106: 화면을 덮은 팝업(레이어) 찾기. 대화상자 역할이 있거나, 고정 위치(position: fixed)로 화면의 12% 이상을 덮는 층 중
+  // 누를 수 있는 요소를 가진 가장 작은 층. 고정 머리말·옆 메뉴·페이지 전체를 감싼 틀은 팝업으로 보지 않는다.
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const visArea = (r) => Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+  const layerSet = new Set();
+  document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]').forEach((el) => {
+    if (isVisible(el) && visArea(el.getBoundingClientRect()) > 0) layerSet.add(el);
+  });
+  const allNodes = document.body ? document.body.getElementsByTagName('*') : [];
+  for (let i = 0; i < allNodes.length && i < 20000; i++) {
+    const el = allNodes[i];
+    if (el.offsetParent !== null) continue;  // 고정 위치 요소는 offsetParent가 없다(숨은 요소도 없으므로 아래에서 다시 거른다)
+    let s;
+    try { s = window.getComputedStyle(el); } catch (e) { continue; }
+    if (s.position !== 'fixed' || s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0) continue;
+    if (visArea(el.getBoundingClientRect()) >= vw * vh * 0.12) layerSet.add(el);
+  }
+  const layers = [];
+  for (const L of layerSet) {
+    const r = L.getBoundingClientRect();
+    const isDialog = L.matches('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]');
+    const inside = elNodes.filter((n) => L.contains(n)).length + nameless.filter((n) => L.contains(n)).length;  // 이름 없는 아이콘 버튼만 있는 팝업도 센다
+    if (!isDialog) {
+      const tg = L.tagName.toLowerCase();
+      if ((tg === 'header' || tg === 'nav' || L.querySelector('nav, [role=navigation]')) && r.top <= 1 && r.height < vh * 0.3) continue;
+      if (r.height >= vh * 0.9 && r.width < vw * 0.4 && inside > 0) continue;  // 옆에 붙은 메뉴
+      if (inside > Math.max(8, elNodes.length * 0.6)) continue;               // 페이지 전체를 감싼 고정 틀
+    }
+    layers.push({ el: L, inside: inside, area: visArea(r), dialog: isDialog });
+  }
+  let popup = null;
+  const CLOSE_NAME_RE = /닫기|close|dismiss|×|✕|✖|오늘.{0,8}(보지|열지)|다시\s*보지|그만\s*보기|보지\s*않기|건너뛰기|skip|no thanks/i;
+  const backdrop = layers.some((l) => l.inside === 0 && l.area >= vw * vh * 0.6);  // 화면을 어둡게 덮는 바탕
+  const hasClose = (L) => elements.some((e, i) => L.contains(elNodes[i])
+      && (CLOSE_NAME_RE.test([e.text, e.aria_label, e.name_hint].filter(Boolean).join(' ')) || X_TEXT_RE.test(e.text || '')))
+    || nameless.some((n) => {
+      if (!L.contains(n)) return false;
+      const r = n.getBoundingClientRect(), q = L.getBoundingClientRect();
+      return r.top <= q.top + q.height * 0.25 && r.left >= q.left + q.width * 0.6;
+    });
+  // 대화상자 역할이 없는 고정 층은 어두운 바탕이나 닫기 버튼이 있을 때만 팝업으로 본다(고정된 예약 창·위젯을 팝업으로 오해하지 않게)
+  const withControls = layers.filter((l) => l.inside > 0 && (l.dialog || backdrop || hasClose(l.el))).sort((a, b) => a.area - b.area);
+  if (withControls.length) {
+    const P = withControls[0].el;
+    const roots = withControls.map((l) => l.el);
+    const inPop = (n) => roots.some((R) => R.contains(n));
+    const lb = P.getAttribute('aria-labelledby');
+    const lbEl = lb ? document.getElementById(lb) : null;
+    let label = P.getAttribute('aria-label') || (lbEl ? collapseText(lbEl.innerText) : '');
+    if (/^(dialog|modal|popup|layer|팝업|레이어)$/i.test((label || '').trim())) label = '';  // 뜻 없는 이름은 버리고 제목을 쓴다
+    if (!label) {
+      const h = P.querySelector('h1, h2, h3, h4, strong, b, p');
+      label = collapseText(h ? h.innerText : P.innerText);
+    }
+    const closeIds = [], okIds = [];
+    let covered = 0;
+    elements.forEach((e, i) => {
+      const n = elNodes[i];
+      if (inPop(n)) {
+        e.in_popup = true;
+        const nm = [e.text, e.aria_label, e.name_hint].filter(Boolean).join(' ');
+        if (CLOSE_NAME_RE.test(nm) || X_TEXT_RE.test(e.text || '')) closeIds.push(e.element_id);
+        else if (/^(확인|ok|okay|got it)$/i.test((e.text || '').trim())) okIds.push(e.element_id);
+      } else if (e.in_viewport) {
+        const b = e.bounding_box, cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+        if (cx >= 0 && cy >= 0 && cx < vw && cy < vh) {
+          const hit = document.elementFromPoint(cx, cy);
+          if (hit && hit !== n && !n.contains(hit) && !hit.contains(n)) { e.covered = true; covered += 1; }
+        }
+      }
+    });
+    // 팝업 안의 이름 없는 아이콘 버튼: 팝업 오른쪽 위에 있으면 닫기 버튼으로 본다(가장 흔한 X 버튼 자리)
+    const pr = P.getBoundingClientRect();
+    for (const el of nameless) {
+      if (!inPop(el)) continue;
+      const r = el.getBoundingClientRect();
+      const corner = r.top <= pr.top + pr.height * 0.25 && r.left >= pr.left + pr.width * 0.6;
+      counter += 1;
+      const elementId = 'E-' + String(counter).padStart(4, '0');
+      el.setAttribute(ATTR, elementId);
+      const isA = el.tagName === 'A', f = el.form || el.closest('form');
+      elNodes.push(el);
+      elements.push({
+        element_id: elementId, tag: el.tagName.toLowerCase(), nav_like: false, role: isA ? 'link' : 'button',
+        text: '', aria_label: null, name_hint: corner ? '이름 없는 아이콘 버튼(팝업 오른쪽 위, 닫기로 보임)' : '이름 없는 아이콘 버튼(팝업 안)',
+        placeholder: null, href: isA ? (el.href || null) : null, visible: true, in_viewport: inViewport(r),
+        bounding_box: { x: r.x, y: r.y, width: r.width, height: r.height },
+        is_submit: !isA && !!f && (el.getAttribute('type') || 'submit').toLowerCase() === 'submit',
+        form_method: f ? (f.getAttribute('method') || 'get').toLowerCase() : null, in_popup: true,
+      });
+      if (corner) closeIds.push(elementId);
+    }
+    popup = { label: (label || '').slice(0, 60), close_ids: closeIds.concat(okIds).slice(0, 4),
+              blocks_page: backdrop || covered > 0, covered_count: covered, dialog: withControls[0].dialog };
+  }
+  return { elements: elements, headings: headings, content: content, text_head: textHead, popup: popup };
 }
 """
 
@@ -515,6 +702,18 @@ def click_by_element_id(page, element_id: str, timeout_ms: int = CLICK_TIMEOUT_M
         except PlaywrightError:
             raise e from None
         return {"kind": "direct_click_when_covered"}
+
+
+def open_in_same_tab(page, element_id: str) -> bool:
+    """D-106: 고른 요소가 새 탭으로 여는 링크(target=_blank 등)이면 같은 탭에서 열리게 바꾼다. 바꿨으면 True.
+    주소 정책·네트워크 가드·안전 검사는 그대로 거친다(새 탭을 열지 않을 뿐)."""
+    try:
+        return bool(page.locator(f'[{PE_ID_ATTR}="{element_id}"]').first.evaluate(
+            "el => { const a = el.closest('a[target]'); const t = a ? (a.getAttribute('target') || '').toLowerCase() : '';"
+            " if (a && t && !['_self', '_top', '_parent'].includes(t)) { a.setAttribute('target', '_self'); return true; } return false; }",
+            timeout=2_000))
+    except PlaywrightError:
+        return False
 
 
 class ElementGoneError(Exception):
@@ -786,11 +985,45 @@ def _build_action_outcome(
     }
 
 
-def _run_nav_action(page, action: str, url: str, title: str, elements: list, run_dir: Path, step_no: int,
-                    can_go_back: bool = True) -> tuple:
-    """스크롤·뒤로 가기 실행(D-102). 돌려주는 값: (outcome, 직후 화면 경로 또는 None, 직후 화면이 없는 이유)."""
+def _close_popup_action(page, url: str, title: str, elements: list, popup: dict | None) -> dict:
+    """D-106: 팝업 닫기. 팝업 안의 닫기 후보를 안전 검사를 거쳐 차례로 누르고, 누를 후보가 없으면 Esc 키를 누른다.
+    팝업이 없을 때는 아무것도 하지 않는다(no_popup). 닫힘 여부는 다시 관찰해 같은 팝업이 남았는지로 정한다."""
     before_fp = _dom_fingerprint(elements)
-    if action in ("scroll_down", "scroll_up"):
+    if not popup:
+        outcome = _build_action_outcome(url, url, title, title, before_fp, before_fp, popup_occurred=False, click_error=False)
+        outcome["action_effect"] = "no_popup"
+        return outcome
+    closed_with = None
+    for eid in popup.get("close_ids") or []:
+        el = next((e for e in elements if e["element_id"] == eid), None)
+        if el is None or not browser_safety.check_action("click", el).allowed:
+            continue
+        try:
+            click_by_element_id(page, eid, timeout_ms=5_000)
+            closed_with = element_name(el) or eid
+            break
+        except PlaywrightError:
+            continue
+    if closed_with is None:
+        page.keyboard.press("Escape")
+        closed_with = "Esc 키"
+    _settle_after_navigation(page)
+    after = observe_step(page)
+    after_url, after_title = browser_safety.redact_url(page.url), page.title()
+    outcome = _build_action_outcome(url, after_url, title, after_title, before_fp, _dom_fingerprint(after["elements"]),
+                                    popup_occurred=False, click_error=False)
+    still = after.get("popup") and after["popup"].get("label") == popup.get("label") and after_url == url
+    outcome.update(action_effect="popup_still_open" if still else "popup_closed", closed_with=closed_with)
+    return outcome
+
+
+def _run_nav_action(page, action: str, url: str, title: str, elements: list, run_dir: Path, step_no: int,
+                    can_go_back: bool = True, popup: dict | None = None) -> tuple:
+    """스크롤·뒤로 가기·팝업 닫기 실행(D-102, D-106). 돌려주는 값: (outcome, 직후 화면 경로 또는 None, 직후 화면이 없는 이유)."""
+    before_fp = _dom_fingerprint(elements)
+    if action == "close_popup":
+        outcome = _close_popup_action(page, url, title, elements, popup)
+    elif action in ("scroll_down", "scroll_up"):
         y0 = page.evaluate("() => window.scrollY")
         page.evaluate("(d) => window.scrollBy(0, d * window.innerHeight * %s)" % SCROLL_FRACTION, 1 if action == "scroll_down" else -1)
         page.wait_for_timeout(400)
@@ -830,6 +1063,8 @@ def _nav_stuck(steps: list) -> str | None:
         return "뒤로 가기를 세 번 연속했습니다"
     if len(effects) >= 2 and all(e == ("go_back", "no_history") for e in effects[-2:]):
         return "돌아갈 기록이 없는데 뒤로 가기를 되풀이했습니다"
+    if len(effects) >= 2 and all(a == "close_popup" and f in ("popup_still_open", "no_popup") for a, f in effects[-2:]):
+        return "팝업이 닫히지 않거나 닫을 팝업이 없는데 닫기를 되풀이했습니다"
     return None
 
 
@@ -998,7 +1233,8 @@ def execute_path(
     actions = VALID_ACTIONS + NAV_ACTIONS if nav else VALID_ACTIONS
     schema = decision_schema(actions) if nav else STEP_DECISION_SCHEMA
     system_prompt = SYSTEM_PROMPT + NAV_PROMPT if nav else SYSTEM_PROMPT
-    extra_decisions = SCROLL_FREE if step_mode == "separate" else 0
+    extra_decisions = (SCROLL_FREE if step_mode == "separate" else 0) + (POPUP_FREE if nav else 0)
+    popup_free = 0             # D-106: 단계 수에 세지 않은 팝업 닫기 수
     counted_steps = 0          # 단계 수에 세는 결정(separate 모드의 무료 스크롤 제외)
     free_scrolls = 0
     recent_sigs: list = []     # 최근 결정 (주소, 행동, 요소)
@@ -1129,6 +1365,7 @@ def execute_path(
                     user_prompt = build_step_user_prompt(
                         task_info["task"], url, title, elements, headings, prior_steps_for_prompt, nav=nav,
                         content=observation.get("content") if nav else None,
+                        popup=observation.get("popup") if nav else None,
                     )
 
                     t0 = time.perf_counter()
@@ -1195,6 +1432,8 @@ def execute_path(
                     outcome = None
                     click_error = None
                     after_shot, after_missing = None, None
+                    popup_now = observation.get("popup") if nav else None
+                    popup_closed = False
 
                     gate = browser_safety.check_action(
                         action, next((e for e in elements if e["element_id"] == element_id), None)
@@ -1214,6 +1453,7 @@ def execute_path(
 
                         t0 = time.perf_counter()
                         recovery = None
+                        same_tab = open_in_same_tab(page, element_id) if nav else False
                         try:
                             recovery = click_with_recovery(page, element_id, matched)
                         except (PlaywrightTimeoutError, PlaywrightError, ElementGoneError) as e:
@@ -1264,6 +1504,16 @@ def execute_path(
                                 outcome["observation_failed"] = observe_failure
                             if recovery:
                                 outcome["click_recovery"] = recovery
+                            if same_tab:
+                                outcome["opened_in_same_tab"] = True
+                            if popup_now and not observe_failure:
+                                after_popup = after_observation.get("popup")
+                                popup_closed = not after_popup or after_popup.get("label") != popup_now.get("label") \
+                                    or after_url != before_url
+                                if popup_closed:
+                                    outcome["popup_closed"] = True
+                            if matched and matched.get("covered"):
+                                outcome["clicked_covered"] = True  # 팝업에 가린 요소를 골랐다(사용자는 바로 누를 수 없다)
                         else:
                             outcome = _build_action_outcome(
                                 before_url,
@@ -1290,7 +1540,9 @@ def execute_path(
                     if action in NAV_ACTIONS and loop_reason is None:
                         t0 = time.perf_counter()
                         outcome, after_shot, after_missing = _run_nav_action(page, action, url, title, elements, run_dir, step_no,
-                                                                             can_go_back=bool(back_stack))
+                                                                             can_go_back=bool(back_stack), popup=popup_now)
+                        if action == "close_popup" and outcome["action_effect"] == "popup_closed":
+                            popup_closed = True
                         click_ms = (time.perf_counter() - t0) * 1000
                         if action == "go_back" and outcome["action_effect"] == "went_back" and back_stack:
                             back_stack.pop()
@@ -1317,6 +1569,10 @@ def execute_path(
                         "repeated_action_detected": repeated,
                         "outcome": outcome,
                         **({"finish_evidence": finish_record} if finish_record is not None else {}),
+                        **({"popup": {"label": popup_now.get("label"), "blocks_page": bool(popup_now.get("blocks_page")),
+                                      "covered_count": popup_now.get("covered_count") or 0,
+                                      "close_candidates": len(popup_now.get("close_ids") or []),
+                                      "dialog": bool(popup_now.get("dialog"))}} if popup_now else {}),
                         "timing": _round_timing(
                             observe_ms, llm_ms, click_ms, settle_ms, screenshot_ms,
                             outcome_check_ms, total_ms,
@@ -1353,6 +1609,8 @@ def execute_path(
                             break
                         if action in ("scroll_down", "scroll_up") and step_mode == "separate" and free_scrolls < SCROLL_FREE:  # 보류는 한 단계로 센다
                             free_scrolls += 1
+                        elif popup_closed and popup_free < POPUP_FREE:  # D-106: 팝업을 실제로 닫은 행동은 단계로 세지 않는다
+                            popup_free += 1
                         else:
                             counted_steps += 1
                         if counted_steps >= max_steps and step_no < max_steps + extra_decisions:
@@ -1369,8 +1627,10 @@ def execute_path(
                 else:
                     status, success = "max_steps_exceeded", False
                     stop_reason = f"최대 Step 수({max_steps})에 도달해 중단했습니다."
-                    if extra_decisions:
+                    if free_scrolls:
                         stop_reason += f" 스크롤 {free_scrolls}회는 따로 셈."
+                    if popup_free:
+                        stop_reason += f" 팝업 닫기 {popup_free}회는 따로 셈."
             except (PlaywrightTimeoutError, PlaywrightError) as e:
                 # 페이지 이동과 겹친 관찰·제목 읽기 등 브라우저 오류: 실행을 '오류'로 끝내되 지금까지의 단계와
                 # 도착 화면은 남긴다(판정이 가능하도록). 실사용 aws.amazon.com에서 기록 없이 중단된 적이 있다(2026-10-31).

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>공지</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 20px; }
+  .dim { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 4; }
+  .layer { position: fixed; left: 10%; right: 10%; top: 80px; height: 320px; background: #fff; border: 2px solid #333; z-index: 5; padding: 16px; }
+</style></head>
+<body>
+  <h1>공지 사항</h1>
+  <p><a href="target.html">편입학 모집요강</a></p>
+  <div class="dim" id="dim"></div>
+  <div class="layer" id="layer"><strong>점검 안내</strong><p>12월 10일 새벽 점검이 있습니다.</p><a href="target.html">자세히</a></div>
+  <script>document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.getElementById('layer').remove(); document.getElementById('dim').remove(); });</script>
+</body></html>

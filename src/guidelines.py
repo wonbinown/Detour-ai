@@ -71,6 +71,7 @@ FINDING_QUERY = {
     "choice_crowded": "many choices key content stand out primary action default button call to action 선택지 많음 강조",
     "click_failed": "click failed element covered overlay obscured target 클릭 실패 가려짐",
     "new_window": "link opens new window tab popup 새 창 새 탭",
+    "popup_overlay": "modal dialog overlay popup obscures content close button accessible name focus 팝업 가림 닫기 버튼 이름",
 }
 # 맞는 카드가 없을 때 그 이유(지식 자료의 범위를 밝힌다)
 NO_CARD_REASON = {
