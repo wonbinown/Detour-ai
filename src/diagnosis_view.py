@@ -271,8 +271,9 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
     """진단 화면 전체 값. urls: {"screenshot": f(pid, file), "observation": f(run_id), "task": f(did, tid)}."""
     status = diag["status"]
     stage_list = STAGES[:1] if diag.get("task_set") else STAGES  # 과제 세트 재진단은 관찰만(F3)
-    stage_index = -1 if diag.get("stage") == "waiting" else \
-        next((i for i, (k, _) in enumerate(stage_list) if k == diag.get("stage")), len(stage_list))  # 대기 중: 아직 아무 단계도 시작 전
+    # 3단계 목록에 없는 준비 단계(실행 차례 대기·작업 환경 준비)는 아직 아무 단계도 시작 전이다(D-108: 전부 '완료'로 그리던 문제)
+    stage_index = next((i for i, (k, _) in enumerate(stage_list) if k == diag.get("stage")),
+                       -1 if status == "preparing" else len(stage_list))
     stages = [{"label": label, "state": "done" if i < stage_index else ("now" if i == stage_index and status == "preparing" else "todo")}
               for i, (_, label) in enumerate(stage_list)]
     rows = task_rows(project_root, diag, urls)
@@ -287,6 +288,11 @@ def build(project_root: Path, diag: dict, urls, queue_position: int = 0) -> dict
         "stage_text": diagnosis.STAGE_TEXT.get(diag.get("stage") or "", ""),
         "queue_position": queue_position,
         "last_update_text": _since(diag.get("updated_at")) if status in ("queued", "running") else "",
+        "last_update_iso": diag.get("updated_at") if status in ("queued", "running") else None,
+        # 수행 시간은 서버 기록이 바뀔 때만 다시 그려지므로, 수행 중에는 브라우저가 1초마다 올린다(D-108)
+        "duration_seconds": diagnosis._active_seconds(diag) if status == "running" and diag.get("run_started_at") else None,
+        "queue_text": ({"waiting": "실행 차례를 기다리는 중입니다.", "assigned": "작업 환경을 준비하는 중입니다(보통 1분 이내)."}
+                       .get((diag.get("job") or {}).get("state"), "곧 수행을 시작합니다.") if status == "queued" else ""),
         "rows": rows,
         "progress": {"done": len(finished), "total": len(to_run)},
         "observation_url": urls["observation"](diag["observation_run_id"])

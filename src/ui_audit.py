@@ -635,8 +635,14 @@ def _node_detail(rule_id: str, n: dict) -> str:
     return ""
 
 
+TAG_TEXT = {"table": "표", "ul": "목록", "ol": "목록", "li": "목록 항목", "dl": "정의 목록", "iframe": "틀(iframe)",
+            "img": "이미지", "a": "링크", "button": "버튼", "input": "입력칸", "select": "선택 상자", "nav": "메뉴 영역"}
+
+
 def _ev(n: dict, detail: str = "", viewport: str = "desktop") -> dict:
-    return {"text": n.get("text") or "(이름 없음)", "tag": n.get("tag") or "", "sel": n.get("sel") or "",
+    tag = (n.get("tag") or "").lower()
+    kind = TAG_TEXT.get(tag) or tag
+    return {"text": (n.get("text") or "").strip() or (f"(글자 없는 {kind} 요소)" if kind else "(글자 없는 요소)"), "tag": n.get("tag") or "", "sel": n.get("sel") or "",
             "box": n.get("box") if n.get("in_view") else None, "detail": detail, "viewport": viewport}
 
 
@@ -923,6 +929,8 @@ def _mark(box, vp: dict) -> dict | None:
     w, h = vp.get("width") or 0, vp.get("height") or 0
     if not w or not h:
         return None
+    if box[2] < 2 or box[3] < 2:  # 1px로 숨긴 요소(화면 낭독기 전용 글 등)는 화면에 칸을 그릴 수 없다(D-108)
+        return None
     # 화면보다 큰 요소는 찍힌 화면 안으로 잘라 그린다(칸이 이미지 밖으로 넘치지 않게)
     x0, y0 = max(0.0, box[0]), max(0.0, box[1])
     x1, y1 = min(float(w), box[0] + max(box[2], 6)), min(float(h), box[1] + max(box[3], 6))
@@ -932,12 +940,17 @@ def _mark(box, vp: dict) -> dict | None:
             "width": round((x1 - x0) / w * 100, 2), "height": round((y1 - y0) / h * 100, 2)}
 
 
-def report_view(raw: dict | None, cards_fn=None, shot_url: str | None = None, mobile_url: str | None = None) -> dict | None:
-    """화면용: 해석 결과 + 항목별 공식 지침 카드 + 스크린샷 표시 위치. cards_fn(card_ids) -> [카드 화면값]."""
+def report_view(raw: dict | None, cards_fn=None, shot_url: str | None = None, mobile_url: str | None = None,
+                shot_size: tuple | None = None) -> dict | None:
+    """화면용: 해석 결과 + 항목별 공식 지침 카드 + 스크린샷 표시 위치. cards_fn(card_ids) -> [카드 화면값].
+    shot_size: 실제로 보여 주는 첫 화면 사진의 (폭, 높이). 있으면 표시 위치를 그 크기로 계산한다(D-108: 검사 화면 크기와 사진 크기가
+    다르면 칸이 사진 밖으로 밀려 안 보이던 문제)."""
     view = analyze(raw)
     if not view:
         return None
-    vps = raw.get("viewports") or {}
+    vps = dict(raw.get("viewports") or {})
+    if shot_size and all(shot_size):
+        vps["desktop"] = {**(vps.get("desktop") or {}), "width": shot_size[0], "height": shot_size[1]}
     for it in view["items"]:
         it["cards"] = cards_fn(it["guides"]) if cards_fn else []
         for e in it["evidence"]:

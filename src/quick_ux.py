@@ -192,10 +192,14 @@ def _view_item(f: dict, vw: float, vh: float) -> dict:
         b = e.get("box")
         mark = None
         if b and len(b) == 4 and vw and vh:
-            n += 1
-            mark = {"left": round(b[0] / vw * 100, 2), "top": round(b[1] / vh * 100, 2),
-                    "width": round(max(b[2], 6) / vw * 100, 2), "height": round(max(b[3], 6) / vh * 100, 2)}
-        ev.append({"no": n if mark else None, "text": e.get("text") or "(이름 없음)", "mark": mark})
+            # 사진 안으로 잘라 그린다(아래쪽 요소의 칸이 사진 밖 설명 글을 덮지 않게, D-108)
+            x0, y0 = max(0.0, b[0]), max(0.0, b[1])
+            x1, y1 = min(float(vw), b[0] + max(b[2], 6)), min(float(vh), b[1] + max(b[3], 6))
+            if x1 > x0 and y1 > y0:
+                n += 1
+                mark = {"left": round(x0 / vw * 100, 2), "top": round(y0 / vh * 100, 2),
+                        "width": round((x1 - x0) / vw * 100, 2), "height": round((y1 - y0) / vh * 100, 2)}
+        ev.append({"no": n if mark else None, "text": (e.get("text") or "").strip() or "(이름 없음)", "mark": mark})
     verify = f.get("verify") or f.get("certainty") or ""
     return {"key": f.get("key"), "level": f.get("level"), "title": f.get("title") or "", "verify": verify,
             "human": verify == "사람 확인 필요", "fact": f.get("fact") or "", "evidence": ev,

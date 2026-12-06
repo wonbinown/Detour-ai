@@ -552,7 +552,7 @@ class Worker:
         from . import path_executor
 
         path_run_id = path_executor.make_path_run_id()
-        task.update(status="running", path_run_id=path_run_id, started_at=_now(), phase="execute", live=None, trail=[])
+        task.update(status="running", path_run_id=path_run_id, started_at=_now(), phase="execute", phase_at=_now(), live=None, trail=[])
         self.store.save(diag)
         base_calls, start = diag["llm_calls"], self.engine.calls_made()
 
@@ -575,6 +575,7 @@ class Worker:
 
         def set_phase(phase):
             task["phase"] = phase
+            task["phase_at"] = _now()  # D-108: 화면이 'N초째'를 보여 준다
             sync_calls()
             self.store.save(diag)
 
@@ -595,6 +596,7 @@ class Worker:
             sync_calls()
             task["finished_at"] = _now()
             task.pop("phase", None)
+            task.pop("phase_at", None)
             self.store.save(diag)
 
 

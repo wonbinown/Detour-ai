@@ -340,6 +340,16 @@ def _inject_quick_ux():
         except Exception:  # noqa: BLE001 — 점검이 실패해도 진단 화면은 그대로
             app.logger.exception("빠른 UX 점검을 만들지 못함")
             return None
+    def _png_size(path):
+        """PNG 머리에서 (폭, 높이). 없거나 읽지 못하면 None."""
+        import struct
+        try:
+            with open(path, "rb") as f:
+                head = f.read(24)
+            return struct.unpack(">II", head[16:24]) if head[:8] == b"\x89PNG\r\n\x1a\n" else None
+        except (OSError, struct.error):
+            return None
+
     def ui_audit_for(d: dict, shot_url: str | None = None):
         """UXA-01·02: 관찰 단계에서 저장한 화면·접근성 규칙 검사 결과. 기록이 없는 진단(플래그를 켜기 전·예전 진단)은 None."""
         try:
@@ -348,7 +358,8 @@ def _inject_quick_ux():
             if not raw:
                 return None
             return ui_audit.report_view(raw, guidelines.rule_cards, shot_url,
-                                        url_for("observation_mobile_screenshot", run_id=run_id))
+                                        url_for("observation_mobile_screenshot", run_id=run_id),
+                                        shot_size=_png_size(PROJECT_ROOT / "data" / "runs" / run_id / "screenshot.png"))
         except Exception:  # noqa: BLE001 — 검사 화면이 실패해도 진단 화면은 그대로
             app.logger.exception("규칙 검사 결과를 그리지 못함")
             return None

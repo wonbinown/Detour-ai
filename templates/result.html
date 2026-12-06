@@ -91,14 +91,16 @@
       <div class="shot-pair">
         <figure class="shot-fig">
           <a class="shot" href="{{ s.screenshot }}" target="_blank" rel="noopener"{% if t %} style="aspect-ratio: {{ t.ratio }}"{% endif %}>
-            <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 행동 직전 화면: {{ s.title }}" loading="lazy">
+            <img src="{{ s.screenshot }}" alt="{{ s.no }}단계 행동 직전 화면: {{ s.title }}" loading="lazy" onerror="this.closest('.shot-fig').classList.add('shot-broken')">
+            <span class="shot-broken-msg" data-testid="shot-broken"><b>이 단계 화면을 불러오지 못했습니다</b><span>기록은 남아 있지만 화면 파일을 읽지 못했습니다.</span></span>
             {% if t and not t.offscreen %}<span class="target-box" aria-hidden="true" style="left: {{ t.left }}%; top: {{ t.top }}%; width: {{ t.width }}%; height: {{ t.height }}%"></span>{% endif %}
           </a>
           <figcaption>행동 직전</figcaption>
         </figure>
         <figure class="shot-fig shot-after" data-testid="after-shot">
           {% if s.after_screenshot %}
-          <a class="shot" href="{{ s.after_screenshot }}" target="_blank" rel="noopener"><img src="{{ s.after_screenshot }}" alt="{{ s.no }}단계 행동 직후 화면" loading="lazy"></a>
+          <a class="shot" href="{{ s.after_screenshot }}" target="_blank" rel="noopener"><img src="{{ s.after_screenshot }}" alt="{{ s.no }}단계 행동 직후 화면" loading="lazy" onerror="this.closest('.shot-fig').classList.add('shot-broken')">
+            <span class="shot-broken-msg"><b>이 단계 화면을 불러오지 못했습니다</b><span>기록은 남아 있지만 화면 파일을 읽지 못했습니다.</span></span></a>
           <figcaption>행동 직후</figcaption>
           {% else %}
           <div class="shot-missing" data-testid="after-missing"><b>직후 화면 기록 없음</b><span>{{ s.after_missing }}</span></div>

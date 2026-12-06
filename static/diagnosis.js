@@ -12,6 +12,29 @@
     }
   }
 
+  // D-108: 서버 기록이 그대로여도 시각은 흐른다. 경과 시간·'마지막 기록 N초 전'·'N초째'를 브라우저가 1초마다 올린다.
+  // 본문은 다시 그려질 때 통째로 바뀌므로 매번 다시 찾는다.
+  var loadedAt = Date.now();
+  function fmt(sec) { return sec >= 60 ? Math.floor(sec / 60) + "분 " + (sec % 60) + "초" : sec + "초"; }
+  function since(iso) { var t = Date.parse(iso); return isNaN(t) ? null : Math.max(0, Math.round((Date.now() - t) / 1000)); }
+  function tickClock() {
+    document.querySelectorAll("[data-elapsed]").forEach(function (el) {
+      if (!el.dataset.base) { el.dataset.base = el.dataset.elapsed; el.dataset.at = String(Date.now()); }
+      el.textContent = fmt(parseInt(el.dataset.base, 10) + Math.round((Date.now() - parseInt(el.dataset.at, 10)) / 1000));
+    });
+    document.querySelectorAll("[data-since]").forEach(function (el) {
+      var s = since(el.dataset.since); if (s === null) return;
+      el.textContent = s < 60 ? s + "초 전" : Math.floor(s / 60) + "분 전";
+    });
+    document.querySelectorAll("[data-since-count]").forEach(function (el) {
+      var s = since(el.dataset.sinceCount); if (s !== null) el.textContent = "· " + s + "초째";
+    });
+  }
+  if (document.querySelector("[data-elapsed], [data-since], [data-since-count]") || (body && body.dataset.poll)) {
+    tickClock();
+    setInterval(tickClock, 1000);
+  }
+
   if (body && body.dataset.poll) {
     var api = body.dataset.poll;
     var revision = body.dataset.revision;
@@ -66,13 +89,20 @@
     var form = document.getElementById("task-review");
     if (!form || form.dataset.bound) return;
     form.dataset.bound = "1";
+    // D-108: 과제 문장 칸은 내용만큼 늘어난다(한 줄 칸에서 긴 과제 끝이 안 보이던 문제). 과제는 한 문장이라 Enter로 줄을 바꾸지 않는다
+    form.querySelectorAll("textarea[data-autogrow]").forEach(function (t) {
+      var grow = function () { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+      t.addEventListener("input", grow);
+      t.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });
+      grow();
+    });
     var max = parseInt(form.dataset.max || "5", 10);
     var counter = form.querySelector("[data-count]");
     var hint = form.querySelector("[data-hint]");
     var button = form.querySelector("button[type=submit]");
     var update = function () {
       var on = form.querySelectorAll("input[name=enabled]:checked").length;
-      var added = Array.prototype.filter.call(form.querySelectorAll("input[name=new_goal]"), function (i) {
+      var added = Array.prototype.filter.call(form.querySelectorAll("[name=new_goal]"), function (i) {
         return i.value.trim().length > 0;
       }).length;
       var total = on + added;

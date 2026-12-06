@@ -492,7 +492,10 @@
 .tr-no-none { background: var(--mute-bg); color: var(--ink-2); }
 .tr-add-btn { margin: -10px 0 18px; }
 .tr .task-add { padding: 14px 16px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-card); }
-.tr .review-footer { position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding-bottom: 12px; }
+.tr .review-footer { position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding: 12px 0; border-top: 1px solid var(--rule);
+  box-shadow: 0 -8px 12px -8px rgba(0,0,0,.08); }
+.tr .task-add { margin-bottom: 16px; }
+textarea[data-autogrow] { display: block; resize: none; overflow: hidden; line-height: 1.45; field-sizing: content; }  /* D-108: 긴 과제도 끝까지 보이게 */
 .tr-run { min-width: 10.5em; }
 .tr-side-title { font: 600 var(--fs-m)/1.4 var(--body); margin: 6px 0 10px; }
 .tr-why-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
@@ -504,6 +507,15 @@
 .tr-shot { margin: 0; }
 .tr-shot.start-shot img { max-width: none; }
 .tr-stage { position: relative; }
+/* D-108: 표시 칸이 사진 밖(설명 글)으로 넘치지 않게 */
+.qx-stage, .tr-stage { overflow: hidden; }
+.stage-now { margin: 0 0 12px; font-weight: 600; }
+.shot-broken-msg { display: none; }
+.shot-broken img { display: none; }
+.shot-broken .shot-broken-msg { display: grid; gap: 4px; place-content: center; min-height: 160px; padding: 16px; text-align: center;
+  background: var(--sheet); color: var(--ink-2); font-size: 13px; border-radius: 8px; }
+.shot-broken .shot-broken-msg b { color: var(--ink); }
+.shot-broken .target-box { display: none; }
 .tr-mark { position: absolute; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 0 0 2px rgba(255,255,255,.85); pointer-events: none; }
 .tr-mark b { position: absolute; left: -2px; top: -2px; transform: translate(-40%, -60%); min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px;
   display: grid; place-items: center; background: var(--ink); color: var(--on-ink); font: 700 12px/1 var(--sign); box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
